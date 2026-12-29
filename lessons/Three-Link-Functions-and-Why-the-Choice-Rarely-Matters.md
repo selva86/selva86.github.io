@@ -1,280 +1,545 @@
 ---
 title: "Generalized Linear Models Lesson 2: Link Functions: Logit, Probit, and Cloglog"
-catalog_blurb: "Why three link functions that look so different almost never change your conclusion."
-description: "Fit the same failure data with logit, probit and cloglog links to see why their coefficients land on different scales but the model's predictions barely move."
-keywords: "link function, logit, probit, complementary log-log, cloglog, generalized linear model, glm, odds ratio, hazard rate, binomial regression, R"
+description: "Compare logit, probit, and complementary log-log binomial GLMs in R, see why raw slopes differ by scale, and learn when asymmetric tail behavior separates cloglog."
+keywords: "link functions, logit probit cloglog, binomial glm, complementary log-log, glm link argument, R"
 post_type: "LESSON"
-curriculum_id: "4.80.2"
 webr: true
-mathjax: false
+mathjax: true
 lesson_access: "pro"
+target_minutes: "13"
+curriculum_id: "4.80.2"
 course_id: "res-glm"
 course_title: "Generalized Linear Models"
 course_lesson: "2"
 course_total: "8"
 course_landing: "Generalized-Linear-Models-Course.html"
-course_next: "Modeling-Counts-with-Poisson-Regression"
 course_prev: "Logistic-Regression-from-the-Odds-Up"
+course_next: "Modeling-Counts-with-Poisson-Regression"
+catalog_blurb: "Compare logit, probit, and cloglog models on probability and tail risk"
 ---
 
 === step === cover
 ## Link Functions: Logit, Probit, and Cloglog
 
-Today let's understand the three most common link functions used to fit a binomial model, and why picking one over another rarely changes the story your data tells.
+<img src="www/lesson-scenes/Three-Link-Functions-and-Why-the-Choice-Rarely-Matters.svg" alt="Bolted municipal water pipe joint with a sealed emerald left side and a single amber weak spot leaking sharply upward on the right side" class="lesson-scene-img">
 
-Say you are testing circuit boards for reliability. You take 20 boards and expose them to an overvoltage of 10 volts above their rated spec, for a fixed test window, and you count how many fail inside that window. Then you repeat the test at 12, 14, 16 and 18 volts above spec, 20 boards each time.
+A city water utility tests 400 pipe-joint seals across routine operating pressures (measured in bar, roughly normal atmospheric pressure), recording whether each joint holds or leaks.
 
-Here is what you saw. At 10 volts, 2 of the 20 boards failed. At 12 volts, 6 failed. At 14 volts, 12 failed. At 16 volts, 17 failed. And at 18 volts, 19 out of 20 failed. As a failure rate, that is 0.10, 0.30, 0.60, 0.85 and 0.95.
+An engineer fits the same pipe-test data using three standard settings for yes/no regression in R. When she opens the summary tables, one model prints a pressure slope near 0.94 and another prints 0.56, about 60% as large.
 
-Plot that failure rate against voltage and here is what you get.
+Yet when she asks all three models for the leak chance at a typical working pressure of 4 bar, they all answer about 25% to 26%. Push out to very low or very high pressures, though, and one curve quietly pulls away from the other two.
 
-::widget chart-plotter {"data": [{"x": 10, "y": 0.10}, {"x": 12, "y": 0.30}, {"x": 14, "y": 0.60}, {"x": 16, "y": 0.85}, {"x": 18, "y": 0.95}], "geoms": ["point", "line"], "x": "voltage", "y": "p"}
-
-That rising shape is what you get whenever a quantity is squeezed between 0 and 1: slow near the bottom, steep through the middle, slow again near the top. More than one function traces a curve shaped roughly like that one, and three of them, called logit, probit and cloglog, are what this page compares side by side.
+How can slopes that look roughly 1.6 to 1.7 times as big produce nearly identical middle probabilities, and when does choosing a different curve actually change a risk estimate?
 
 === step === concept
-## What a link function is for
+## What a Link Function Actually Does
 
-A GLM fits a straight line: b0 + b1 times x. But a straight line has no limit on either end. Push voltage far enough up or down and b0 + b1 * voltage will shoot past 1 or below 0, and no failure rate can ever be a number like that.
+Before fitting the pipe data, we need a way to link yes/no probabilities to a straight line. A line can cross below 0 or above 1, whereas probabilities stay between 0 and 1.
 
-A link function fixes this. It is a function, call it g, that takes a probability, which only ever lives between 0 and 1, and stretches it out onto the whole real line, from minus infinity to plus infinity. You fit your straight line to g(p) instead of to p itself. Then, to get a probability back out, you apply the inverse of g to the fitted line.
+A **link function** maps probability `p` onto the full number line, from negative to positive infinity. We call that straight-line score **eta** (written \(\eta\)).
 
-Three different functions do that stretching job for a binomial model: logit, probit and complementary log-log, which everyone shortens to cloglog.
+Each column below places the same three probabilities on a different ruler. The third, **cloglog** (short for **complementary log-log**), takes the natural log `log()` twice of `1 - p`, negating the inner log so the input to the outer log stays positive:
 
-The logit of p is log(p / (1 - p)), the log of the odds that the event happens. If p is 0.10, the odds of failing are 0.10 / 0.90, about 0.111 to 1, and the log of that odds is the logit.
+| Probability `p` | logit: `qlogis(p)` | probit: `qnorm(p)` | cloglog: `log(-log(1 - p))` |
+|---|---|---|---|
+| 0.10 | -2.197 | -1.282 | -2.250 |
+| 0.50 | 0.000 | 0.000 | -0.367 |
+| 0.90 | 2.197 | 1.282 | 0.834 |
 
-The probit of p is qnorm(p). The function qnorm() answers a specific question: at what point on the standard normal curve does exactly p of the area sit to the left of it? qnorm(0.10) asks where the standard normal curve has 10% of its area below it, and the answer is a negative number, since 10% of the curve sits in its left tail.
-
-The cloglog of p is log(-log(1 - p)).
-
-Compute each of the three links for the five failure rates from the cover, and watch how differently they treat the very same five numbers.
-
-```r
-# Convert the five observed failure rates to their logit, probit and cloglog values
-p <- c(0.10, 0.30, 0.60, 0.85, 0.95)
-voltage <- c(10, 12, 14, 16, 18)
-
-logit_p <- log(p / (1 - p))
-probit_p <- qnorm(p)
-cloglog_p <- log(-log(1 - p))
-
-data.frame(voltage, p, logit = round(logit_p, 4), probit = round(probit_p, 4), cloglog = round(cloglog_p, 4))
-#>   voltage    p   logit  probit cloglog
-#> 1      10 0.10 -2.1972 -1.2816 -2.2504
-#> 2      12 0.30 -0.8473 -0.5244 -1.0309
-#> 3      14 0.60  0.4055  0.2533 -0.0874
-#> 4      16 0.85  1.7346  1.0364  0.6403
-#> 5      18 0.95  2.9444  1.6449  1.0972
-```
-
-Look at the row for voltage 10, where p = 0.10. The logit is -2.1972, the probit is -1.2816 and the cloglog is -2.2504. Three different numbers, computed from the exact same probability. Each link stretches that 0.10 out onto the real line in its own way, and that difference in scale is going to matter a lot once you start reading coefficients off a fitted model.
-
-=== step === widget
-## Logit, probit and cloglog, in their own standard form
-
-Before fitting anything, it helps to see what each link's inverse function looks like on its own, stripped down to its standard form: no data, no coefficients, just the function itself plotted against a linear predictor, call it eta, running from -4 to 4.
-
-The inverse of logit is plogis(eta). The inverse of probit is pnorm(eta), the standard normal curve itself. And the inverse of cloglog is 1 - exp(-exp(eta)).
-
-::widget chart-plotter {"data": [{"x": -4, "y": 0.018, "fill": "logit"}, {"x": -3.5, "y": 0.0293, "fill": "logit"}, {"x": -3, "y": 0.0474, "fill": "logit"}, {"x": -2.5, "y": 0.0759, "fill": "logit"}, {"x": -2, "y": 0.1192, "fill": "logit"}, {"x": -1.5, "y": 0.1824, "fill": "logit"}, {"x": -1, "y": 0.2689, "fill": "logit"}, {"x": -0.5, "y": 0.3775, "fill": "logit"}, {"x": 0, "y": 0.5, "fill": "logit"}, {"x": 0.5, "y": 0.6225, "fill": "logit"}, {"x": 1, "y": 0.7311, "fill": "logit"}, {"x": 1.5, "y": 0.8176, "fill": "logit"}, {"x": 2, "y": 0.8808, "fill": "logit"}, {"x": 2.5, "y": 0.9241, "fill": "logit"}, {"x": 3, "y": 0.9526, "fill": "logit"}, {"x": 3.5, "y": 0.9707, "fill": "logit"}, {"x": 4, "y": 0.982, "fill": "logit"}, {"x": -2.1972, "y": 0.1, "fill": "logit"}, {"x": 2.9444, "y": 0.95, "fill": "logit"}, {"x": -4, "y": 0.0, "fill": "probit"}, {"x": -3.5, "y": 0.0002, "fill": "probit"}, {"x": -3, "y": 0.0013, "fill": "probit"}, {"x": -2.5, "y": 0.0062, "fill": "probit"}, {"x": -2, "y": 0.0228, "fill": "probit"}, {"x": -1.5, "y": 0.0668, "fill": "probit"}, {"x": -1, "y": 0.1587, "fill": "probit"}, {"x": -0.5, "y": 0.3085, "fill": "probit"}, {"x": 0, "y": 0.5, "fill": "probit"}, {"x": 0.5, "y": 0.6915, "fill": "probit"}, {"x": 1, "y": 0.8413, "fill": "probit"}, {"x": 1.5, "y": 0.9332, "fill": "probit"}, {"x": 2, "y": 0.9772, "fill": "probit"}, {"x": 2.5, "y": 0.9938, "fill": "probit"}, {"x": 3, "y": 0.9987, "fill": "probit"}, {"x": 3.5, "y": 0.9998, "fill": "probit"}, {"x": 4, "y": 1.0, "fill": "probit"}, {"x": -1.2816, "y": 0.1, "fill": "probit"}, {"x": 1.6449, "y": 0.95, "fill": "probit"}, {"x": -4, "y": 0.0181, "fill": "cloglog"}, {"x": -3.5, "y": 0.0297, "fill": "cloglog"}, {"x": -3, "y": 0.0486, "fill": "cloglog"}, {"x": -2.5, "y": 0.0788, "fill": "cloglog"}, {"x": -2, "y": 0.1266, "fill": "cloglog"}, {"x": -1.5, "y": 0.2, "fill": "cloglog"}, {"x": -1, "y": 0.3078, "fill": "cloglog"}, {"x": -0.5, "y": 0.4548, "fill": "cloglog"}, {"x": 0, "y": 0.6321, "fill": "cloglog"}, {"x": 0.5, "y": 0.8077, "fill": "cloglog"}, {"x": 1, "y": 0.934, "fill": "cloglog"}, {"x": 1.5, "y": 0.9887, "fill": "cloglog"}, {"x": 2, "y": 0.9994, "fill": "cloglog"}, {"x": 2.5, "y": 1.0, "fill": "cloglog"}, {"x": 3, "y": 1.0, "fill": "cloglog"}, {"x": 3.5, "y": 1.0, "fill": "cloglog"}, {"x": 4, "y": 1.0, "fill": "cloglog"}, {"x": -2.2504, "y": 0.1, "fill": "cloglog"}, {"x": 1.0972, "y": 0.95, "fill": "cloglog"}], "geoms": ["point", "line"], "x": "eta", "y": "p", "code": {"point": "ggplot(df, aes(eta, p, color = group)) +\n  geom_line(linewidth = 1) +\n  geom_point(size = 1.6) +\n  labs(x = \"linear predictor (eta)\", y = \"probability\", color = \"link\")", "line": "ggplot(df, aes(eta, p, color = group)) +\n  geom_line(linewidth = 1) +\n  geom_point(size = 1.6) +\n  labs(x = \"linear predictor (eta)\", y = \"probability\", color = \"link\")"}}
-
-Logit and probit are symmetric S-curves, both centred on eta = 0, where they each cross p = 0.5. Cloglog is not. It crosses p = 0.5 at eta = -0.3665, not at 0, and its rise from eta = 0 toward 2 climbs far faster than its earlier rise from eta = -4 toward 0.
-
-The two extra points marked on each curve are the voltage 10 and voltage 18 etas you worked out by hand: -2.1972, -1.2816 and -2.2504 for voltage 10, and 2.9444, 1.6449 and 1.0972 for voltage 18. Each sits exactly on its own link's curve at p = 0.10 or p = 0.95, which is just a sanity check that the hand-computed numbers and these curves agree.
-
-=== step === quiz
-## Quick check: reading the standard curves
-
-Look again at the cloglog curve above next to logit and probit.
-
-::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
-- cloglog is just logit rescaled by a constant, the way probit nearly is. ::no
-- cloglog is not symmetric around any centre the way logit and probit are. It climbs toward 1 faster than it falls toward 0, and that lopsidedness is a property of the function itself, not of any fitted data. ::ok Right. Look at eta = -4 to 0 versus eta = 0 to 4 on the cloglog curve: it crawls up near 0 and then shoots up fast, while logit and probit are mirror images of themselves around eta = 0. That asymmetry is baked into the cloglog formula before any data ever touches it.
-- The curves differ only because they would be fit with different coefficients, not because the functions themselves differ. ::no
-- cloglog only works when every probability in the data is below 0.5. ::no cloglog is not a rescaled logit or probit, and it is not restricted to small probabilities either. It is a genuinely different, asymmetric function, true for any dataset you fit it to, which is exactly why its curve looks different in the chart above before a single coefficient is estimated.
+The regression fits a straight line on that stretched scale, then maps back to probability. Notice `0.10` and `0.90` mirror each other for `logit` and `probit`, whereas `cloglog` does not put `0.50` at `0`.
 
 === step === concept
-## Fitting the same failures three ways
+## Three Inverse Curves Side by Side
 
-With the links defined, fit the actual failure counts under all three of them and see what each one hands back. R's glm() takes the link as an argument, so the same model formula works for all three, only the family argument changes.
+To turn a straight-line score `eta` back into a leak probability `p`, each link uses its own **inverse link function**:
 
-```r
-# Fit the same 5-voltage failure data under three different link functions
-rates <- data.frame(voltage = c(10, 12, 14, 16, 18), n = rep(20, 5), fail = c(2, 6, 12, 17, 19))
+- **logit**: `plogis(eta)`, or \(\frac{1}{1 + e^{-\eta}}\), converts log-odds back to probability.
+- **probit**: `pnorm(eta)`, the cumulative area under the standard normal bell curve (mean 0, standard deviation 1).
+- **cloglog** (complementary log-log): \(1 - \exp(-\exp(\eta))\), which pairs with `log(-log(1 - p))` using R's exponential function `exp(x)` (meaning \(e^x\)) and natural log `log()`.
 
-fit_logit   <- glm(cbind(fail, n - fail) ~ voltage, family = binomial(link = "logit"),   data = rates)
-fit_probit  <- glm(cbind(fail, n - fail) ~ voltage, family = binomial(link = "probit"),  data = rates)
-fit_cloglog <- glm(cbind(fail, n - fail) ~ voltage, family = binomial(link = "cloglog"), data = rates)
-
-coef(fit_logit)
-coef(fit_probit)
-coef(fit_cloglog)
-#> (Intercept)     voltage 
-#>  -8.6097416   0.6448207 
-#> (Intercept)     voltage 
-#>  -5.0159974   0.3751832 
-#> (Intercept)     voltage 
-#>  -5.6719201   0.3874761 
-```
-
-cbind(fail, n - fail) is how you hand a binomial glm() a count of successes and failures out of a total, rather than one row per board. Look at the voltage coefficient in each fit: 0.6448 for logit, 0.3752 for probit, 0.3875 for cloglog. Three different fits on the exact same data, and three different numbers for how much one extra volt moves the linear predictor.
-
-Coefficients are one thing. What actually matters in practice is whether the three models agree on the probability of failure itself.
+Here is what all three inverse curves return when `eta` equals zero:
 
 ```r
-# Compare each link's fitted failure probability against the observed rate
-observed <- rates$fail / rates$n
-
-data.frame(
-  voltage = rates$voltage,
-  observed,
-  logit = round(fitted(fit_logit), 4),
-  probit = round(fitted(fit_probit), 4),
-  cloglog = round(fitted(fit_cloglog), 4)
+# Evaluate all three inverse link functions at eta = 0
+eta <- 0
+c(
+  logit   = plogis(eta),
+  probit  = pnorm(eta),
+  cloglog = 1 - exp(-exp(eta))
 )
-#>   voltage observed  logit probit cloglog
-#> 1      10     0.10 0.1033 0.1031  0.1528
-#> 2      12     0.30 0.2949 0.3037  0.3022
-#> 3      14     0.60 0.6029 0.5935  0.5420
-#> 4      16     0.85 0.8465 0.8382  0.8164
-#> 5      18     0.95 0.9524 0.9588  0.9748
+#>     logit    probit   cloglog 
+#> 0.5000000 0.5000000 0.6321206 
 ```
 
-At voltage 14, the observed failure rate was 0.60. Logit predicts 0.6029, probit predicts 0.5935, and cloglog predicts 0.5420. Logit and probit sit almost on top of each other at every voltage you tested; cloglog drifts a little further off, most visibly in the middle of the range, but it is still in the same neighbourhood. Three fits with three different coefficients, yet none of them disagrees badly with what you actually saw.
-
-=== step === concept
-## Why the coefficients differ but the conclusion barely does
-
-The coefficients from the last step, 0.6448, 0.3752 and 0.3875, look close to each other as plain numbers. They are not reporting the same thing, and reading any of them without knowing which link produced it will mislead you.
-
-Logit's coefficient is a log odds ratio. Exponentiate it and you get a plain odds ratio: how much the odds of failing multiply for one extra volt.
-
-```r
-# Read each link's voltage coefficient on its own correct scale
-exp(coef(fit_logit)["voltage"])
-coef(fit_probit)["voltage"]
-exp(coef(fit_cloglog)["voltage"])
-#>  voltage 
-#> 1.905645 
-#>   voltage 
-#> 0.3751832 
-#>  voltage 
-#> 1.473258 
-```
-
-exp(0.6448) is 1.9056, so under the logit fit, the odds of a board failing multiply by about 1.9056 for every extra volt above spec. Probit's coefficient, 0.3752, has no such ratio reading. It is a shift measured in standard normal units, a z-score, and exponentiating it would not turn it into anything meaningful. And cloglog's exponentiated coefficient, exp(0.3875) = 1.4733, is neither a probit-style z-shift nor a logit-style odds ratio. What that 1.4733 actually measures is a real, nameable quantity.
-
-Here is the part that actually settles the question of whether the choice of link matters. Each fit implies a voltage where the predicted failure probability crosses 0.50, and you can solve for it directly from the intercept and the coefficient.
-
-```r
-# Solve each fit for the voltage where its predicted failure probability is 0.5
-v50_logit   <- -coef(fit_logit)[["(Intercept)"]] / coef(fit_logit)[["voltage"]]
-v50_probit  <- -coef(fit_probit)[["(Intercept)"]] / coef(fit_probit)[["voltage"]]
-v50_cloglog <- (log(log(2)) - coef(fit_cloglog)[["(Intercept)"]]) / coef(fit_cloglog)[["voltage"]]
-
-round(c(logit = v50_logit, probit = v50_probit, cloglog = v50_cloglog), 3)
-#>   logit  probit cloglog 
-#>  13.352  13.369  13.692 
-```
-
-Logit and probit cross 0.5 at eta = 0, so their 50%-failure voltage just solves -intercept / coefficient. Cloglog crosses 0.5 at eta = -0.3665 instead, so its equation uses that number in place of zero. The three answers: 13.352, 13.369 and 13.692 volts. The whole spread between the lowest and the highest is only 0.34 volts. So even though the three coefficients live on three different scales and mean three different things, all three models point to almost the same voltage as the one where a board is as likely to fail as not. That is the real answer to whether the choice of link matters here: for this question, it barely does.
-
-=== step === widget
-## Where the three fits separate
-
-All three fits agreed closely on the five voltages you actually tested, 10 to 18. That agreement does not have to hold once you move outside the range you have data for, and extending the three fitted curves out to voltage 6 and voltage 22 shows exactly where they start to pull apart.
-
-::widget chart-plotter {"data": [{"x": 6, "y": 0.0087, "fill": "logit"}, {"x": 8, "y": 0.0307, "fill": "logit"}, {"x": 10, "y": 0.1033, "fill": "logit"}, {"x": 12, "y": 0.2949, "fill": "logit"}, {"x": 14, "y": 0.6029, "fill": "logit"}, {"x": 16, "y": 0.8465, "fill": "logit"}, {"x": 18, "y": 0.9524, "fill": "logit"}, {"x": 20, "y": 0.9864, "fill": "logit"}, {"x": 22, "y": 0.9962, "fill": "logit"}, {"x": 6, "y": 0.0028, "fill": "probit"}, {"x": 8, "y": 0.022, "fill": "probit"}, {"x": 10, "y": 0.1031, "fill": "probit"}, {"x": 12, "y": 0.3037, "fill": "probit"}, {"x": 14, "y": 0.5935, "fill": "probit"}, {"x": 16, "y": 0.8382, "fill": "probit"}, {"x": 18, "y": 0.9588, "fill": "probit"}, {"x": 20, "y": 0.9936, "fill": "probit"}, {"x": 22, "y": 0.9994, "fill": "probit"}, {"x": 6, "y": 0.0346, "fill": "cloglog"}, {"x": 8, "y": 0.0735, "fill": "cloglog"}, {"x": 10, "y": 0.1528, "fill": "cloglog"}, {"x": 12, "y": 0.3022, "fill": "cloglog"}, {"x": 14, "y": 0.542, "fill": "cloglog"}, {"x": 16, "y": 0.8164, "fill": "cloglog"}, {"x": 18, "y": 0.9748, "fill": "cloglog"}, {"x": 20, "y": 0.9997, "fill": "cloglog"}, {"x": 22, "y": 1.0, "fill": "cloglog"}], "geoms": ["point", "line"], "x": "voltage", "y": "p", "code": {"point": "ggplot(df, aes(voltage, p, color = group)) +\n  geom_line(linewidth = 1) +\n  geom_point(size = 1.6) +\n  labs(x = \"overvoltage (volts above rated spec)\", y = \"predicted probability of failure\", color = \"link\")", "line": "ggplot(df, aes(voltage, p, color = group)) +\n  geom_line(linewidth = 1) +\n  geom_point(size = 1.6) +\n  labs(x = \"overvoltage (volts above rated spec)\", y = \"predicted probability of failure\", color = \"link\")"}}
-
-Inside the tested range, logit and probit barely separate. At voltage 14, the biggest gap between them anywhere in the data, logit predicts 0.6029 against probit's 0.5935, a gap of only 0.0094. Cloglog already sits further off at that same voltage, 0.5420, a gap of 0.0609 from logit.
-
-Move outside the tested range and the gap grows. At voltage 8, logit predicts 0.0307, probit predicts 0.0220, and cloglog predicts 0.0735, more than three times probit's number. The three links do not just disagree more the further out you go. They disagree in a direction that depends on each link's own shape, the same asymmetry you saw earlier in each link's standard-form curve.
-
-=== step === concept
-## When cloglog is the principled choice
-
-You have now seen cloglog as the odd one out twice: its standard curve is asymmetric, and its fitted values drift from logit and probit's outside the tested range. None of that tells you when you should actually pick it. The real reason comes from what kind of process you think generated the data.
-
-Model "a board fails inside the test window" as a process with a constant hazard rate, call it lambda: the chance per unit time that a surviving board fails, which stays the same number throughout the window. Under a constant hazard, the chance of failing by the end of one unit of time is 1 - exp(-lambda), a standard result from survival analysis.
-
-Now let log(lambda) = b0 + b1 * voltage, so the linear predictor models the log of the hazard rate directly. Substitute that into 1 - exp(-lambda) and you get 1 - exp(-exp(eta)), which is exactly the cloglog inverse function you plotted earlier. So a cloglog glm() is not an arbitrary third option. It is precisely the model you get when you assume a constant hazard rate and let voltage shift that rate on the log scale.
-
-```r
-# Check that cloglog's own inverse gives exactly the chance of failing under a constant hazard rate
-lambda <- exp(predict(fit_cloglog, type = "link"))
-hazard_p <- 1 - exp(-lambda)
-
-round(hazard_p - fitted(fit_cloglog), 10)
-#> 1 2 3 4 5 
-#> 0 0 0 0 0 
-```
-
-Every one of those differences is exactly zero. hazard_p, built from the constant-hazard formula, and fitted(fit_cloglog), built straight from the glm() object, are the same five numbers. That confirms the algebra: fitting with link = "cloglog" is mathematically the same thing as fitting a constant-hazard model on the log scale.
-
-That also settles what exp(0.3875) actually measures, the number that had no clean reading earlier. Under the constant-hazard view, each extra volt multiplies the per-volt failure hazard by about 1.4733. Not an odds ratio, not a z-shift, but a hazard ratio, because that is the quantity cloglog's coefficient actually lives on.
-
-So should you always reach for cloglog when your outcome is secretly a time-to-event? Check first whether it even fits better.
-
-```r
-# Compare all three fits by AIC, which measures fit alone, not mechanism
-AIC(fit_logit, fit_probit, fit_cloglog)
-#>             df      AIC
-#> fit_logit    2 18.03642
-#> fit_probit   2 18.09141
-#> fit_cloglog  2 19.32767
-```
-
-On this exact dataset, cloglog fits worse by AIC than either logit or probit, 19.328 against 18.036 and 18.091. AIC does not account for whether failing inside a fixed window might be a time-to-event process; it only measures how well each curve tracks these five points. So the decision to use cloglog should follow from the mechanism you believe generated the data, a constant hazard rate turning into failures over a fixed window, and not from which link happens to minimize AIC on one sample.
+Both `logit` and `probit` cross the middle at exactly `0.500` when `eta = 0`. Meanwhile, `cloglog` already sits at `0.632`, because its curve is asymmetric and shifted off-center rather than passing through `0.5` at `eta = 0`.
 
 === step === quiz
-## Quiz: reading a coefficient on the right scale
+## Predict Cloglog Below Zero
 
-The cloglog fit's voltage coefficient is 0.3875, so exp(0.3875) = 1.4733. Which statement correctly describes what that number measures?
+Before running it in R, predict what the inverse `cloglog` formula `1 - exp(-exp(eta))` returns when `eta = -1`.
 
-::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
-- It's an odds ratio the same way exp of a logit coefficient is, so the odds of failing rise about 47% per volt. ::no
-- It can't be trusted, since the three links disagree once you move past the tested voltages. ::no
-- Treating a board's failure as a constant hazard rate, each extra volt multiplies that hazard rate by about 1.4733. ::ok Right. Under cloglog, log(lambda) is the linear predictor, so exponentiating the voltage coefficient scales the hazard rate itself: each extra volt multiplies the constant per-volt chance of failing by about 1.4733, not the odds and not a plain percentage.
-- It's the extra percentage of boards expected to fail per additional volt. ::no None of the other three readings are right. 1.4733 is not an odds ratio, that reading belongs to logit's own coefficient. The links disagreeing far from the tested range does not undo what this coefficient means at the range it was fit on. And it is not a percentage of boards failing either. It is a multiplier on a hazard rate, the exact quantity exp(0.3875) measures in a cloglog fit.
+::predict {"correct":2, "gate":true, "code":"round(1 - exp(-exp(-1)), 2)", "ok":"Right. exp(-1) is about 0.368, exp(-0.368) is about 0.692, and 1 - 0.692 rounds to 0.31.", "no":"Plug in eta = -1 step by step: first find exp(-1), negate it, take exp() again, and subtract from 1."}
+- 0.15
+- 0.31
+- 0.63
+::hint Start from the inside out: `exp(-1)` is about 0.37, so the outer call becomes `1 - exp(-0.37)`.
+::hint Since `exp(-0.37)` is about 0.69, subtracting it from 1 lands just above 0.30.
+
+=== step === concept
+## Fitting All Three in Base R
+
+Now fit all three links to the city utility's routine pipe-joint test: 80 joints tested at each pressure from 3 to 7 bar (400 joints total).
+
+Each row stores the leak count and hold count together. `cbind(leaks, holds)` pairs those two columns so `glm()` knows each pressure row represents 80 tested joints, and putting `leaks` first tells R to model `P(leak)`, while `binomial(link = ...)` chooses which link function to use.
+
+```r
+# Fit logit, probit, and cloglog GLMs to the routine pipe-joint tests
+pipes <- data.frame(
+  pressure = 3:7,
+  leaks    = c(8, 23, 37, 53, 69),
+  holds    = c(72, 57, 43, 27, 11)
+)
+m_logit   <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "logit"),   data = pipes)
+m_probit  <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "probit"),  data = pipes)
+m_cloglog <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "cloglog"), data = pipes)
+round(c(
+  logit   = coef(m_logit)[2],
+  probit  = coef(m_probit)[2],
+  cloglog = coef(m_cloglog)[2]
+), 3)
+#>   logit.pressure  probit.pressure cloglog.pressure 
+#>            0.937            0.565            0.649 
+```
+
+`coef(m)[2]` pulls out the pressure slope from each model (after the intercept in slot `[1]`). The three slopes look wildly different: `0.937` for `logit`, `0.565` for `probit`, and `0.649` for `cloglog`.
+
+=== step === concept
+## Same Middle Probabilities, Different Slopes
+
+Raw slopes cannot be compared directly across links because each link uses a different internal scale. Always convert back to predicted leak probabilities first using `predict(..., type = "response")`.
+
+Passing `type = "response"` applies the inverse link automatically so R returns probabilities between 0 and 1 instead of raw `eta` scores.
+
+```r
+# Compare predicted leak probabilities across 3 to 7 bar
+pipes <- data.frame(pressure = 3:7, leaks = c(8, 23, 37, 53, 69), holds = c(72, 57, 43, 27, 11))
+m_logit   <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "logit"),   data = pipes)
+m_probit  <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "probit"),  data = pipes)
+m_cloglog <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "cloglog"), data = pipes)
+preds <- data.frame(
+  pressure = pipes$pressure,
+  observed = round(pipes$leaks / 80, 3),
+  logit    = round(predict(m_logit,   pipes, type = "response"), 3),
+  probit   = round(predict(m_probit,  pipes, type = "response"), 3),
+  cloglog  = round(predict(m_cloglog, pipes, type = "response"), 3)
+)
+print(preds, row.names = FALSE)
+#>  pressure observed logit probit cloglog
+#>         3    0.100 0.118  0.113   0.143
+#>         4    0.288 0.254  0.258   0.256
+#>         5    0.462 0.465  0.467   0.433
+#>         6    0.662 0.689  0.685   0.662
+#>         7    0.863 0.850  0.852   0.875
+```
+
+Look at 4 bar: `logit` gives `0.254`, `probit` gives `0.258`, and `cloglog` gives `0.256` (within 0.5 percentage points). Across the entire 3 to 7 bar routine range, the largest gap between any two models is only 3.4 percentage points (`0.467` vs `0.433` at 5 bar).
+
+=== step === quiz
+## Should You Worry About 0.94 vs 0.56?
+
+An analyst fits both `logit` (slope `0.937`) and `probit` (slope `0.565`) to the routine pipe-joint data and warns that switching to `probit` cut the pressure effect almost in half. Which response is accurate?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exact. Logit and probit measure slopes on different internal scales, so compare predicted probabilities between 0 and 1 before judging effect size.", "no":"Look back at the predicted probability table: at 4 bar both models gave 0.254 vs 0.258 even though the slopes differed."}
+- Probit must be underestimating the real effect of water pressure.
+- The two slopes live on different scales, so compare predicted probabilities instead.
+- Logit doubled the sample size internally to produce a larger slope.
+- One of the two models failed to converge on the routine pipe data.
+::hint Ask whether 0.254 and 0.258 at 4 bar look like one effect is half the size of the other.
 
 === step === tryit
-## Your turn: fit the cloglog model and read its prediction
+## Your Turn: Fit a Probit Pipe Model
 
-Using what you now know about family = binomial(link = ...) and predict(), fill in the two lines yourself.
+Fit a `probit` binomial GLM named `m_pr` on the `pipes` data frame, then compute `p6`, the predicted leak probability at `pressure = 6` bar. Fill in the two `____` blanks below and run the code.
 
 ```r
-# rates still holds the voltage, n and fail columns from a few steps back.
-# Fit a cloglog-linked model: glm(cbind(fail, n - fail) ~ voltage,
-# family = binomial(link = "cloglog"), data = rates)
-# Then predict the failure probability at voltage = 15 using predict(),
-# with type = "response".
-# Two lines. Press Check when you have them.
+# Fit a probit GLM and predict leak probability at 6 bar
+pipes <- data.frame(
+  pressure = 3:7,
+  leaks    = c(8, 23, 37, 53, 69),
+  holds    = c(72, 57, 43, 27, 11)
+)
+m_pr <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = ____), data = pipes)
+p6 <- predict(m_pr, data.frame(pressure = 6), type = ____)
+round(p6, 3)
 ```
-::check {"regex": "glm[(][\\s\\S]*link\\s*=\\s*\"cloglog\"[\\s\\S]*predict[(][\\s\\S]*voltage\\s*=\\s*15[\\s\\S]*type\\s*=\\s*\"response\"", "gate": true, "difficulty": "intermediate", "ok": "Right: predict() gives 0.6835, so under this cloglog fit, a board run at 15 volts above spec has about a 68 percent chance of failing inside the test window.", "no": "Fit it with family = binomial(link = \"cloglog\"), data = rates, then call predict(fit, newdata = data.frame(voltage = 15), type = \"response\")."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?!(?:[^#A-Za-z0-9_.]|#[^\\n]*(?=\\n|$)|(?!m_pr(?![A-Za-z0-9_.]))[A-Za-z0-9_.]+(?![A-Za-z0-9_.]))*m_pr(?![A-Za-z0-9_.])(?![ \\t]*(?:<-|=)(?![=])))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(m_pr|p6)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*m_pr[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?glm\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?cbind\\s*[(]\\s*leaks\\s*,\\s*holds\\s*[)]\\s*~\\s*pressure\\s*,\\s*(?:family\\s*=\\s*)?(?:stats::)?binomial\\s*[(]\\s*(?:link\\s*=\\s*)?[\"']probit[\"']\\s*[)]\\s*,\\s*(?:data\\s*=\\s*)?pipes|(?:formula\\s*=\\s*)?cbind\\s*[(]\\s*leaks\\s*,\\s*holds\\s*[)]\\s*~\\s*pressure\\s*,\\s*data\\s*=\\s*pipes\\s*,\\s*(?:family\\s*=\\s*)?(?:stats::)?binomial\\s*[(]\\s*(?:link\\s*=\\s*)?[\"']probit[\"']\\s*[)]|data\\s*=\\s*pipes\\s*,\\s*(?:formula\\s*=\\s*)?cbind\\s*[(]\\s*leaks\\s*,\\s*holds\\s*[)]\\s*~\\s*pressure\\s*,\\s*(?:family\\s*=\\s*)?(?:stats::)?binomial\\s*[(]\\s*(?:link\\s*=\\s*)?[\"']probit[\"']\\s*[)]|data\\s*=\\s*pipes\\s*,\\s*family\\s*=\\s*(?:stats::)?binomial\\s*[(]\\s*(?:link\\s*=\\s*)?[\"']probit[\"']\\s*[)]\\s*,\\s*(?:formula\\s*=\\s*)?cbind\\s*[(]\\s*leaks\\s*,\\s*holds\\s*[)]\\s*~\\s*pressure)\\s*[)])\\s*[)]|(?:(?:stats::)?glm\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?cbind\\s*[(]\\s*leaks\\s*,\\s*holds\\s*[)]\\s*~\\s*pressure\\s*,\\s*(?:family\\s*=\\s*)?(?:stats::)?binomial\\s*[(]\\s*(?:link\\s*=\\s*)?[\"']probit[\"']\\s*[)]\\s*,\\s*(?:data\\s*=\\s*)?pipes|(?:formula\\s*=\\s*)?cbind\\s*[(]\\s*leaks\\s*,\\s*holds\\s*[)]\\s*~\\s*pressure\\s*,\\s*data\\s*=\\s*pipes\\s*,\\s*(?:family\\s*=\\s*)?(?:stats::)?binomial\\s*[(]\\s*(?:link\\s*=\\s*)?[\"']probit[\"']\\s*[)]|data\\s*=\\s*pipes\\s*,\\s*(?:formula\\s*=\\s*)?cbind\\s*[(]\\s*leaks\\s*,\\s*holds\\s*[)]\\s*~\\s*pressure\\s*,\\s*(?:family\\s*=\\s*)?(?:stats::)?binomial\\s*[(]\\s*(?:link\\s*=\\s*)?[\"']probit[\"']\\s*[)]|data\\s*=\\s*pipes\\s*,\\s*family\\s*=\\s*(?:stats::)?binomial\\s*[(]\\s*(?:link\\s*=\\s*)?[\"']probit[\"']\\s*[)]\\s*,\\s*(?:formula\\s*=\\s*)?cbind\\s*[(]\\s*leaks\\s*,\\s*holds\\s*[)]\\s*~\\s*pressure)\\s*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*p6[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?predict(?:\\.glm)?\\s*[(]\\s*(?:(?:object\\s*=\\s*)?m_pr\\s*,\\s*(?:newdata\\s*=\\s*)?data\\.frame\\s*[(]\\s*pressure\\s*=\\s*6(?:\\.0+)?\\s*[)]\\s*,\\s*(?:type\\s*=\\s*)?[\"']response[\"']|(?:object\\s*=\\s*)?m_pr\\s*,\\s*type\\s*=\\s*[\"']response[\"']\\s*,\\s*(?:newdata\\s*=\\s*)?data\\.frame\\s*[(]\\s*pressure\\s*=\\s*6(?:\\.0+)?\\s*[)])\\s*[)])\\s*[)]|(?:(?:stats::)?predict(?:\\.glm)?\\s*[(]\\s*(?:(?:object\\s*=\\s*)?m_pr\\s*,\\s*(?:newdata\\s*=\\s*)?data\\.frame\\s*[(]\\s*pressure\\s*=\\s*6(?:\\.0+)?\\s*[)]\\s*,\\s*(?:type\\s*=\\s*)?[\"']response[\"']|(?:object\\s*=\\s*)?m_pr\\s*,\\s*type\\s*=\\s*[\"']response[\"']\\s*,\\s*(?:newdata\\s*=\\s*)?data\\.frame\\s*[(]\\s*pressure\\s*=\\s*6(?:\\.0+)?\\s*[)])\\s*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work. You fitted the probit model and converted the 6 bar prediction to a leak probability of 0.685.", "no":"Pass the quoted string \"probit\" to link = and the quoted string \"response\" to type = in predict()."}
+::hint Both blanks take quoted strings: the link name first, and the prediction scale second.
+::hint Use `type = "response"` so R returns a probability rather than a normal-scale z-score.
 ::solution
 ```r
-# Fit the cloglog model and predict the failure probability at voltage 15
-fit <- glm(cbind(fail, n - fail) ~ voltage, family = binomial(link = "cloglog"), data = rates)
-
-predict(fit, newdata = data.frame(voltage = 15), type = "response")
-#>         1 
-#> 0.6835304 
+# Fit a probit GLM and predict leak probability at 6 bar
+pipes <- data.frame(
+  pressure = 3:7,
+  leaks    = c(8, 23, 37, 53, 69),
+  holds    = c(72, 57, 43, 27, 11)
+)
+m_pr <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "probit"), data = pipes)
+p6 <- predict(m_pr, data.frame(pressure = 6), type = "response")
+round(p6, 3)
+#>     1 
+#> 0.685 
 ```
+
+=== step === concept
+## Why Raw Slopes Differ by Scale
+
+Remember the probability rulers from earlier: moving from `p = 0.10` to `p = 0.90` spans `-2.197` to `+2.197` on `logit` (`4.394` units wide), compared with `-1.282` to `+1.282` on `probit` (`2.564` units wide using the table's rounded endpoints).
+
+Because the `logit` ruler is `4.394 / 2.564 = 1.71` times wider, a line crossing the exact same probabilities needs a steeper slope on `logit` than on `probit`. Check that ratio directly on our pipe-joint fits:
+
+```r
+# Compare the pipe-joint logit and probit slopes on the same data
+pipes <- data.frame(
+  pressure = 3:7,
+  leaks    = c(8, 23, 37, 53, 69),
+  holds    = c(72, 57, 43, 27, 11)
+)
+m_logit  <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "logit"),  data = pipes)
+m_probit <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "probit"), data = pipes)
+round(c(
+  logit_slope  = unname(coef(m_logit)[2]),
+  probit_slope = unname(coef(m_probit)[2]),
+  pipe_ratio   = unname(coef(m_logit)[2] / coef(m_probit)[2])
+), 3)
+#>  logit_slope probit_slope   pipe_ratio 
+#>        0.937        0.565        1.660 
+```
+
+Dividing the unrounded slopes (`0.937` by `0.565`) gives `1.660`, right beside that `1.71` ruler ratio. (`unname()` strips R's element name `pressure` so the printed output stays tidy.)
+
+=== step === concept
+## Where the 1.6 to 1.8 Rule Comes From
+
+That ruler gap gives the **1.6 to 1.8 rule of thumb**: `logit` slopes are typically 1.6 to 1.8 times larger than `probit` slopes on the same data. Two theoretical benchmarks bracket the rule:
+
+- **SD ratio (1.814):** The standard logistic distribution behind `plogis()` has standard deviation \(\pi / \sqrt{3} = 1.814\), compared with standard deviation `1` for the standard normal behind `pnorm()`.
+- **Center-slope match at p = 0.5 (1.596):** At `eta = 0`, the `probit` S-curve's steepness is `dnorm(0) = 0.399` (the bell curve's peak height), while the `logit` S-curve's peak slope is `p * (1 - p) = 0.5 * 0.5 = 0.25` (also `dlogis(0)`). Dividing `0.399 / 0.25` gives `1.596`.
+
+```r
+# Verify both benchmarks and scale the pipe-joint probit slope by 1.6
+pipes <- data.frame(
+  pressure = 3:7,
+  leaks    = c(8, 23, 37, 53, 69),
+  holds    = c(72, 57, 43, 27, 11)
+)
+m_probit <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "probit"), data = pipes)
+round(c(
+  slope_match_50 = dnorm(0) / (0.5 * 0.5),
+  sd_ratio       = pi / sqrt(3),
+  scaled_probit  = unname(1.6 * coef(m_probit)[2])
+), 3)
+#> slope_match_50       sd_ratio  scaled_probit 
+#>          1.596          1.814          0.904 
+```
+
+Multiplying our `probit` slope (`0.565`) by `1.6` gives `0.904`, already close to the fitted `logit` slope of `0.937`.
+
+=== step === quiz
+## Convert a Probit Slope
+
+A colleague fits a `probit` binomial GLM and gets a pressure slope of `0.50`. Use the 1.6 to 1.8 rule of thumb to estimate the `logit` slope on the same data.
+
+::slider-guess {"gate":true, "min":0.4, "max":1.3, "step":0.05, "start":0.5, "answer":0.85, "tol":0.12, "label":"Estimated logit slope", "unit":"", "ok":"Spot on. Multiplying 0.50 by 1.6 to 1.8 puts the logit slope between 0.80 and 0.90.", "no":"Multiply the probit slope of 0.50 by roughly 1.6 to 1.8 to translate it onto the logit scale."}
+::hint `1.6 times 0.50 = 0.80`, and `1.8 times 0.50 = 0.90`.
+::hint Aim right between 0.80 and 0.90.
+
+=== step === concept
+## Match the Three Curves at 50%
+
+Once we shift and rescale `probit` and `cloglog` so all three curves pass through `0.50` at the same steepness, the ruler difference disappears and we can see pure **shape**.
+
+<img src="www/lesson-diagrams/Three-Link-Functions-and-Why-the-Choice-Rarely-Matters/three-links-curves.svg" alt="Line chart comparing logit, probit, and cloglog curves matched at probability 0.50 with identical center slope, showing logit and probit hugging tightly while cloglog stays higher at negative eta and rushes to 1 faster at positive eta" class="lesson-diagram">
+
+Both `logit` (solid green) and `probit` (dashed blue) are **symmetric S-curves**: rotate either curve 180 degrees around `(0, 0.50)` and it lands right back on itself (the lower half mirrors the upper half). Through the shaded middle range, all three curves stay tightly bunched.
+
+Only `cloglog` (solid amber) breaks symmetry. On the left it approaches 0 slowly; on the right it climbs into 1 much faster than `logit` or `probit`.
+
+=== step === quiz
+## Match Each Link to Its Shape
+
+Pair each link name with the shape that describes its probability curve.
+
+::match {"gate":true, "prompt":"Match each link function to its curve shape.", "pairs":[["logit","Symmetric S-curve on the log-odds scale"],["probit","Symmetric S-curve using the normal bell CDF"],["cloglog","Asymmetric curve reaching 1 faster than 0"]], "ok":"All three matched. Logit and probit are symmetric twins on different scales; cloglog is the asymmetric one.", "no":"Remember which two curves mirror themselves around 0.50, and which curve climbs sharply toward 1."}
+::hint The normal bell curve belongs to `probit`, and log-odds belong to `logit`.
+
+=== step === concept
+## Why Is Cloglog Asymmetric?
+
+Why would a curve leave 0 slowly yet rush toward 1? Think back to the rubber gasket inside each pipe joint.
+
+Suppose a seal ring has an average of **lambda** (written \(\lambda\)) failing weak spots along its circumference. If **even one** failing weak spot gives way, the whole joint leaks.
+
+For random independent failing weak spots averaging \(\lambda\) per gasket, the chance of **zero failing weak spots** (the joint holds) shrinks smoothly as \(\exp(-\lambda)\). For example, at \(\lambda = 1\) failing weak spot on average, \(\exp(-1) = 0.368\) of joints hold, so \(1 - 0.368 = 0.632\) leak, matching `eta = 0` earlier.
+
+In general, the chance of **at least one failing weak spot** (the joint leaks) is:
+
+\[
+P(\text{leak}) = 1 - \exp(-\lambda)
+\]
+
+Setting \(\lambda = \exp(\eta)\) guarantees a positive average for any real number `eta`, because `exp()` is always above zero. Plugging that in yields exact `cloglog`:
+
+\[
+P(\text{leak}) = 1 - \exp(-\exp(\eta))
+\]
+
+=== step === concept
+## Watch the Flaw-Count Table Bend
+
+Check that formula on four small average counts of failing weak spots (labeled `expected_flaws` below) using base R. `log(lambda)` gives the matching linear predictor `eta`.
+
+```r
+# Turn expected flaw counts into leak probabilities with 1 - exp(-exp(eta))
+lambda <- c(0.05, 0.5, 1.0, 3.0)
+eta <- log(lambda)
+flaw_tbl <- data.frame(
+  expected_flaws = lambda,
+  eta            = round(eta, 3),
+  p_hold         = round(exp(-exp(eta)), 3),
+  p_leak         = round(1 - exp(-exp(eta)), 3)
+)
+print(flaw_tbl, row.names = FALSE)
+#>  expected_flaws    eta p_hold p_leak
+#>            0.05 -2.996  0.951  0.049
+#>            0.50 -0.693  0.607  0.393
+#>            1.00  0.000  0.368  0.632
+#>            3.00  1.099  0.050  0.950
+```
+
+From `eta = 0` (`p_leak = 0.632`), dropping to `p_leak = 0.049` takes nearly 3.0 units left (`eta = -2.996`), a long slow left tail. Climbing from `eta = 0` to `p_leak = 0.950` takes only 1.1 units right (`eta = 1.099`), rushing sharply toward 1.
+
+The same math appears in **discrete-time hazard** models, where the **hazard** is failure risk during one time window given the joint survived earlier windows. For example, a joint checked once per winter for pressure surges, coded `1` on the first winter it fails, produces the exact same `1 - exp(-exp(eta))` curve.
+
+=== step === quiz
+## Complete the Cloglog Mechanism
+
+Fill in the three blanks describing how `cloglog` behaves when `y = 1` tracks a failure event.
+
+::fill-blank {"gate":true, "prompt":"In cloglog, y = 1 means at least ___ weak spot fails, so the curve leaves 0 ___ and climbs toward 1 ___.", "blanks":["one","slowly","sharply"], "bank":["one","slowly","sharply","half","evenly","linearly"], "ok":"Exactly right. First-failure logic leaves 0 gradually when failing weak spots are rare, then saturates quickly toward 1.", "no":"Check the table: at eta = -2.996 (0.05 failing weak spots on average) leak risk is only 0.049, while at eta = 1.099 (3.0 on average) it reaches 0.950."}
+::hint Remember the rule for a leaking seal: how many weak spots need to fail for the whole joint to leak?
+::hint Look at the matched curve: `cloglog` stays higher on the left (slow approach to 0) and hits 1 first on the right (sharp climb).
+
+=== step === concept
+## Which Side Is 1 Matters for Cloglog
+
+Because `logit` and `probit` are symmetric, swapping what you call `1` and `0` leaves the model fit unchanged. Only the sign of the slope flips, and predicted probabilities become `1 - p`.
+
+For `cloglog`, swapping `leaks` and `holds` asks a completely different physical question. Remember that the first column in `cbind()` is coded as `1`:
+
+| Coding choice | Symmetric links (`logit`, `probit`) | Asymmetric `cloglog` |
+|---|---|---|
+| `cbind(leaks, holds)` | Predicts `P(leak)` | `y = 1` is at least one leak (slow near 0, steep near 1) |
+| `cbind(holds, leaks)` | Slope flips sign; exact same fit | Applies the slow-start, steep-top curve to holds instead of leaks (reversing the seal physics so `P(leak)` rises steeply near 0 and flattens near 1) |
+
+Before using `cloglog`, always double-check which outcome you coded as `1`.
+
+=== step === concept
+## Expanding the Pipe Test to Both Tails
+
+Now the city expands testing to cover the full range from 1 to 9 bar, with 100 joints per pressure (900 joints total).
+
+We fit all three links, plus two flipped models using `cbind(holds, leaks)`, and compare them with **AIC** (`AIC()` is a fit score where lower is better; all five models have the exact same two parameters, so the comparison is fair).
+
+As a rough guide, an AIC gap above 4 points clearly favors the lower score, and above 10 is strong evidence.
+
+```r
+# Fit all three links on the 1 to 9 bar test and check flipping holds vs leaks
+wide <- data.frame(
+  pressure = 1:9,
+  leaks    = c(4, 3, 5, 15, 25, 41, 62, 89, 98),
+  holds    = c(96, 97, 95, 85, 75, 59, 38, 11, 2)
+)
+w_logit   <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "logit"),   data = wide)
+w_probit  <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "probit"),  data = wide)
+w_cloglog <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "cloglog"), data = wide)
+w_flip_lo <- glm(cbind(holds, leaks) ~ pressure, family = binomial(link = "logit"),   data = wide)
+w_flip_cl <- glm(cbind(holds, leaks) ~ pressure, family = binomial(link = "cloglog"), data = wide)
+round(c(
+  logit_aic      = AIC(w_logit),
+  probit_aic     = AIC(w_probit),
+  cloglog_aic    = AIC(w_cloglog),
+  flip_logit_aic = AIC(w_flip_lo),
+  flip_cl_aic    = AIC(w_flip_cl)
+), 1)
+#>      logit_aic     probit_aic    cloglog_aic flip_logit_aic    flip_cl_aic 
+#>           56.2           62.2           43.2           56.2          101.6 
+```
+
+On the wide data stretching into both tails, `cloglog` achieves an AIC of `43.2`, beating `logit` (`56.2`) by 13.0 points and `probit` (`62.2`) by 19.0 points. Swapping `holds` and `leaks` leaves `logit` untouched at `56.2`, while flipped `cloglog` shoots up to `101.6`.
+
+=== step === quiz
+## What Flips When You Swap 0 and 1?
+
+Suppose you switch the outcome from `cbind(leaks, holds)` to `cbind(holds, leaks)` on the 900-joint wide pressure test. Select every true statement.
+
+::multi-select {"correct":[1,3,4], "gate":true, "ok":"Correct. Logit and probit are symmetric so their fit stays identical, while cloglog reverses direction and jumps from 43.2 to 101.6 AIC.", "no":"Check the AIC output right above: flipped logit stayed at 56.2, while flipped cloglog jumped to 101.6."}
+- The logit slope flips sign, but logit AIC stays identical at 56.2.
+- The cloglog AIC stays identical at 43.2.
+- Probit produces 1 minus the original leak probabilities.
+- Cloglog fits much worse (AIC jumps from 43.2 to 101.6) because its asymmetry faces the wrong tail.
+::hint Two of the three links are symmetric; one is not.
+::hint Look at `flip_logit_aic` vs `flip_cl_aic` in the output.
+
+=== step === concept
+## Where the Three Models Actually Separate
+
+See all three fitted curves drawn on top of the 900 observed pipe-joint tests. Watch the amber `cloglog` line pull away from the emerald `logit` and dashed blue `probit` curves at the edges and at 6 bar.
+
+<img src="www/lesson-diagrams/Three-Link-Functions-and-Why-the-Choice-Rarely-Matters/asymmetric-tail-pipes.svg" alt="Plot of observed leak rates at 1 to 9 bar with fitted logit, probit, and cloglog curves showing cloglog tracking 2.0 percent at 1 bar, 41.9 percent at 6 bar, and 98.1 percent at 9 bar while logit predicts 1.0, 47.2, and 93.0 percent" class="lesson-diagram">
+
+At 9 bar, `cloglog` predicts `98.1%` leaks (matching the observed `98%`), whereas `logit` underpredicts at `93.0%` (5.1 percentage points low). At 1 bar, `cloglog` predicts `2.0%` versus `logit`'s `1.0%`: a tiny 1-point gap that nearly doubles the predicted failure rate.
+
+=== step === widget
+## Explore the Tail Risk Ratio
+
+At 1 bar, `2.0%` versus `1.0%` looks harmless on a 0-to-100% chart. Dividing `cloglog` by `logit` reveals the real operational multiplier.
+
+Toggle between **bar** and **line** below to see the exact `cloglog / logit` risk ratio across all 9 test pressures. Near `1.0` means both models tell the same story; `1.98` (from unrounded probabilities) means `cloglog` predicts nearly double the leaks.
+
+Ratios magnify rare low-tail events, whereas the 5.1-point gap at 9 bar looks modest as a leak ratio (`1.05`) even though predicted holds plunge from `7.0%` to `1.9%`. (Pressing Run updates the interactive plot with those exact ratios; all model-fitting code uses base R.)
+
+::widget chart-plotter {"data":[{"x":1,"y":1.98},{"x":2,"y":1.57},{"x":3,"y":1.26},{"x":4,"y":1.04},{"x":5,"y":0.91},{"x":6,"y":0.89},{"x":7,"y":0.95},{"x":8,"y":1.03},{"x":9,"y":1.05}], "geoms":["bar","line"], "x":"pressure", "y":"risk_ratio"}
+
+=== step === quiz
+## Why a 1-Point Gap Still Matters
+
+A water district has 10,000 pipe joints operating at 1 bar. On that data, `logit` predicts about a `1.0%` leak probability and `cloglog` predicts about `2.0%`. What does that mean for maintenance planning?
+
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Right. 2.0 percent of 10,000 joints is 200 leaks, compared to 100 under logit, so rare-event tail gaps double the repair load.", "no":"Multiply both percentages by 10,000 pipe joints to compare the actual number of expected leaks."}
+- Cloglog expects about 200 leaking joints instead of 100, doubling the maintenance estimate.
+- A 1 percentage-point gap never matters regardless of how many joints are buried.
+- Both models predict roughly 10 leaking joints because 1 percent and 2 percent round down.
+- Logit always predicts higher leak rates than cloglog in the low tail.
+::hint Multiply `0.01 times 10000` and `0.02 times 10000`.
+
+=== step === concept
+## Compare Predictions and Extrapolation in R
+
+Now compute exact predicted probabilities from the wide dataset at five key pressures, including an out-of-range check at `0` bar, plus the unrounded `cloglog / logit` ratio.
+
+```r
+# Compare fitted leak probabilities from 0 to 9 bar and compute cloglog/logit ratio
+wide <- data.frame(
+  pressure = 1:9,
+  leaks    = c(4, 3, 5, 15, 25, 41, 62, 89, 98),
+  holds    = c(96, 97, 95, 85, 75, 59, 38, 11, 2)
+)
+w_logit   <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "logit"),   data = wide)
+w_probit  <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "probit"),  data = wide)
+w_cloglog <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "cloglog"), data = wide)
+grid <- data.frame(pressure = c(0, 1, 5, 6, 9))
+p_lo <- predict(w_logit,   grid, type = "response")
+p_pr <- predict(w_probit,  grid, type = "response")
+p_cl <- predict(w_cloglog, grid, type = "response")
+out <- data.frame(
+  pressure    = grid$pressure,
+  logit       = round(p_lo, 4),
+  probit      = round(p_pr, 4),
+  cloglog     = round(p_cl, 4),
+  ratio_cl_lo = round(p_cl / p_lo, 2)
+)
+print(out, row.names = FALSE)
+#>  pressure  logit probit cloglog ratio_cl_lo
+#>         0 0.0041 0.0012  0.0102        2.51
+#>         1 0.0099 0.0056  0.0197        1.98
+#>         5 0.2672 0.2971  0.2442        0.91
+#>         6 0.4722 0.4870  0.4185        0.89
+#>         9 0.9297 0.9289  0.9805        1.05
+```
+
+Pushing past the data to `0` bar widens the gap sharply: `probit` has the thinnest bell-curve tail and plunges to `0.0012`, `logit` drops to `0.0041`, and `cloglog` stays at `0.0102` (about `2.51` times `logit` and over `8` times `probit`). Notice `ratio_cl_lo` at 1 bar is `1.98` using the unrounded probabilities.
+
+=== step === tryit
+## Your Turn: Compute the 1 Bar Risk Ratio
+
+On the wide pipe-joint data, fit `w_cloglog` using the `cloglog` link, predict the leak probability at `pressure = 1` bar into `p_cl` (with `type = "response"`), and divide by `p_lo` to compute `ratio_1bar`. Fill in the two `____` blanks below.
+
+```r
+# Fit cloglog on the wide pipe test and compare to logit at 1 bar
+wide <- data.frame(
+  pressure = 1:9,
+  leaks    = c(4, 3, 5, 15, 25, 41, 62, 89, 98),
+  holds    = c(96, 97, 95, 85, 75, 59, 38, 11, 2)
+)
+w_logit <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "logit"), data = wide)
+p_lo <- predict(w_logit, data.frame(pressure = 1), type = "response")
+w_cloglog <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = ____), data = wide)
+p_cl <- ____
+ratio_1bar <- p_cl / p_lo
+round(ratio_1bar, 2)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?!(?:[^#A-Za-z0-9_.]|#[^\\n]*(?=\\n|$)|(?!w_cloglog(?![A-Za-z0-9_.]))[A-Za-z0-9_.]+(?![A-Za-z0-9_.]))*w_cloglog(?![A-Za-z0-9_.])(?![ \\t]*(?:<-|=)(?![=])))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(w_cloglog|ratio_1bar)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*w_cloglog[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?glm\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?cbind\\s*[(]\\s*leaks\\s*,\\s*holds\\s*[)]\\s*~\\s*pressure\\s*,\\s*(?:family\\s*=\\s*)?(?:stats::)?binomial\\s*[(]\\s*(?:link\\s*=\\s*)?[\"']cloglog[\"']\\s*[)]\\s*,\\s*(?:data\\s*=\\s*)?wide|(?:formula\\s*=\\s*)?cbind\\s*[(]\\s*leaks\\s*,\\s*holds\\s*[)]\\s*~\\s*pressure\\s*,\\s*data\\s*=\\s*wide\\s*,\\s*(?:family\\s*=\\s*)?(?:stats::)?binomial\\s*[(]\\s*(?:link\\s*=\\s*)?[\"']cloglog[\"']\\s*[)]|data\\s*=\\s*wide\\s*,\\s*(?:formula\\s*=\\s*)?cbind\\s*[(]\\s*leaks\\s*,\\s*holds\\s*[)]\\s*~\\s*pressure\\s*,\\s*(?:family\\s*=\\s*)?(?:stats::)?binomial\\s*[(]\\s*(?:link\\s*=\\s*)?[\"']cloglog[\"']\\s*[)]|data\\s*=\\s*wide\\s*,\\s*family\\s*=\\s*(?:stats::)?binomial\\s*[(]\\s*(?:link\\s*=\\s*)?[\"']cloglog[\"']\\s*[)]\\s*,\\s*(?:formula\\s*=\\s*)?cbind\\s*[(]\\s*leaks\\s*,\\s*holds\\s*[)]\\s*~\\s*pressure)\\s*[)])\\s*[)]|(?:(?:stats::)?glm\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?cbind\\s*[(]\\s*leaks\\s*,\\s*holds\\s*[)]\\s*~\\s*pressure\\s*,\\s*(?:family\\s*=\\s*)?(?:stats::)?binomial\\s*[(]\\s*(?:link\\s*=\\s*)?[\"']cloglog[\"']\\s*[)]\\s*,\\s*(?:data\\s*=\\s*)?wide|(?:formula\\s*=\\s*)?cbind\\s*[(]\\s*leaks\\s*,\\s*holds\\s*[)]\\s*~\\s*pressure\\s*,\\s*data\\s*=\\s*wide\\s*,\\s*(?:family\\s*=\\s*)?(?:stats::)?binomial\\s*[(]\\s*(?:link\\s*=\\s*)?[\"']cloglog[\"']\\s*[)]|data\\s*=\\s*wide\\s*,\\s*(?:formula\\s*=\\s*)?cbind\\s*[(]\\s*leaks\\s*,\\s*holds\\s*[)]\\s*~\\s*pressure\\s*,\\s*(?:family\\s*=\\s*)?(?:stats::)?binomial\\s*[(]\\s*(?:link\\s*=\\s*)?[\"']cloglog[\"']\\s*[)]|data\\s*=\\s*wide\\s*,\\s*family\\s*=\\s*(?:stats::)?binomial\\s*[(]\\s*(?:link\\s*=\\s*)?[\"']cloglog[\"']\\s*[)]\\s*,\\s*(?:formula\\s*=\\s*)?cbind\\s*[(]\\s*leaks\\s*,\\s*holds\\s*[)]\\s*~\\s*pressure)\\s*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*ratio_1bar[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:stats::)?predict(?:\\.glm)?\\s*[(]\\s*(?:(?:object\\s*=\\s*)?w_cloglog\\s*,\\s*(?:newdata\\s*=\\s*)?data\\.frame\\s*[(]\\s*pressure\\s*=\\s*1(?:\\.0+)?\\s*[)]\\s*,\\s*(?:type\\s*=\\s*)?[\"']response[\"']|(?:object\\s*=\\s*)?w_cloglog\\s*,\\s*type\\s*=\\s*[\"']response[\"']\\s*,\\s*(?:newdata\\s*=\\s*)?data\\.frame\\s*[(]\\s*pressure\\s*=\\s*1(?:\\.0+)?\\s*[)])\\s*[)])\\s*/\\s*p_lo)\\s*[)]|(?:(?:(?:stats::)?predict(?:\\.glm)?\\s*[(]\\s*(?:(?:object\\s*=\\s*)?w_cloglog\\s*,\\s*(?:newdata\\s*=\\s*)?data\\.frame\\s*[(]\\s*pressure\\s*=\\s*1(?:\\.0+)?\\s*[)]\\s*,\\s*(?:type\\s*=\\s*)?[\"']response[\"']|(?:object\\s*=\\s*)?w_cloglog\\s*,\\s*type\\s*=\\s*[\"']response[\"']\\s*,\\s*(?:newdata\\s*=\\s*)?data\\.frame\\s*[(]\\s*pressure\\s*=\\s*1(?:\\.0+)?\\s*[)])\\s*[)])\\s*/\\s*p_lo))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?predict(?:\\.glm)?\\s*[(]\\s*(?:(?:object\\s*=\\s*)?w_cloglog\\s*,\\s*(?:newdata\\s*=\\s*)?data\\.frame\\s*[(]\\s*pressure\\s*=\\s*1(?:\\.0+)?\\s*[)]\\s*,\\s*(?:type\\s*=\\s*)?[\"']response[\"']|(?:object\\s*=\\s*)?w_cloglog\\s*,\\s*type\\s*=\\s*[\"']response[\"']\\s*,\\s*(?:newdata\\s*=\\s*)?data\\.frame\\s*[(]\\s*pressure\\s*=\\s*1(?:\\.0+)?\\s*[)])\\s*[)])\\s*[)]|(?:(?:stats::)?predict(?:\\.glm)?\\s*[(]\\s*(?:(?:object\\s*=\\s*)?w_cloglog\\s*,\\s*(?:newdata\\s*=\\s*)?data\\.frame\\s*[(]\\s*pressure\\s*=\\s*1(?:\\.0+)?\\s*[)]\\s*,\\s*(?:type\\s*=\\s*)?[\"']response[\"']|(?:object\\s*=\\s*)?w_cloglog\\s*,\\s*type\\s*=\\s*[\"']response[\"']\\s*,\\s*(?:newdata\\s*=\\s*)?data\\.frame\\s*[(]\\s*pressure\\s*=\\s*1(?:\\.0+)?\\s*[)])\\s*[)]))(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![ \\t]*;[ \\t]*\\2[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*\\2[ \\t]*(?:<-|=)(?![=]))(?:[ \\t]*;(?:[^#\\n]*;)?[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)ratio_1bar[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:\\2)\\s*/\\s*p_lo)\\s*[)]|(?:(?:\\2)\\s*/\\s*p_lo))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))[\\s\\S]*$", "gate":true, "ok":"Well done. You fitted the cloglog model and confirmed it predicts 1.98 times the logit leak rate at 1 bar.", "no":"Use \"cloglog\" for link =, then mirror the p_lo line using w_cloglog inside predict() with type = \"response\"."}
+::hint The first blank is the quoted string `"cloglog"`.
+::hint The second blank mirrors the `p_lo <- predict(...)` line right above it, replacing `w_logit` with `w_cloglog`.
+::solution
+```r
+# Fit cloglog on the wide pipe test and compare to logit at 1 bar
+wide <- data.frame(
+  pressure = 1:9,
+  leaks    = c(4, 3, 5, 15, 25, 41, 62, 89, 98),
+  holds    = c(96, 97, 95, 85, 75, 59, 38, 11, 2)
+)
+w_logit <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "logit"), data = wide)
+p_lo <- predict(w_logit, data.frame(pressure = 1), type = "response")
+w_cloglog <- glm(cbind(leaks, holds) ~ pressure, family = binomial(link = "cloglog"), data = wide)
+p_cl <- predict(w_cloglog, data.frame(pressure = 1), type = "response")
+ratio_1bar <- p_cl / p_lo
+round(ratio_1bar, 2)
+#>    1 
+#> 1.98 
+```
+
+=== step === concept
+## A Practical Rule for Choosing a Link
+
+Use this table as your quick decision rule on real yes/no modeling jobs:
+
+| Link | Best fit | Key trade-off |
+|---|---|---|
+| `logit` | Default for binary data, especially in the 0.2 to 0.8 range | Symmetric; easy odds-ratio interpretation |
+| `probit` | Field convention (e.g., toxicology or econometrics), or an outcome crossing a normal bell cutoff | Symmetric; slopes sit roughly 1/1.6 to 1/1.8 the size of `logit` slopes |
+| `cloglog` | `y = 1` means at least one failure or discrete-time hazard, and tails matter | Asymmetric; swapping `0` and `1` changes the fit |
+
+When unsure, fit both `logit` and `cloglog`, check `AIC`, and compare predicted probabilities directly rather than comparing raw slopes.
+
+=== step === quiz
+## Order the Link-Comparison Workflow
+
+Put these four actions in the order you should follow when comparing `logit`, `probit`, and `cloglog` on a new dataset.
+
+::reorder {"gate":true, "prompt":"Arrange the workflow from first to last.", "ok":"Clean workflow. Fit on the same data, move to the probability scale, inspect middle vs tail gaps, then check AIC and outcome direction.", "no":"Start by fitting all candidates on identical data, then convert to predicted probabilities before comparing middle vs tail gaps."}
+- Fit the candidate binomial GLMs using the same predictors and outcome coding
+- Convert each model back to predicted probabilities instead of comparing raw slopes
+- Check whether the probabilities agree in the middle or pull apart in either tail
+- Compare AIC and confirm y = 1 matches the at-least-one-failure direction before picking cloglog
+::hint You need fitted models before you can call `predict(..., type = "response")`.
+::hint Check `AIC` and outcome direction last, after seeing whether the tails actually differ.
 
 === step === concept
 ## References
-::prose-only a list of citations carries no visualizable concept
 
-- Chambers, E.A. & Cox, D.R. (1967). [Discrimination between alternative binary response models](https://doi.org/10.1093/biomet/54.3-4.573). Biometrika, 54(3-4), 573-578. Compares logit, probit and other links fit to the same binary data.
-- Prentice, R.L. (1976). [A Generalization of the Probit and Logit Methods for Dose Response Curves](https://doi.org/10.2307/2529262). Biometrics, 32(4), 761-768. A dose-response setting much like the voltage data in this lesson.
-- Cox, D.R. (1972). [Regression Models and Life-Tables](https://doi.org/10.1111/j.2517-6161.1972.tb00899.x). Journal of the Royal Statistical Society, Series B, 34(2), 187-202. The hazard-rate idea behind why cloglog is the principled link for a time-to-event outcome.
-- Agresti, A. (2013). Categorical Data Analysis, 3rd edition. Wiley, ISBN 978-0-470-46363-5. Section 5.2 covers alternative link functions for binary responses.
+::prose-only the sources are text, not a visual
+
+- [R Documentation: family objects for models (stats::binomial links)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/family.html)
+- [R Documentation: Fitting Generalized Linear Models (stats::glm)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html)
+- [UCLA OARC: Probit Regression in R](https://stats.oarc.ucla.edu/r/dae/probit-regression/)
+- [Gelman, Hill, and Vehtari (2020): Regression and Other Stories](https://avehtari.github.io/ROS-Examples/)
 
 === step === complete
-## The whole comparison: three links, one conclusion
+## What You Can Now Do
 
-You stress-tested 20 circuit boards at each of five voltages, 10 to 18 above spec, and saw a failure rate climbing from 0.10 to 0.95. Logit, probit and cloglog each stretch that climb out onto a straight line in their own way, and standing on their own, logit and probit are symmetric curves centred at eta = 0, while cloglog is asymmetric and crosses 0.5 at eta = -0.3665.
+You can fit `logit`, `probit`, and `cloglog` binomial GLMs in base R, explain why `logit` slopes sit roughly 1.6 to 1.8 times above `probit` slopes on the same data, and compare models on the probability scale instead of raw coefficients.
 
-Fitting the same five voltages under all three links gave three different coefficients, 0.6448, 0.3752 and 0.3875 per volt, each living on its own scale: an odds ratio for logit, a plain z-shift for probit, and for cloglog, a hazard ratio once you read it correctly. Despite that, all three fits put the 50%-failure voltage within 0.34 volts of each other, 13.352 to 13.692, and their predicted curves barely separate across the five voltages you actually tested.
-
-Where they do separate is outside that range, from voltage 6 to 22, and the reason to pick cloglog over the other two is not that it separates less, or that it fits better by AIC, since here it does not. It is that failing inside a fixed test window is, mechanically, a constant-hazard process, and cloglog is the one link whose coefficient is built to measure exactly that hazard rate.
+You also know why `cloglog` breaks symmetry through `1 - exp(-exp(eta))`, why coding `1` vs `0` changes its fit, and when rare-event or discrete-time hazard tails make the choice of link genuinely matter.

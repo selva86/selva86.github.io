@@ -1,232 +1,654 @@
 ---
 title: "Generalized Linear Models Lesson 3: Poisson Regression for Count Data"
-catalog_blurb: "Fit a count outcome correctly and read its coefficient as a rate ratio."
-description: "Fit a Poisson regression on real bike rental counts, convert the coefficient into a rate ratio, and check the Poisson's variance-equals-mean rule on the data."
-keywords: "Poisson regression, count data, log link, rate ratio, generalized linear model, glm, overdispersion, variance equals mean, R"
+description: "Model non-negative daily counts with Poisson regression in base R, interpret multiplicative rate ratios and 95% CIs, predict expected counts, and check the dispersion ratio."
+catalog_blurb: "Model non-negative counts, interpret rate ratios, and check dispersion."
+keywords: "poisson regression, count data, log link, rate ratio, incidence rate ratio, dispersion ratio, overdispersion, glm poisson R"
 post_type: "LESSON"
 curriculum_id: "4.80.3"
-webr: true
-mathjax: true
-lesson_access: "pro"
 course_id: "res-glm"
 course_title: "Generalized Linear Models"
 course_lesson: "3"
 course_total: "8"
 course_landing: "Generalized-Linear-Models-Course.html"
-course_next: "When-Your-Counts-Are-Too-Variable-for-Poisson"
 course_prev: "Three-Link-Functions-and-Why-the-Choice-Rarely-Matters"
+course_next: "When-Your-Counts-Are-Too-Variable-for-Poisson"
+lesson_access: "pro"
+webr: true
+mathjax: true
+target_minutes: "13"
 ---
 
 === step === cover
 ## Poisson Regression for Count Data
 
-Today let's understand Poisson regression, the model built specifically for an outcome that counts how many times something happens.
+<img src="www/lesson-scenes/Modeling-Counts-with-Poisson-Regression.svg" alt="A commuter transit turnstile gate jammed crookedly in the rain by a bent paper ticket, with an amber warning beacon lit on top" class="lesson-scene-img">
 
-A count like this can only land on 0, 1, 2 and so on. It can never go negative, and it can never land on a fraction like 2.5. That single fact rules out a lot of models you might otherwise reach for, as you will see in a moment.
+Harborview Station logs every turnstile jam during its fixed 16-hour weekday service day. On dry mornings after a technician services the gates, crews rarely clear a single jam. On soaking wet days with overdue maintenance, jams pile up quickly and swing widely from one day to the next.
 
-Here is the example we will use for the whole lesson: a single bike-share station's daily rental count, recorded for 120 days. On 89 of those days it did not rain, and the station averaged 90.08 rentals a day. On the other 31 days it rained, and the average fell to 65.81.
+An operations analyst wants to predict daily jams from rainfall and maintenance, so she fits a straight line with ordinary linear regression. On a dry, freshly serviced morning, her formula predicts negative jams, a count that cannot exist.
 
-Here is every one of those 120 days, plotted by whether it rained that day.
+Even worse, on heavy-rain days the real counts fan out far wider than her straight-line model expects.
 
-::widget chart-plotter {"data":[{"x":"Dry","y":88},{"x":"Dry","y":91},{"x":"Dry","y":88},{"x":"Dry","y":87},{"x":"Dry","y":87},{"x":"Dry","y":72},{"x":"Dry","y":64},{"x":"Rain","y":66},{"x":"Dry","y":94},{"x":"Dry","y":90},{"x":"Dry","y":102},{"x":"Dry","y":81},{"x":"Dry","y":103},{"x":"Rain","y":69},{"x":"Dry","y":71},{"x":"Dry","y":104},{"x":"Dry","y":79},{"x":"Dry","y":88},{"x":"Dry","y":77},{"x":"Dry","y":89},{"x":"Dry","y":82},{"x":"Dry","y":104},{"x":"Dry","y":90},{"x":"Dry","y":84},{"x":"Dry","y":85},{"x":"Dry","y":79},{"x":"Dry","y":87},{"x":"Dry","y":102},{"x":"Dry","y":85},{"x":"Dry","y":93},{"x":"Rain","y":74},{"x":"Dry","y":85},{"x":"Rain","y":70},{"x":"Dry","y":107},{"x":"Dry","y":91},{"x":"Dry","y":80},{"x":"Dry","y":104},{"x":"Dry","y":78},{"x":"Rain","y":61},{"x":"Dry","y":78},{"x":"Dry","y":100},{"x":"Rain","y":55},{"x":"Dry","y":88},{"x":"Dry","y":87},{"x":"Dry","y":95},{"x":"Dry","y":76},{"x":"Rain","y":80},{"x":"Dry","y":110},{"x":"Dry","y":92},{"x":"Dry","y":98},{"x":"Rain","y":50},{"x":"Dry","y":86},{"x":"Rain","y":63},{"x":"Rain","y":69},{"x":"Dry","y":99},{"x":"Rain","y":64},{"x":"Rain","y":86},{"x":"Dry","y":95},{"x":"Rain","y":63},{"x":"Dry","y":94},{"x":"Dry","y":89},{"x":"Rain","y":56},{"x":"Dry","y":92},{"x":"Dry","y":95},{"x":"Dry","y":71},{"x":"Dry","y":91},{"x":"Dry","y":98},{"x":"Dry","y":77},{"x":"Dry","y":96},{"x":"Dry","y":101},{"x":"Rain","y":74},{"x":"Dry","y":93},{"x":"Rain","y":65},{"x":"Rain","y":63},{"x":"Dry","y":90},{"x":"Dry","y":86},{"x":"Rain","y":69},{"x":"Dry","y":95},{"x":"Dry","y":100},{"x":"Rain","y":59},{"x":"Dry","y":99},{"x":"Rain","y":63},{"x":"Rain","y":67},{"x":"Rain","y":63},{"x":"Dry","y":105},{"x":"Rain","y":68},{"x":"Dry","y":93},{"x":"Rain","y":70},{"x":"Dry","y":95},{"x":"Dry","y":100},{"x":"Rain","y":73},{"x":"Rain","y":65},{"x":"Rain","y":67},{"x":"Dry","y":91},{"x":"Dry","y":77},{"x":"Dry","y":85},{"x":"Rain","y":60},{"x":"Dry","y":72},{"x":"Dry","y":101},{"x":"Dry","y":74},{"x":"Dry","y":82},{"x":"Rain","y":57},{"x":"Dry","y":99},{"x":"Dry","y":92},{"x":"Dry","y":95},{"x":"Dry","y":103},{"x":"Dry","y":96},{"x":"Dry","y":93},{"x":"Dry","y":83},{"x":"Dry","y":102},{"x":"Dry","y":90},{"x":"Rain","y":68},{"x":"Dry","y":82},{"x":"Dry","y":105},{"x":"Dry","y":85},{"x":"Dry","y":94},{"x":"Dry","y":97},{"x":"Dry","y":70},{"x":"Dry","y":94},{"x":"Rain","y":63}],"geoms":["point"],"x":"weather","y":"rentals","code":{"point":"ggplot(df, aes(weather, rentals)) + geom_jitter(width = 0.15, height = 0, alpha = 0.6, color = \"#1f7a55\")"}}
-
-Each dot is one day's rental count. The dry days sit higher as a group and the rainy days sit lower, but within each group the count still jumps around from day to day, never settling on one fixed number. That is the shape of data Poisson regression is built for: a count, bounded at zero, that moves with a condition like the weather.
+How do you fit a model that keeps predicted counts positive, scales effects by percentage instead of fixed jumps, and warns you when counts are noisier than the model assumes?
 
 === step === concept
-## Why a plain linear model is the wrong tool for a count
+## Meet the Turnstile Data
 
-So why not just fit an ordinary linear model here, with rain as a yes-or-no predictor and rentals as the outcome?
+Every row in Harborview's dataset records one 16-hour weekday service day. Because every observation shares the same fixed window, raw jam counts are directly comparable.
 
-There are two problems, and the 120 days you just saw already carry both of them.
+The code simulates 120 days with `runif()` (uniform rainfall in mm), `rep(..., length.out = n)` (alternating 0/1 maintenance flags), and `rpois()`. Here `rpois()` draws non-negative whole-number counts centered on each day's expected count (its second argument).
 
-- A count can never be negative or a fraction, but an ordinary linear model's prediction is not built to respect that. Nothing stops it from predicting a number like -4 rentals, which cannot exist.
-- An ordinary linear model also assumes the outcome spreads out by the same amount everywhere, no matter what the prediction is. Look at what actually happens in the rental data.
+Inside `rpois()`, `exp(0.25 + 0.11 * rain_mm - 0.65 * serviced)` is a behind-the-scenes simulation recipe producing positive daily averages (higher with rain, lower after servicing); we unpack it shortly. Then `head()` prints the first 6 days and `summary()` summarizes each column.
 
 ```r
-# Compare the mean and spread of rentals on dry and rainy days
-set.seed(2026)
-rain <- rbinom(120, 1, 0.3)
-rentals <- rpois(120, ifelse(rain == 1, 65, 90))
-
-dry_rentals <- rentals[rain == 0]
-rain_rentals <- rentals[rain == 1]
-
-mean(dry_rentals)
-var(dry_rentals)
-mean(rain_rentals)
-var(rain_rentals)
-#> [1] 90.07865
-#> [1] 95.45965
-#> [1] 65.80645
-#> [1] 52.29462
+# Build 120 equal 16-hour service days at Harborview Station and inspect them
+set.seed(14)
+n <- 120
+rain_mm <- round(runif(n, 0, 20), 1)
+serviced <- rep(c(0, 1), length.out = n)
+jams <- rpois(n, exp(0.25 + 0.11 * rain_mm - 0.65 * serviced))
+turnstiles <- data.frame(rain_mm = rain_mm, serviced = serviced, jams = jams)
+head(turnstiles, 6)
+summary(turnstiles)
+#>   rain_mm serviced jams
+#> 1     5.1        0    2
+#> 2    12.8        1    2
+#> 3    19.1        0    8
+#> 4    11.1        1    3
+#> 5    19.7        0    7
+#> 6    10.2        1    4
+#>     rain_mm          serviced        jams       
+#>  Min.   : 0.200   Min.   :0.0   Min.   : 0.000  
+#>  1st Qu.: 5.025   1st Qu.:0.0   1st Qu.: 1.000  
+#>  Median :10.250   Median :0.5   Median : 3.000  
+#>  Mean   :10.125   Mean   :0.5   Mean   : 3.775  
+#>  3rd Qu.:14.325   3rd Qu.:1.0   3rd Qu.: 6.000  
+#>  Max.   :19.700   Max.   :1.0   Max.   :15.000  
 ```
 
-The dry days average 90.08 rentals and spread out with a variance of 95.46. The rainy days average 65.81 rentals, a lower number, and their variance is also lower, at 52.29. The group with the bigger average also has the bigger spread.
+Read the three columns directly: `rain_mm` runs from `0.2` to `19.7` mm, and `serviced` flags service in the past 7 days (`Mean :0.5` across `120` days: 60 serviced, 60 routine).
 
-That is not a coincidence, and it is not something an ordinary linear model can represent. It assumes one fixed spread for the whole dataset, but here the spread rises and falls right along with the mean. You need a model built around that connection, not one that ignores it.
+`jams` holds integer counts from `0` to `15` (mean `3.775`) and can never drop below `0`.
 
 === step === concept
-## The log link, and why it makes the model multiplicative
+## Watch a Straight Line Break
 
-Poisson regression does not predict the rental count directly. It predicts the log of the expected rental rate instead, using one simple equation.
+Start with the familiar approach: fit an ordinary linear regression using `lm()`. Below, the dashed amber line shows what `lm()` predicts for freshly serviced days (`serviced = 1`), compared with the smooth emerald curve from a Poisson model you will fit shortly.
 
-$$ \log(\mu) = \beta_0 + \beta_1 \cdot \text{rain} $$
+<img src="www/lesson-diagrams/Modeling-Counts-with-Poisson-Regression/lm-vs-poisson.svg" alt="Plot of freshly serviced days showing linear regression plunging into negative jam counts below 4.2 mm of rain while the Poisson curve stays above zero" class="lesson-diagram">
 
-Here, $\mu$ is the expected rental rate for a given day, $\beta_0$ is the intercept and $\beta_1$ is the rain coefficient, the two numbers the model estimates from the data. rain is 0 on a dry day and 1 on a rainy day, so this one equation covers both days.
+Run `lm()` yourself to count impossible negative predictions, find the lowest fitted value, and check a dry, serviced day (`rain_mm = 0, serviced = 1`).
 
-So why go through the log at all, instead of predicting the rate directly? Because exponentiating always returns a positive number, no matter how negative the right side gets, which keeps the predicted rate from ever dropping below zero.
+Here `predict()` returns fitted counts, `pred_lm < 0` marks each negative day `TRUE` so `sum()` counts `TRUE` as `1` and `FALSE` as `0`, and `unname()` strips the row label.
 
-Solve that same equation for $\mu$ by exponentiating both sides, and a second property falls out.
+```r
+# Fit ordinary linear regression to count data and check for negative predictions
+set.seed(14)
+n <- 120
+rain_mm <- round(runif(n, 0, 20), 1)
+serviced <- rep(c(0, 1), length.out = n)
+jams <- rpois(n, exp(0.25 + 0.11 * rain_mm - 0.65 * serviced))
+turnstiles <- data.frame(rain_mm = rain_mm, serviced = serviced, jams = jams)
 
-$$ \mu = e^{\beta_0 + \beta_1 \cdot \text{rain}} = e^{\beta_0} \cdot e^{\beta_1 \cdot \text{rain}} $$
+fit_lm <- lm(jams ~ rain_mm + serviced, data = turnstiles)
+pred_lm <- predict(fit_lm)
+dry_serviced <- data.frame(rain_mm = 0, serviced = 1)
+c(neg_days = sum(pred_lm < 0),
+  lowest = round(min(pred_lm), 2),
+  dry_serviced = round(unname(predict(fit_lm, newdata = dry_serviced)), 2))
+#>     neg_days       lowest dry_serviced 
+#>        17.00        -1.66        -1.75 
+```
 
-Addition on the log scale, $\beta_0$ plus $\beta_1$ times rain, turned into multiplication the moment you exponentiated it: $e^{\beta_0}$ times $e^{\beta_1 \cdot \text{rain}}$. That is what "multiplicative" means here: a one-unit change in rain does not add a fixed number of rentals to the rate, it multiplies the rate by $e^{\beta_1}$.
+Out of 120 real service days, `lm()` predicts negative jams on `17` days. Its lowest fitted count is `-1.66` (the minimum observed day, at `0.2` mm rain), slightly above `dry_serviced` (`-1.75`, evaluated at `0` mm rain).
 
-Whatever $\beta_0$ and $\beta_1$ turn out to be once you fit the model, the rainy day's rate will always equal the dry day's rate times one fixed multiplier, never plus or minus a fixed amount.
+With no floor at zero, the straight line goes negative on every serviced day under `4.2` mm of rain.
 
 === step === widget
-## Fitting the model, and reading the coefficient as a rate ratio
+## See Counts Curve Upward
 
-Fit that equation on the 120 days of rental data, with rain as the predictor, using `glm()` with `family = poisson`.
+Why does the straight line miss the low end so badly? Look only at the 60 routine, unserviced days (`serviced = 0`), grouped into four 5 mm rainfall bands. Toggle between **bar** and **line** below, and watch the line bend steeper from left to right rather than rising evenly.
 
-```r
-# Fit a Poisson regression of rentals on whether it rained
-fit <- glm(rentals ~ rain, family = poisson)
-coef(fit)
-#> (Intercept)        rain 
-#>   4.5006832  -0.3139653 
-```
+::widget chart-plotter {"data":[{"x":"1: 0-5 mm","y":1.64},{"x":"2: 5-10 mm","y":2.89},{"x":"3: 10-15 mm","y":5.86},{"x":"4: 15-20 mm","y":10}],"geoms":["bar","line"],"x":"rain_bin","y":"mean_jams","code":{"bar":"ggplot(df, aes(factor(rain_bin), mean_jams)) +\n  geom_col() +\n  labs(x = \"Daily rainfall band\", y = \"Mean daily jams\")","line":"ggplot(df, aes(factor(rain_bin), mean_jams, group = 1)) +\n  geom_line() +\n  geom_point() +\n  labs(x = \"Daily rainfall band\", y = \"Mean daily jams\")"}}
 
-So $\beta_0$, the intercept, comes out to 4.5007, and $\beta_1$, the rain coefficient, comes out to -0.314. Neither number is a rental count by itself. Exponentiate them to get something you can read.
+Look at the jumps from one 5 mm band to the next: `1.25` (from `1.64` to `2.89`), then `2.97` (to `5.86`), and then `4.14` (to `10.00`). As rainfall increases by 5 mm at a time, how do the average daily jams behave?
 
-```r
-# Convert the fitted coefficients back into rental rates
-exp(coef(fit)["(Intercept)"])
-exp(coef(fit)["(Intercept)"] + coef(fit)["rain"])
-exp(coef(fit)["rain"])
-#> (Intercept) 
-#>    90.07865 
-#> (Intercept) 
-#>    65.80645 
-#>       rain 
-#>  0.7305444 
-```
-
-Three numbers came out, and each one answers a different question.
-
-- `exp(4.5007)` is 90.08, exactly the dry days' own average rental count from the first plot. That is the model's fitted rate when rain is 0.
-- `exp(4.5007 - 0.314)` is 65.81, exactly the rainy days' own average. That is the fitted rate when rain is 1.
-- `exp(-0.314)` is 0.73, the rate ratio: the rainy day's rate divided by the dry day's rate. A ratio of 0.73 means the rainy rate is 73% of the dry rate, a drop of 26.9%, call it 27%.
-
-So reading a Poisson coefficient has one extra step compared to an ordinary regression coefficient: exponentiate it first, and read the result as a ratio, not a difference. A ratio below 1 is a percentage drop, and a ratio above 1 is a percentage rise.
-
-Here are those same two fitted rates, plotted as the two bars they really are.
-
-::widget chart-plotter {"data":[{"x":"Dry","y":90.08},{"x":"Rain","y":65.81}],"geoms":["point","bar"],"x":"weather","y":"rentals"}
-
-Switch to the bar view and you will see the two fitted rates sitting at exactly the two heights you already know from the first plot: 90.08 for dry days, 65.81 for rainy days. The model did not estimate anything new here. It just reproduced the two group averages, because with one 0/1 predictor, a Poisson regression's fitted rate for each group is that group's own average.
-
-=== step === quiz
-## Quick check: reading a rate ratio
-
-The Poisson fit from the last step gave a rain coefficient of -0.314, and `exp(-0.314)` works out to 0.73. Which statement reads that correctly?
-
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Rainy days have 0.314 fewer rentals a day than dry days. ::no
-- Rainy days have a rental rate that is about 27% lower than dry days. ::ok Right. exp(-0.314) is 0.73, and a rate ratio of 0.73 means the rainy rate keeps 73% of the dry rate, a drop of 27%.
-- Rainy days have a rental rate that is 73% lower than dry days. ::no The coefficient -0.314 lives on the log scale, not on the scale of rentals, so it is never a plain difference in counts. And 0.73 itself is the rate ratio, not the size of the drop: it means the rainy rate keeps 73% of the dry rate, a 27% drop, not a 73% one.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right! Each extra 5 mm of rain nearly doubles the expected count rather than adding a constant number.", "no":"Compare the three step sizes (1.25, 2.97, 4.14) and the ratios between consecutive bars (about 1.7x to 2.0x)."}
+- They rise by the same fixed amount in each band.
+- Each extra 5 mm nearly doubles the expected count.
+- They flatten out and level off near 10 jams.
+::hint Compare the jump from 1.64 to 2.89 with the jump from 5.86 to 10.00.
+::hint Divide 5.86 by 2.89 and 10.00 by 5.86.
 
 === step === concept
-## The property that defines a Poisson count: variance equals the mean
+## Variance Grows With the Mean
 
-You already saw that the rental counts' spread rises and falls with their average, bigger for the higher-mean dry group and smaller for the rainy group. Poisson regression is built around a precise version of that same idea: for a true Poisson count, the variance equals the mean, exactly.
+Negative predictions are only half the problem. Look at both the average and the **variance** (squared spread) of unserviced days across the same four rainfall bands.
 
-Check that on the two rain groups.
+Here `cut()` slices rainfall into 5 mm bands (`include.lowest = TRUE` keeps values near 0 inside the first band, and interval notation like `(5,10]` excludes `5` and includes `10`), and `tapply()` summarizes `jams` inside each band.
 
 ```r
-# Check whether variance equals the mean in each group
-rate_dry <- var(dry_rentals) / mean(dry_rentals)
-rate_rain <- var(rain_rentals) / mean(rain_rentals)
-rate_dry
-rate_rain
-#> [1] 1.059737
-#> [1] 0.7946732
+# Compare the mean and variance of jam counts across rainfall bands
+set.seed(14)
+n <- 120
+rain_mm <- round(runif(n, 0, 20), 1)
+serviced <- rep(c(0, 1), length.out = n)
+jams <- rpois(n, exp(0.25 + 0.11 * rain_mm - 0.65 * serviced))
+turnstiles <- data.frame(rain_mm = rain_mm, serviced = serviced, jams = jams)
+
+routine <- turnstiles[turnstiles$serviced == 0, ]
+band <- cut(routine$rain_mm, breaks = c(0, 5, 10, 15, 20), include.lowest = TRUE)
+data.frame(
+  rain_band = levels(band),
+  days = as.integer(tapply(routine$jams, band, length)),
+  mean_jams = round(as.numeric(tapply(routine$jams, band, mean)), 2),
+  var_jams = round(as.numeric(tapply(routine$jams, band, var)), 2)
+)
+#>   rain_band days mean_jams var_jams
+#> 1     [0,5]   11      1.64     1.05
+#> 2    (5,10]   18      2.89     3.16
+#> 3   (10,15]   14      5.86     5.98
+#> 4   (15,20]   17     10.00     7.25
 ```
 
-For the dry days, the variance-to-mean ratio comes out to 1.06. For the rainy days, it comes out to 0.795. Neither one lands exactly on 1, which real data never does, but both sit close enough to 1 that calling this data Poisson-distributed is a reasonable assumption.
-
-That is the one assumption the whole model rests on, and on this data, it holds up well enough to trust the fit.
-
-=== step === widget
-## What it looks like when variance outgrows the mean
-
-The rental data's variance-to-mean ratios sat close to 1, so Poisson regression was a reasonable fit there. Real count data is not always this well-behaved, and it helps to see what it looks like when it is not.
-
-This widget switches to a different example built into it, support-desk ticket counts instead of bike rentals, but still the same kind of non-negative count, running from 0 tickets up to 9.
-
-::widget count-dist {}
-
-Each grey bar is the real share of days with that many tickets, and the orange line is what a Poisson distribution predicts for that same count. On the default Poisson view, the line underpredicts the tall bar at zero by 0.24, and it cannot bend far enough to cover the long tail running out to 9 tickets. That gap between the bars and the line is overdispersion: real variance running past what a Poisson count allows, which is not what you saw a moment ago on the rental data's own check.
-
-Switch across Negative Binomial and Zero-Inflated and watch the line bend to chase the bars instead of missing them. The runnable R code underneath simulates a similar dataset and compares how many zeros actually turn up against how many a fitted Poisson would expect, the same comparison the bars and line make visually above it.
+Dry days average `1.64` jams with variance `1.05`. Heavy-rain days average `10.00` jams with variance `7.25`, nearly 7 times larger.
 
 === step === quiz
-## Quick check: Poisson regression, start to finish
+## Spot Why Linear Regression Fails
 
-A colleague looks over everything you just built and says this: "Negative 0.314 means rainy days get 0.314 fewer rentals a day. And since the variance-to-mean ratios came out close to 1.06 and 0.795, that proves rain is causing the drop, and it's the same kind of overdispersion the ticket widget just showed."
+On Harborview's 120 service days, `lm()` produces `17` negative predictions on dry serviced days, and the variance of routine-day jams climbs from `1.05` in the driest band to `7.25` in the wettest band. Which statements explain why ordinary linear regression fails on daily turnstile jams?
 
-Which response is right?
+::multi-select {"correct":[1,3], "gate":true, "ok":"Right! A straight line can cross below zero into impossible negative counts, and its constant-spread assumption breaks when wet-day counts fan out wider than dry-day counts.", "no":"Look back at the predicted values and the spread across rainfall bands. Two core linear-regression properties break here."}
+- A straight line can predict negative counts below zero.
+- Linear regression cannot include binary 0/1 predictors like serviced.
+- Counts spread out more as the average rises, clashing with constant variance.
+- Linear regression forces every prediction to be a whole integer.
+::hint Check what happened on the 17 dry, freshly serviced days.
+::hint Does daily spread look identical at 1 to 2 jams and at 10 jams?
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- All three claims hold up: the coefficient reads as a plain difference, the ratios confirm causation, and they show overdispersion. ::no
-- All three claims are wrong: -0.314 is a difference on the log scale, not a plain count; an association between rain and a lower rate does not by itself prove rain causes it; and ratios of 1.06 and 0.795 are close to 1, the opposite of the overdispersion the ticket widget displayed. ::ok Exactly. Catching all three matters: the coefficient needs exponentiating before it means anything about rentals, a correlation is not evidence of causation on its own, and a ratio near 1 is the sign that the Poisson assumption held, not that it broke.
-- The coefficient claim is wrong, but the ratios really do show overdispersion, same as the ticket widget. ::no None of the three claims survive. -0.314 is on the log scale, not a plain rental difference. An association between rain and the rate drop does not by itself prove rain caused it, since nothing here ruled out other explanations. And 1.06 and 0.795 sit close to 1, the opposite of the overdispersion the ticket widget showed, where the ratio ran well past 1.
+=== step === concept
+## The Poisson Mean-Equals-Variance Rule
+
+That rising variance matches the **Poisson distribution**, a count distribution whose **variance equals its mean**: \(\text{Var}(Y) = \mu\), so its standard deviation is \(\sqrt{\mu}\).
+
+<img src="www/lesson-diagrams/Modeling-Counts-with-Poisson-Regression/poisson-mean-variance.svg" alt="Two Poisson distributions on shared axes: mean 2 is tall and narrow with SD 1.41, while mean 8 is flatter and twice as wide with SD 2.83" class="lesson-diagram">
+
+On identical axes, raising the mean 4 times (from `2` to `8`) raises the variance 4 times (from `2` to `8`) and doubles the standard deviation (from `1.41` to `2.83`). A Poisson model expects quiet days to stay tight and busy days to vary more.
+
+=== step === quiz
+## Check the Mean-Equals-Variance Rule
+
+Suppose a Poisson model predicts an expected count of `9` jams for a rainy weekday. Under the Poisson variance rule, what is the expected **standard deviation** of the daily jam count?
+
+::slider-guess {"gate":true, "min":0, "max":10, "step":0.5, "start":6, "answer":3, "tol":0.5, "label":"Expected standard deviation when mean = 9", "unit":" jams", "ok":"Spot on! For a Poisson count, variance equals the mean (9), so the standard deviation is the square root of 9, which is 3 jams.", "no":"Remember the difference between variance and standard deviation: variance equals 9, and standard deviation is its square root."}
+::hint Under a Poisson distribution, variance equals the mean.
+::hint Standard deviation equals the square root of the variance.
+
+=== step === concept
+## Why the Log Link Guarantees Positive Counts
+
+To prevent negative predictions and capture the upward bend, test what `exp()` does to any real number. Below, `eta_vals` holds sample values of `eta` (the linear predictor): passing `-5`, `-0.5`, `0`, and `0.5` into `exp()` returns `0.0067`, `0.6065`, `1.0000`, and `1.6487`, so even a strongly negative input produces a strictly positive number.
+
+Even better, watch what happens when you take equal additive steps on the input scale (`0.2`, `0.8`, `1.4`, adding `0.6` each time):
+
+```r
+# Verify that exp() stays positive and turns equal additions into equal multipliers
+eta_vals <- c(-5, -0.5, 0, 0.5)
+round(exp(eta_vals), 4)
+
+log_steps <- c(0.2, 0.8, 1.4)
+counts <- exp(log_steps)
+round(counts, 2)
+round(c(step1 = counts[2] / counts[1],
+        step2 = counts[3] / counts[2],
+        exp_06 = exp(0.6)), 2)
+#> [1] 0.0067 0.6065 1.0000 1.6487
+#> [1] 1.22 2.23 4.06
+#>  step1  step2 exp_06 
+#>   1.82   1.82   1.82 
+```
+
+The counts jump from `1.22` to `2.23` to `4.06`, so using the unrounded values both consecutive ratios (`2.23 / 1.22` and `4.06 / 2.23`) equal `1.82`, matching `exp(0.6)` exactly. That is why **Poisson regression** pairs a Poisson outcome with a **log link**: it models the natural log of the expected count \(\mu\) as a straight line:
+
+\[\log(\mu) = \eta = \beta_0 + \beta_1 x_1 + \beta_2 x_2\]
+
+Inverting the log with `exp()` turns the linear predictor \(\eta\) into a strictly positive, multiplicative expected count:
+
+\[\mu = \exp(\eta) = e^{\beta_0} \cdot e^{\beta_1 x_1} \cdot e^{\beta_2 x_2}\]
+
+=== step === quiz
+## Predict What the Exponential Does
+
+Before running this one-liner, predict what R prints when it exponentiates a negative, zero, and positive log-scale value.
+
+::predict {"correct":2, "gate":true, "code":"round(exp(c(-2, 0, 2)), 2)", "ok":"Correct! exp(-2) stays positive at 0.14, exp(0) equals 1, and exp(2) climbs to 7.39.", "no":"exp(x) is never zero or negative, and exp(0) is always 1. Think of e raised to -2, 0, and 2."}
+- -2, 0, 2
+- 0.14, 1, 7.39
+- 0, 1, 4
+::hint Recall that e is about 2.72, and any positive number raised to 0 equals 1.
+::hint A negative exponent produces a small positive fraction, never zero or a negative number.
+
+=== step === concept
+## Fit a Poisson GLM in Base R
+
+Fitting the model in base R takes one familiar call: `glm()` with `family = poisson`. Just as `binomial` automatically uses the logit link, `poisson` automatically uses the **log link** (`link = "log"`), so you do not need to spell it out unless you want to be explicit.
+
+```r
+# Fit a log-link Poisson GLM to the 120 Harborview service days
+set.seed(14)
+n <- 120
+rain_mm <- round(runif(n, 0, 20), 1)
+serviced <- rep(c(0, 1), length.out = n)
+jams <- rpois(n, exp(0.25 + 0.11 * rain_mm - 0.65 * serviced))
+turnstiles <- data.frame(rain_mm = rain_mm, serviced = serviced, jams = jams)
+
+fit_p <- glm(jams ~ rain_mm + serviced, family = poisson, data = turnstiles)
+summary(fit_p)
+#> 
+#> Call:
+#> glm(formula = jams ~ rain_mm + serviced, family = poisson, data = turnstiles)
+#> 
+#> Coefficients:
+#>              Estimate Std. Error z value Pr(>|z|)    
+#> (Intercept)  0.173175   0.150273   1.152    0.249    
+#> rain_mm      0.119793   0.009835  12.180  < 2e-16 ***
+#> serviced    -0.715806   0.104942  -6.821 9.04e-12 ***
+#> ---
+#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+#> 
+#> (Dispersion parameter for poisson family taken to be 1)
+#> 
+#>     Null deviance: 383.73  on 119  degrees of freedom
+#> Residual deviance: 130.62  on 117  degrees of freedom
+#> AIC: 455.85
+#> 
+#> Number of Fisher Scoring iterations: 5
+#> 
+```
+
+Every coefficient sits on the **log scale**: `(Intercept)` is `0.173`, `rain_mm` is `0.120` (SE `0.010`, z `12.18`, p near 0), and `serviced` is `-0.716` (SE `0.105`, z `-6.82`, p near 0).
+
+Residual deviance drops sharply from `383.73` (intercept only) to `130.62` on `117` degrees of freedom, with `AIC: 455.85`. Notice the printed line `(Dispersion parameter for poisson family taken to be 1)`: R assumes variance equals mean automatically, so we will check that assumption shortly.
+
+=== step === concept
+## Turn Coefficients Into Rate Ratios
+
+Log-scale slopes are hard to quote to a station manager, so exponentiate them first. On Harborview's fit, `exp(0.120) = 1.127` (`12.7%` more jams per extra 1 mm of rain), and `exp(-0.716) = 0.489` (`51.1%` fewer jams when freshly serviced, roughly half as many).
+
+That exponentiated slope is a **rate ratio** (also called a **count ratio** or **incidence rate ratio**, IRR, on one fixed window). It multiplies the expected count for a 1-unit predictor increase, holding the other predictor fixed.
+
+Below, `confint.default()` builds fast Wald 95% confidence intervals (normal-based, estimate +/- 1.96 SE) on the log scale, and `exp()` maps estimates and interval ends onto the ratio scale.
+
+```r
+# Convert log-scale slopes and Wald 95% CIs into multiplicative rate ratios
+set.seed(14)
+n <- 120
+rain_mm <- round(runif(n, 0, 20), 1)
+serviced <- rep(c(0, 1), length.out = n)
+jams <- rpois(n, exp(0.25 + 0.11 * rain_mm - 0.65 * serviced))
+turnstiles <- data.frame(rain_mm = rain_mm, serviced = serviced, jams = jams)
+
+fit_p <- glm(jams ~ rain_mm + serviced, family = poisson, data = turnstiles)
+ratios <- exp(coef(fit_p))
+ci <- exp(confint.default(fit_p))
+round(cbind(ratio = ratios, ci), 3)
+#>             ratio 2.5 % 97.5 %
+#> (Intercept) 1.189 0.886  1.596
+#> rain_mm     1.127 1.106  1.149
+#> serviced    0.489 0.398  0.600
+```
+
+Read every row as a plain operational statement:
+
+- `(Intercept) = 1.189` (`0.886` to `1.596`): the baseline expected count (not a multiplier) on a day with `0` mm rain and overdue maintenance (`serviced = 0`).
+- `rain_mm = 1.127` (`1.106` to `1.149`): each extra 1 mm of rain multiplies expected jams by `1.127` (`10.6%` to `14.9%` more jams).
+- `serviced = 0.489` (`0.398` to `0.600`): fresh servicing multiplies expected jams by `0.489`, cutting them by `40.0%` to `60.2%`.
+
+=== step === concept
+## Compounding Over Multi-Unit Jumps
+
+What does a `5` mm rainier day do to expected turnstile jams? Because percentage increases compound rather than add, you cannot simply multiply `12.7%` by `5`.
+
+Instead, select the single log-scale slope with `coef(fit_p)["rain_mm"]` (using `unname()` to strip the row label) and multiply it by `5` inside `exp()` before exponentiating. Compare that exact multiplier with naive linear scaling below.
+
+```r
+# Compare exact compounding over a 5 mm rain jump with naive additive scaling
+set.seed(14)
+n <- 120
+rain_mm <- round(runif(n, 0, 20), 1)
+serviced <- rep(c(0, 1), length.out = n)
+jams <- rpois(n, exp(0.25 + 0.11 * rain_mm - 0.65 * serviced))
+turnstiles <- data.frame(rain_mm = rain_mm, serviced = serviced, jams = jams)
+
+fit_p <- glm(jams ~ rain_mm + serviced, family = poisson, data = turnstiles)
+rain_slope <- unname(coef(fit_p)["rain_mm"])
+c(exact_ratio = round(exp(5 * rain_slope), 3),
+  exact_pct = round((exp(5 * rain_slope) - 1) * 100, 1),
+  naive_pct = round(5 * (exp(rain_slope) - 1) * 100, 1))
+#> exact_ratio   exact_pct   naive_pct 
+#>        1.82       82.00       63.60 
+```
+
+From the rounded slope, `exp(5 * 0.120) = 1.82` (`82%` more jams), compared with naive `5 * 12.7% = 63.5%` (`63.6%` from the unrounded slope). That `1.82` multiplier matches the near-doubling across the four 5 mm rainfall bands you plotted earlier (`1.64` to `2.89` to `5.86` to `10.00`).
+
+=== step === quiz
+## Match Log Slopes to Rate Ratios
+
+Match each log-scale coefficient from a Poisson GLM to its multiplicative effect on the expected daily count.
+
+::match {"gate":true, "prompt":"Pair each log slope with its rate ratio meaning.", "pairs":[["0","No change (ratio 1.00)"],["+0.223","About 25% higher (ratio 1.25)"],["-0.693","Cut in half (ratio 0.50)"],["+0.693","Doubled (ratio 2.00)"]], "ok":"Nice work! Zero maps to 1 (no change), negative slopes shrink counts below 1, and equal-sized opposite slopes (+0.693 and -0.693) double and halve the count.", "no":"Think of exp(beta): exp(0) is 1, exp(0.693) is 2, and flipping the sign flips the ratio into its reciprocal."}
+::hint Start with 0: what is exp(0)?
+::hint Because log(2) is about 0.693, +0.693 doubles and -0.693 halves.
+
+=== step === quiz
+## Read a Rate Ratio Correctly
+
+In a Poisson model of daily counts over equal 16-hour days, a binary predictor has an exponentiated coefficient (`exp(beta)`) of `0.75`. Holding all other predictors fixed, what does `0.75` mean?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly right! A rate ratio of 0.75 multiplies the expected count by 0.75, which is 25% fewer jams per day.", "no":"Exponentiated Poisson coefficients are multipliers, not subtractions or fixed expected counts. Compare 0.75 against 1.00."}
+- The expected count drops by 0.75 jams per day.
+- The expected count is multiplied by 0.75 (25% fewer jams).
+- The expected count increases by 75%.
+- The expected count equals 0.75 jams on average.
+::hint A rate ratio of 1.00 means no change.
+::hint How far below 1.00 is 0.75?
+
+=== step === concept
+## Predict Expected Counts on the Right Scale
+
+Next, use that fitted model to predict expected daily jams for concrete upcoming days. When you call `predict(fit_p, newdata = new_days)`, R defaults to `type = "link"`, which returns the linear predictor \(\eta\) on the **log scale** (and can be negative). To get expected counts on the original jam scale, pass `type = "response"`.
+
+The block below predicts four concrete days using both `type = "link"` and `type = "response"`, then places the linear regression predictions beside them for comparison.
+
+```r
+# Compare log-scale, Poisson count-scale, and linear predictions on four days
+set.seed(14)
+n <- 120
+rain_mm <- round(runif(n, 0, 20), 1)
+serviced <- rep(c(0, 1), length.out = n)
+jams <- rpois(n, exp(0.25 + 0.11 * rain_mm - 0.65 * serviced))
+turnstiles <- data.frame(rain_mm = rain_mm, serviced = serviced, jams = jams)
+
+fit_lm <- lm(jams ~ rain_mm + serviced, data = turnstiles)
+fit_p <- glm(jams ~ rain_mm + serviced, family = poisson, data = turnstiles)
+
+new_days <- data.frame(rain_mm = c(0, 5, 10, 18), serviced = c(1, 1, 0, 0))
+new_days$eta <- round(predict(fit_p, newdata = new_days, type = "link"), 3)
+new_days$poisson_jams <- round(predict(fit_p, newdata = new_days, type = "response"), 2)
+new_days$lm_jams <- round(predict(fit_lm, newdata = new_days), 2)
+new_days
+#>   rain_mm serviced    eta poisson_jams lm_jams
+#> 1       0        1 -0.543         0.58   -1.75
+#> 2       5        1  0.056         1.06    0.33
+#> 3      10        0  1.371         3.94    5.04
+#> 4      18        0  2.329        10.27    8.36
+```
+
+Look closely at Row 1 (`rain_mm = 0, serviced = 1`): `eta` is `-0.543` on the log scale, which `exp(-0.543)` turns into `0.58` expected jams. Ordinary `lm()` predicts an impossible `-1.75`.
+
+Compare Row 2 (`5` mm, serviced) to Row 1 (`0` mm, serviced): using the unrounded means (`1.058 / 0.581`), the ratio is `1.82`, matching the 5 mm multiplier you computed earlier. On the heaviest rain day (`18` mm, unserviced), the Poisson curve climbs to `10.27` jams while `lm()` lags at `8.36`.
+
+=== step === quiz
+## Complete the Poisson Workflow
+
+Fill in the three keywords that complete the base R Poisson regression workflow.
+
+::fill-blank {"gate":true, "prompt":"To fit a Poisson model use family = ___, convert log slopes to ratios with ___, and get expected counts on the original scale with type = ___.", "blanks":["poisson","exp","response"], "bank":["poisson","exp","response","log","link","binomial"], "ok":"All three right! Use family = poisson to fit, exp() to turn log slopes into rate ratios, and type = response for expected counts.", "no":"Check the three steps: which family models counts, which function inverts a natural log, and which predict() type returns expected counts instead of log-scale values?"}
+::hint The distribution family shares its name with the regression model.
+::hint predict() defaults to link (log scale), so pick the other type for counts.
 
 === step === tryit
-## Your turn: the rate a rainy day actually predicts
+## Practice: Fit and Interpret South Gate
 
-`fit`, the model you fitted earlier, is still in your session, with its intercept and rain coefficient.
+Now apply the same workflow to a second station, `south_gate` (80 fixed 16-hour weekday days). Fill in the three blanks below to:
+
+1. Fit a Poisson GLM `fit_s` predicting `jams_s` from `rain_s` and `serv_s` using `glm()` with `family = poisson`.
+2. Store the multiplicative rate ratios in `rr_s` using `exp()` and `coef()`.
+3. Predict the expected jam count `pred_12` for `new_day` (`rain_s = 12, serv_s = 0`) on the original count scale using `predict()`.
 
 ```r
-# fit is already in your session, with its two coefficients
-intercept <- coef(fit)["(Intercept)"]
-rain_coef <- coef(fit)["rain"]
+# Fit a Poisson GLM on South Gate and predict expected jams at 12 mm rain
+set.seed(51)
+n <- 80
+rain_s <- round(runif(n, 0, 18), 1)
+serv_s <- rep(c(0, 1), length.out = n)
+jams_s <- rpois(n, exp(0.20 + 0.10 * rain_s - 0.65 * serv_s))
+south_gate <- data.frame(rain_s = rain_s, serv_s = serv_s, jams_s = jams_s)
+new_day <- data.frame(rain_s = 12, serv_s = 0)
 
-# Compute the model's predicted rental rate for a rainy day:
-# exponentiate the intercept and the rain coefficient
-# TOGETHER, as one sum, not the rain coefficient alone.
-# One line. Press Check when you have it.
+fit_s <- ____
+rr_s <- ____
+pred_12 <- ____
+
+round(rr_s, 3)
+round(pred_12, 2)
 ```
-::check {"regex": "exp[(]\\s*intercept\\s*[+]\\s*rain_coef|exp[(]\\s*rain_coef\\s*[+]\\s*intercept", "gate": true, "difficulty": "intermediate", "ok": "Right: 65.81, exactly the rainy days' own average from the very first plot. Exponentiating the intercept and the rain coefficient together gives the model's predicted rate on a rainy day, not just the rate ratio.", "no": "Exponentiate the intercept and the rain coefficient TOGETHER, as one sum: exp(intercept + rain_coef). Exponentiating rain_coef by itself only gives the rate ratio, 0.73, not a predicted rental count."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(fit_s|rr_s|pred_12)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:rr_s[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bfit_s\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit_s[ \\t]*(?:<-|=)(?![=])|pred_12[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bfit_s\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit_s[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_s[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?glm\\s*[(]\\s*(?:formula\\s*=\\s*)?jams_s\\s*~\\s*(?:rain_s\\s*\\+\\s*serv_s|serv_s\\s*\\+\\s*rain_s)\\s*,\\s*(?:(?:family\\s*=\\s*)?(?:(?:stats::)?poisson(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"log\"|'log')\\s*)?[)])?|(?:\"poisson\"|'poisson'))\\s*,\\s*(?:data\\s*=\\s*)?south_gate|data\\s*=\\s*south_gate\\s*,\\s*(?:family\\s*=\\s*)?(?:(?:stats::)?poisson(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"log\"|'log')\\s*)?[)])?|(?:\"poisson\"|'poisson')))\\s*[)])\\s*[)]|(?:(?:stats::)?glm\\s*[(]\\s*(?:formula\\s*=\\s*)?jams_s\\s*~\\s*(?:rain_s\\s*\\+\\s*serv_s|serv_s\\s*\\+\\s*rain_s)\\s*,\\s*(?:(?:family\\s*=\\s*)?(?:(?:stats::)?poisson(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"log\"|'log')\\s*)?[)])?|(?:\"poisson\"|'poisson'))\\s*,\\s*(?:data\\s*=\\s*)?south_gate|data\\s*=\\s*south_gate\\s*,\\s*(?:family\\s*=\\s*)?(?:(?:stats::)?poisson(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"log\"|'log')\\s*)?[)])?|(?:\"poisson\"|'poisson')))\\s*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*rr_s[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:base::)?exp[ \\t]*[(][ \\t]*(?:(?:stats::)?coef(?:ficients)?[ \\t]*[(][ \\t]*(?:object\\s*=\\s*)?fit_s[ \\t]*[)]|fit_s\\$coefficients)[ \\t]*[)][ \\t]*[)]|(?:base::)?exp[ \\t]*[(][ \\t]*(?:(?:stats::)?coef(?:ficients)?[ \\t]*[(][ \\t]*(?:object\\s*=\\s*)?fit_s[ \\t]*[)]|fit_s\\$coefficients)[ \\t]*[)]))\\s*[)]|(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:base::)?exp[ \\t]*[(][ \\t]*(?:(?:stats::)?coef(?:ficients)?[ \\t]*[(][ \\t]*(?:object\\s*=\\s*)?fit_s[ \\t]*[)]|fit_s\\$coefficients)[ \\t]*[)][ \\t]*[)]|(?:base::)?exp[ \\t]*[(][ \\t]*(?:(?:stats::)?coef(?:ficients)?[ \\t]*[(][ \\t]*(?:object\\s*=\\s*)?fit_s[ \\t]*[)]|fit_s\\$coefficients)[ \\t]*[)])))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*pred_12[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:stats::)?predict(?:\\.glm)?[ \\t]*[(][ \\t]*(?:object\\s*=\\s*)?fit_s[ \\t]*,[ \\t]*(?:(?:newdata\\s*=\\s*)?new_day[ \\t]*,[ \\t]*type\\s*=\\s*(?:\"response\"|'response')|type\\s*=\\s*(?:\"response\"|'response')[ \\t]*,[ \\t]*(?:newdata\\s*=\\s*)?new_day)[ \\t]*[)][ \\t]*[)]|(?:stats::)?predict(?:\\.glm)?[ \\t]*[(][ \\t]*(?:object\\s*=\\s*)?fit_s[ \\t]*,[ \\t]*(?:(?:newdata\\s*=\\s*)?new_day[ \\t]*,[ \\t]*type\\s*=\\s*(?:\"response\"|'response')|type\\s*=\\s*(?:\"response\"|'response')[ \\t]*,[ \\t]*(?:newdata\\s*=\\s*)?new_day)[ \\t]*[)]))\\s*[)]|(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:stats::)?predict(?:\\.glm)?[ \\t]*[(][ \\t]*(?:object\\s*=\\s*)?fit_s[ \\t]*,[ \\t]*(?:(?:newdata\\s*=\\s*)?new_day[ \\t]*,[ \\t]*type\\s*=\\s*(?:\"response\"|'response')|type\\s*=\\s*(?:\"response\"|'response')[ \\t]*,[ \\t]*(?:newdata\\s*=\\s*)?new_day)[ \\t]*[)][ \\t]*[)]|(?:stats::)?predict(?:\\.glm)?[ \\t]*[(][ \\t]*(?:object\\s*=\\s*)?fit_s[ \\t]*,[ \\t]*(?:(?:newdata\\s*=\\s*)?new_day[ \\t]*,[ \\t]*type\\s*=\\s*(?:\"response\"|'response')|type\\s*=\\s*(?:\"response\"|'response')[ \\t]*,[ \\t]*(?:newdata\\s*=\\s*)?new_day)[ \\t]*[)])))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done! At South Gate, each extra mm of rain multiplies expected jams by 1.114 (11.4% more), servicing multiplies them by 0.577 (42.3% fewer), and an unserviced 12 mm day expects 3.33 jams.", "no":"Check all three lines: fit_s needs glm() with family = poisson and data = south_gate, rr_s needs exp(coef(fit_s)), and pred_12 needs predict() with newdata = new_day and type = \"response\"."}
+::hint Start with glm(jams_s ~ rain_s + serv_s, family = poisson, data = south_gate) for fit_s.
+::hint Wrap coef(fit_s) in exp() for rr_s, and pass type = "response" into predict() for pred_12.
 ::solution
 ```r
-# Exponentiate the intercept and the rain coefficient together
-predicted_rate <- exp(intercept + rain_coef)
-predicted_rate
-#> (Intercept) 
-#>    65.80645 
+# Fit a Poisson GLM on South Gate and predict expected jams at 12 mm rain
+set.seed(51)
+n <- 80
+rain_s <- round(runif(n, 0, 18), 1)
+serv_s <- rep(c(0, 1), length.out = n)
+jams_s <- rpois(n, exp(0.20 + 0.10 * rain_s - 0.65 * serv_s))
+south_gate <- data.frame(rain_s = rain_s, serv_s = serv_s, jams_s = jams_s)
+new_day <- data.frame(rain_s = 12, serv_s = 0)
+
+fit_s <- glm(jams_s ~ rain_s + serv_s, family = poisson, data = south_gate)
+rr_s <- exp(coef(fit_s))
+pred_12 <- predict(fit_s, newdata = new_day, type = "response")
+
+round(rr_s, 3)
+round(pred_12, 2)
+#> (Intercept)      rain_s      serv_s 
+#>       0.911       1.114       0.577 
+#>    1 
+#> 3.33 
 ```
+
+=== step === concept
+## Measure One Day's Scaled Error
+
+Remember the line `summary(fit_p)` printed: R assumes the Poisson variance equals the mean. You should always test that assumption against the real data.
+
+Look at two actual Harborview days first. On row 99 (`rain_mm = 10.0, serviced = 0`), crews logged `7` jams while the model expected `3.94`. Because expected variance equals `3.94`, the expected SD is \(\sqrt{3.94} = 1.985\), so that day sits \((7 - 3.94) / 1.985 = +1.54\) SDs above the mean.
+
+On row 9 (`rain_mm = 9.7, serviced = 0`), crews logged `2` jams vs. `3.80` expected, giving \((2 - 3.80) / \sqrt{3.80} = -0.92\) SDs. That standardized error is the **Pearson residual**:
+
+\[r_i = \frac{y_i - \hat{\mu}_i}{\sqrt{\hat{\mu}_i}}\]
+
+```r
+# Verify Pearson residuals on two single Harborview days
+set.seed(14)
+n <- 120
+rain_mm <- round(runif(n, 0, 20), 1)
+serviced <- rep(c(0, 1), length.out = n)
+jams <- rpois(n, exp(0.25 + 0.11 * rain_mm - 0.65 * serviced))
+turnstiles <- data.frame(rain_mm = rain_mm, serviced = serviced, jams = jams)
+
+fit_p <- glm(jams ~ rain_mm + serviced, family = poisson, data = turnstiles)
+pearson_r <- residuals(fit_p, type = "pearson")
+
+round(c(r99_obs = unname(jams[99]), r99_exp = unname(fitted(fit_p)[99]), r99_r = unname(pearson_r[99])), 2)
+round(c(r9_obs = unname(jams[9]), r9_exp = unname(fitted(fit_p)[9]), r9_r = unname(pearson_r[9])), 2)
+#> r99_obs r99_exp   r99_r 
+#>    7.00    3.94    1.54 
+#> r9_obs r9_exp   r9_r 
+#>   2.00   3.80  -0.92 
+```
+
+Here `residuals(fit_p, type = "pearson")` computes every \(r_i\), and `fitted(fit_p)` returns the expected counts \(\hat{\mu}_i\). Both rows match our hand arithmetic exactly (`1.54` and `-0.92`).
+
+=== step === concept
+## Compute the Dispersion Ratio
+
+Start by squaring the two residuals you just computed: row 99 gives `1.54^2 = 2.37`, and row 9 gives `(-0.92)^2 = 0.85`. Because \(r_i^2 = (y_i - \hat{\mu}_i)^2 / \hat{\mu}_i\) divides each day's observed squared error by its expected Poisson variance \(\hat{\mu}_i\), the squared Pearson residuals average close to `1.0` whenever the Poisson variance-equals-mean rule holds.
+
+Summing them and dividing by `df.residual(fit_p)` (120 observations minus 3 fitted parameters = 117) gives the **Pearson dispersion ratio**:
+
+\[\text{Dispersion} = \frac{\sum r_i^2}{\text{df}_{\text{residual}}}\]
+
+```r
+# Compute the Pearson dispersion ratio for Harborview Station
+set.seed(14)
+n <- 120
+rain_mm <- round(runif(n, 0, 20), 1)
+serviced <- rep(c(0, 1), length.out = n)
+jams <- rpois(n, exp(0.25 + 0.11 * rain_mm - 0.65 * serviced))
+turnstiles <- data.frame(rain_mm = rain_mm, serviced = serviced, jams = jams)
+
+fit_p <- glm(jams ~ rain_mm + serviced, family = poisson, data = turnstiles)
+pearson_r <- residuals(fit_p, type = "pearson")
+sum_r2 <- sum(pearson_r^2)
+df_res <- df.residual(fit_p)
+round(c(sum_r2 = sum_r2, df = df_res, dispersion = sum_r2 / df_res), 3)
+#>     sum_r2         df dispersion 
+#>    115.521    117.000      0.987 
+```
+
+The squared Pearson residuals sum to `115.521` across `117` residual degrees of freedom, giving a dispersion ratio of `0.987`. Sitting right beside `1.0`, Harborview's observed spread matches what the Poisson model expects.
+
+=== step === quiz
+## Order the Dispersion Check Steps
+
+Put these four actions in order to compute the Pearson dispersion ratio for a fitted Poisson GLM.
+
+::reorder {"gate":true, "prompt":"Order the steps from first to last.", "ok":"Exact order! Fit the model, pull the Pearson residuals, sum their squares, then divide by the residual degrees of freedom.", "no":"Think from the inside out of sum(residuals(fit, type = \"pearson\")^2) / df.residual(fit)."}
+- Fit the Poisson GLM to the equal-window count data.
+- Extract Pearson residuals by dividing each error by the square root of its predicted mean.
+- Square those Pearson residuals and sum them up.
+- Divide the sum by the residual degrees of freedom.
+::hint You cannot extract residuals until the model exists.
+::hint Dividing by df.residual() is the final step that centers the healthy target at 1.0.
+
+=== step === concept
+## Catch Excess Variance at West Gate
+
+What happens when a station has extra, unmeasured swings (like faulty card readers or unlogged stadium surges) on top of rainfall and servicing? Below, `west_gate` adds a random daily shock via `rnorm(n, 0, 0.60)` (mean 0, SD 0.60 on the log scale) inside the expected rate, across 120 identical 16-hour days.
+
+<img src="www/lesson-diagrams/Modeling-Counts-with-Poisson-Regression/overdispersion-shock.webp" alt="A Harborview emerald transit turnstile cabinet with a narrow green bracket above it while amber shockwave arcs and flying tan commuter tickets burst far wider outside both sides" data-caption="Unmeasured shocks push real swings far outside the narrow green bracket a Poisson model assumes, making its intervals too narrow." class="lesson-intuition-img">
+
+```r
+# Compute the Pearson dispersion ratio when unmeasured shocks inflate variance
+set.seed(21)
+n <- 120
+rain_w <- round(runif(n, 0, 20), 1)
+serv_w <- rep(c(0, 1), length.out = n)
+shock <- rnorm(n, 0, 0.60)
+jams_w <- rpois(n, exp(0.25 + 0.11 * rain_w - 0.65 * serv_w + shock))
+west_gate <- data.frame(rain_w = rain_w, serv_w = serv_w, jams_w = jams_w)
+
+fit_w <- glm(jams_w ~ rain_w + serv_w, family = poisson, data = west_gate)
+r_w <- residuals(fit_w, type = "pearson")
+disp_w <- sum(r_w^2) / df.residual(fit_w)
+
+round(c(sum_r2 = sum(r_w^2), df = df.residual(fit_w), dispersion = disp_w), 3)
+round(summary(fit_w)$coefficients[, c("Estimate", "Std. Error")], 3)
+#>     sum_r2         df dispersion 
+#>    344.187    117.000      2.942 
+#>             Estimate Std. Error
+#> (Intercept)    0.656      0.128
+#> rain_w         0.081      0.009
+#> serv_w        -0.545      0.092
+```
+
+West Gate's squared Pearson residuals sum to `344.187` on `117` degrees of freedom, giving a dispersion ratio of `2.942` (nearly 3 times the variance a Poisson model allows). Excess variance above the Poisson mean is called **overdispersion**.
+
+Here is the danger: `glm()` prints tiny standard errors (`0.009` for `rain_w`, `0.092` for `serv_w`) by assuming variance equals mean. Because standard errors scale with the square root of variance, they are understated by roughly \(\sqrt{2.942} \approx 1.72\) times, making intervals too narrow.
+
+On ~100 observations, a dispersion ratio near `1.0` (`0.8` to `1.2`) looks healthy. Values well above `1.5` warn that standard Poisson intervals need a variance-adjusted repair.
+
+=== step === quiz
+## Diagnose a High Dispersion Ratio
+
+You fit a Poisson GLM to 120 daily counts (all over identical 16-hour days) and get a Pearson dispersion ratio of `2.8`. What does that result tell you?
+
+::quiz {"correct":3, "gate":true, "retry":true, "ok":"Correct! A ratio of 2.8 signals serious overdispersion: variance is almost 3 times the mean, so the Poisson standard errors are too narrow and a variance repair is needed.", "no":"A Poisson dispersion ratio should sit close to 1.0. A value of 2.8 means variance is much larger than the model assumes."}
+- The fitted counts are guaranteed to drop below zero.
+- Variance is smaller than the mean, so confidence intervals are too wide.
+- Variance is nearly 3 times the mean, so Poisson standard errors are too narrow and a variance repair is needed.
+- The model fits well because any ratio between 1 and 5 is healthy.
+::hint Remember the log link already prevents negative fitted counts.
+::hint When real noise exceeds what Poisson assumes, the reported standard errors underestimate uncertainty.
+
+=== step === tryit
+## Practice: Check Dispersion on North Gate
+
+Now run the dispersion check yourself on `north_gate` (80 identical 16-hour days with an unmeasured daily shock). The model `fit_n` is already fitted for you. Fill in the two blanks to:
+
+1. Store the Pearson residuals of `fit_n` in `r_n` using `residuals()` with `type = "pearson"`.
+2. Compute the Pearson dispersion ratio `disp_n` using `sum()`, `^2`, and `df.residual()`.
+
+```r
+# Check the Poisson dispersion ratio on North Gate (80 equal 16-hour days)
+set.seed(51)
+n <- 80
+rain_n <- round(runif(n, 0, 18), 1)
+serv_n <- rep(c(0, 1), length.out = n)
+shock <- rnorm(n, 0, 0.55)
+jams_n <- rpois(n, exp(0.20 + 0.10 * rain_n - 0.65 * serv_n + shock))
+north_gate <- data.frame(rain_n = rain_n, serv_n = serv_n, jams_n = jams_n)
+fit_n <- glm(jams_n ~ rain_n + serv_n, family = poisson, data = north_gate)
+
+r_n <- ____
+disp_n <- ____
+
+round(disp_n, 3)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(r_n|disp_n)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:disp_n[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\br_n\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*r_n[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*r_n[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?resid(?:uals)?(?:\\.glm)?[ \\t]*[(][ \\t]*(?:object\\s*=\\s*)?fit_n[ \\t]*,[ \\t]*(?:type\\s*=\\s*)?(?:\"pearson\"|'pearson')[ \\t]*[)])\\s*[)]|(?:(?:stats::)?resid(?:uals)?(?:\\.glm)?[ \\t]*[(][ \\t]*(?:object\\s*=\\s*)?fit_n[ \\t]*,[ \\t]*(?:type\\s*=\\s*)?(?:\"pearson\"|'pearson')[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*disp_n[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:[(][ \\t]*(?:(?:base::)?sum[ \\t]*[(][ \\t]*(?:[(][ \\t]*(?:(?:(?:[(][ \\t]*r_n[ \\t]*[)]|r_n)[ \\t]*(?:\\^|\\*\\*)[ \\t]*2|r_n[ \\t]*\\*[ \\t]*r_n))[ \\t]*[)]|(?:(?:(?:[(][ \\t]*r_n[ \\t]*[)]|r_n)[ \\t]*(?:\\^|\\*\\*)[ \\t]*2|r_n[ \\t]*\\*[ \\t]*r_n)))[ \\t]*[)])[ \\t]*[)]|(?:(?:base::)?sum[ \\t]*[(][ \\t]*(?:[(][ \\t]*(?:(?:(?:[(][ \\t]*r_n[ \\t]*[)]|r_n)[ \\t]*(?:\\^|\\*\\*)[ \\t]*2|r_n[ \\t]*\\*[ \\t]*r_n))[ \\t]*[)]|(?:(?:(?:[(][ \\t]*r_n[ \\t]*[)]|r_n)[ \\t]*(?:\\^|\\*\\*)[ \\t]*2|r_n[ \\t]*\\*[ \\t]*r_n)))[ \\t]*[)]))[ \\t]*/[ \\t]*(?:[(][ \\t]*(?:(?:(?:stats::)?df\\.residual[ \\t]*[(][ \\t]*(?:object\\s*=\\s*)?fit_n[ \\t]*[)]|fit_n\\$df\\.residual))[ \\t]*[)]|(?:(?:(?:stats::)?df\\.residual[ \\t]*[(][ \\t]*(?:object\\s*=\\s*)?fit_n[ \\t]*[)]|fit_n\\$df\\.residual)))[ \\t]*[)]|(?:[(][ \\t]*(?:(?:base::)?sum[ \\t]*[(][ \\t]*(?:[(][ \\t]*(?:(?:(?:[(][ \\t]*r_n[ \\t]*[)]|r_n)[ \\t]*(?:\\^|\\*\\*)[ \\t]*2|r_n[ \\t]*\\*[ \\t]*r_n))[ \\t]*[)]|(?:(?:(?:[(][ \\t]*r_n[ \\t]*[)]|r_n)[ \\t]*(?:\\^|\\*\\*)[ \\t]*2|r_n[ \\t]*\\*[ \\t]*r_n)))[ \\t]*[)])[ \\t]*[)]|(?:(?:base::)?sum[ \\t]*[(][ \\t]*(?:[(][ \\t]*(?:(?:(?:[(][ \\t]*r_n[ \\t]*[)]|r_n)[ \\t]*(?:\\^|\\*\\*)[ \\t]*2|r_n[ \\t]*\\*[ \\t]*r_n))[ \\t]*[)]|(?:(?:(?:[(][ \\t]*r_n[ \\t]*[)]|r_n)[ \\t]*(?:\\^|\\*\\*)[ \\t]*2|r_n[ \\t]*\\*[ \\t]*r_n)))[ \\t]*[)]))[ \\t]*/[ \\t]*(?:[(][ \\t]*(?:(?:(?:stats::)?df\\.residual[ \\t]*[(][ \\t]*(?:object\\s*=\\s*)?fit_n[ \\t]*[)]|fit_n\\$df\\.residual))[ \\t]*[)]|(?:(?:(?:stats::)?df\\.residual[ \\t]*[(][ \\t]*(?:object\\s*=\\s*)?fit_n[ \\t]*[)]|fit_n\\$df\\.residual)))))\\s*[)]|(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:[(][ \\t]*(?:(?:base::)?sum[ \\t]*[(][ \\t]*(?:[(][ \\t]*(?:(?:(?:[(][ \\t]*r_n[ \\t]*[)]|r_n)[ \\t]*(?:\\^|\\*\\*)[ \\t]*2|r_n[ \\t]*\\*[ \\t]*r_n))[ \\t]*[)]|(?:(?:(?:[(][ \\t]*r_n[ \\t]*[)]|r_n)[ \\t]*(?:\\^|\\*\\*)[ \\t]*2|r_n[ \\t]*\\*[ \\t]*r_n)))[ \\t]*[)])[ \\t]*[)]|(?:(?:base::)?sum[ \\t]*[(][ \\t]*(?:[(][ \\t]*(?:(?:(?:[(][ \\t]*r_n[ \\t]*[)]|r_n)[ \\t]*(?:\\^|\\*\\*)[ \\t]*2|r_n[ \\t]*\\*[ \\t]*r_n))[ \\t]*[)]|(?:(?:(?:[(][ \\t]*r_n[ \\t]*[)]|r_n)[ \\t]*(?:\\^|\\*\\*)[ \\t]*2|r_n[ \\t]*\\*[ \\t]*r_n)))[ \\t]*[)]))[ \\t]*/[ \\t]*(?:[(][ \\t]*(?:(?:(?:stats::)?df\\.residual[ \\t]*[(][ \\t]*(?:object\\s*=\\s*)?fit_n[ \\t]*[)]|fit_n\\$df\\.residual))[ \\t]*[)]|(?:(?:(?:stats::)?df\\.residual[ \\t]*[(][ \\t]*(?:object\\s*=\\s*)?fit_n[ \\t]*[)]|fit_n\\$df\\.residual)))[ \\t]*[)]|(?:[(][ \\t]*(?:(?:base::)?sum[ \\t]*[(][ \\t]*(?:[(][ \\t]*(?:(?:(?:[(][ \\t]*r_n[ \\t]*[)]|r_n)[ \\t]*(?:\\^|\\*\\*)[ \\t]*2|r_n[ \\t]*\\*[ \\t]*r_n))[ \\t]*[)]|(?:(?:(?:[(][ \\t]*r_n[ \\t]*[)]|r_n)[ \\t]*(?:\\^|\\*\\*)[ \\t]*2|r_n[ \\t]*\\*[ \\t]*r_n)))[ \\t]*[)])[ \\t]*[)]|(?:(?:base::)?sum[ \\t]*[(][ \\t]*(?:[(][ \\t]*(?:(?:(?:[(][ \\t]*r_n[ \\t]*[)]|r_n)[ \\t]*(?:\\^|\\*\\*)[ \\t]*2|r_n[ \\t]*\\*[ \\t]*r_n))[ \\t]*[)]|(?:(?:(?:[(][ \\t]*r_n[ \\t]*[)]|r_n)[ \\t]*(?:\\^|\\*\\*)[ \\t]*2|r_n[ \\t]*\\*[ \\t]*r_n)))[ \\t]*[)]))[ \\t]*/[ \\t]*(?:[(][ \\t]*(?:(?:(?:stats::)?df\\.residual[ \\t]*[(][ \\t]*(?:object\\s*=\\s*)?fit_n[ \\t]*[)]|fit_n\\$df\\.residual))[ \\t]*[)]|(?:(?:(?:stats::)?df\\.residual[ \\t]*[(][ \\t]*(?:object\\s*=\\s*)?fit_n[ \\t]*[)]|fit_n\\$df\\.residual))))))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice catch! North Gate returns a dispersion ratio of 1.842, well above 1.0, showing clear overdispersion that standard Poisson intervals would understate.", "no":"Check both lines: extract residuals(fit_n, type = \"pearson\") into r_n, then divide sum(r_n^2) by df.residual(fit_n) (not mean())."}
+::hint Use type = "pearson" inside residuals(fit_n, ...).
+::hint Divide sum(r_n^2) by df.residual(fit_n) so you divide by residual degrees of freedom (77), not total rows (80).
+::solution
+```r
+# Check the Poisson dispersion ratio on North Gate (80 equal 16-hour days)
+set.seed(51)
+n <- 80
+rain_n <- round(runif(n, 0, 18), 1)
+serv_n <- rep(c(0, 1), length.out = n)
+shock <- rnorm(n, 0, 0.55)
+jams_n <- rpois(n, exp(0.20 + 0.10 * rain_n - 0.65 * serv_n + shock))
+north_gate <- data.frame(rain_n = rain_n, serv_n = serv_n, jams_n = jams_n)
+fit_n <- glm(jams_n ~ rain_n + serv_n, family = poisson, data = north_gate)
+
+r_n <- residuals(fit_n, type = "pearson")
+disp_n <- sum(r_n^2) / df.residual(fit_n)
+
+round(disp_n, 3)
+#> [1] 1.842
+```
+
+=== step === concept
+## What to Carry Forward
+
+Keep this compact workflow at hand whenever you model non-negative integer counts recorded over equal-length windows:
+
+| Task | Base R call |
+| --- | --- |
+| Fit log-link Poisson GLM | `glm(y ~ x1 + x2, family = poisson, data = d)` |
+| Get rate ratios and 95% Wald CIs | `exp(coef(fit))` and `exp(confint.default(fit))` |
+| Predict expected counts (always above 0) | `predict(fit, newdata = nd, type = "response")` |
+| Check variance equals mean | `sum(residuals(fit, type = "pearson")^2) / df.residual(fit)` |
+
+Two habits protect you from silent errors: make sure every observation covers the exact same time window before comparing raw counts, and check the Pearson dispersion ratio before trusting any Poisson standard error or confidence interval.
 
 === step === concept
 ## References
-::prose-only a list of citations carries no visualizable concept
 
-- [Extending the Linear Model with R, 2nd edition](https://www.routledge.com/Extending-the-Linear-Model-with-R-Generalized-Linear-Mixed-Effects-and-Nonparametric-Regression-Models-Second-Edition/Faraway/p/book/9781498720960) - Faraway, J.J. (2016), CRC Press, ISBN 978-1-4987-2096-0. The Poisson GLM chapter builds count regression from first principles.
-- An Introduction to Categorical Data Analysis, 3rd edition - Agresti, A. (2018), Wiley, ISBN 978-1-119-40526-9. Covers Poisson and log-linear models for count data.
-- [Regression Analysis of Count Data](https://www.cambridge.org/core/books/regression-analysis-of-count-data/introduction/B75A323D25241D7B4F9C9AE735666827) - Cameron, A.C. and Trivedi, P.K. (2013), 2nd edition, Cambridge University Press, ISBN 978-1-107-01416-9. The standard reference on count models.
-- [glm: Fitting Generalized Linear Models](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html) - R Core Team, the documentation for glm() and its family objects.
-- [R Data Analysis Examples: Poisson Regression](https://stats.oarc.ucla.edu/r/dae/poisson-regression/) - UCLA Office of Advanced Research Computing, a worked walkthrough fitting and reading a Poisson regression with real R output.
+::prose-only the sources are text, not a visual
+
+- [R Core Documentation: stats::glm](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html) covers the `glm()` formula interface, `family = poisson`, and default log link in base R.
+- [UCLA OARC: Poisson Regression in R](https://stats.oarc.ucla.edu/r/dae/poisson-regression/) walks through fitting count models, interpreting incidence rate ratios, and checking model fit.
+- [Penn State STAT 504: Poisson Regression](https://online.stat.psu.edu/stat504/lesson/9) explains the mean-equals-variance property, log-linear interpretation, and dispersion diagnostics.
+- [Roback and Legler: Beyond Multiple Linear Regression, Chapter 4](https://bookdown.org/roback/bookdown-BeyondMLR/ch-poissonreg.html) provides applied count-data examples and residual checks for Poisson regression.
 
 === step === complete
-## What a Poisson model gives you for a count
+## Well Done!
 
-You took 120 days of bike-share rentals, split by whether it rained, and fitted the model built for exactly that kind of outcome.
+You can now fit a log-link Poisson GLM in base R for equal-window count data, turn log-scale slopes into multiplicative rate ratios with 95% Wald confidence intervals, and predict positive expected counts on the response scale.
 
-Here is everything that model handed back, in its own numbers.
-
-- The log link kept every predicted rate positive and turned addition on the log scale into multiplication on the rate scale: $\mu = e^{\beta_0} \cdot e^{\beta_1 \cdot \text{rain}}$.
-- Exponentiating the rain coefficient, -0.314, gave a rate ratio of 0.73, a 27% drop in the rental rate on rainy days.
-- The two fitted rates, 90.08 for dry days and 65.81 for rainy days, landed exactly on the two group averages.
-- The variance-to-mean ratios, 1.06 and 0.795, both sat close enough to 1 to call the Poisson assumption reasonable for this data.
-
-That ratio is the one to check every time you fit a Poisson model on new data, and when it comes back far from 1, the counts need a different model built to handle the extra spread.
+You can also test the variance-equals-mean assumption using the Pearson dispersion ratio and spot when excess spread makes naive standard errors too narrow. Next, you will handle counts like West Gate and North Gate where dispersion climbs well above 1.0 and standard Poisson intervals need a variance repair.
