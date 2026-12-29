@@ -1,292 +1,550 @@
 ---
 title: "ANOVA and Multiple Comparisons Lesson 5: Planned Contrasts and Post-Hoc Tests"
-catalog_blurb: "Why a planned contrast answers one question more cheaply than testing every possible pair."
-description: "A field trial on corn yield shows how to write contrast weights for a specific question, then compares their cost in power against Tukey's all-pairs test."
-keywords: "planned contrasts, contrast weights, orthogonal contrasts, linear trend contrast, Tukey HSD, one-way ANOVA, multiple comparisons, t-test by hand, family-wise error rate, post hoc test"
+description: "Learn how to write zero-sum and orthogonal planned contrasts in base R, test linear dose trends, and compare planned t-tests against TukeyHSD post-hoc intervals."
+catalog_blurb: "Write orthogonal planned contrasts and compare them against Tukey all-pairs tests."
 post_type: "LESSON"
 curriculum_id: "4.50.5"
 webr: true
-mathjax: false
+mathjax: true
 lesson_access: "pro"
 course_id: "res-anova"
 course_title: "ANOVA and Multiple Comparisons"
 course_lesson: "5"
 course_total: "8"
 course_landing: "ANOVA-and-Multiple-Comparisons-Course.html"
-course_next: "Controlling-the-Family-Wise-Error-Rate.html"
 course_prev: "Fixed-or-Random-Which-Factor-Is-Which.html"
+course_next: "Controlling-the-Family-Wise-Error-Rate.html"
+target_minutes: "12"
 ---
 
 === step === cover
 ## Planned Contrasts and Post-Hoc Tests
+<img src="www/lesson-scenes/Asking-a-Specific-Question-of-Your-Groups.webp" alt="Four battery cells connected by an amber web linking every pair, while a green loop isolates two cells for a single focused comparison" class="lesson-scene-img">
 
-Today let's learn how to ask a fertilizer trial one specific question, sharper than the blunt question an ANOVA answers.
+You work in a rechargeable battery lab testing four electrolyte blends: a standard formula and three new additive blends (fluoride, borate, and a combo of both). Before building a single test cell, you write down one focused question: does the combo blend outlast the borate blend?
 
-A field trial gives forty corn plots one of four nitrogen rates: 0, 60, 120 or 180 pounds per acre, ten plots at each rate. At harvest, each plot gives one yield, measured in bushels per acre. The boxplot below groups all forty yields by nitrogen rate.
+When the cycling test finishes, the combo blend averages 30 more charge cycles than the borate blend.
 
-::widget chart-plotter {"data":[{"x":"1: 0 lb/acre","y":131.64},{"x":"1: 0 lb/acre","y":112.3},{"x":"1: 0 lb/acre","y":115.78},{"x":"1: 0 lb/acre","y":117.04},{"x":"1: 0 lb/acre","y":117.01},{"x":"1: 0 lb/acre","y":120.15},{"x":"1: 0 lb/acre","y":123.81},{"x":"1: 0 lb/acre","y":119.87},{"x":"1: 0 lb/acre","y":120.71},{"x":"1: 0 lb/acre","y":113.58},{"x":"2: 60 lb/acre","y":150.78},{"x":"2: 60 lb/acre","y":159.88},{"x":"2: 60 lb/acre","y":149.51},{"x":"2: 60 lb/acre","y":167.55},{"x":"2: 60 lb/acre","y":138.77},{"x":"2: 60 lb/acre","y":141.56},{"x":"2: 60 lb/acre","y":151.65},{"x":"2: 60 lb/acre","y":151.36},{"x":"2: 60 lb/acre","y":152.62},{"x":"2: 60 lb/acre","y":151.57},{"x":"3: 120 lb/acre","y":169.34},{"x":"3: 120 lb/acre","y":161.14},{"x":"3: 120 lb/acre","y":169.91},{"x":"3: 120 lb/acre","y":153.42},{"x":"3: 120 lb/acre","y":155.94},{"x":"3: 120 lb/acre","y":162.76},{"x":"3: 120 lb/acre","y":143.35},{"x":"3: 120 lb/acre","y":165.34},{"x":"3: 120 lb/acre","y":153.04},{"x":"3: 120 lb/acre","y":158.2},{"x":"4: 180 lb/acre","y":152.76},{"x":"4: 180 lb/acre","y":168.33},{"x":"4: 180 lb/acre","y":170.07},{"x":"4: 180 lb/acre","y":174.85},{"x":"4: 180 lb/acre","y":163.76},{"x":"4: 180 lb/acre","y":165.92},{"x":"4: 180 lb/acre","y":147.19},{"x":"4: 180 lb/acre","y":178.09},{"x":"4: 180 lb/acre","y":163.73},{"x":"4: 180 lb/acre","y":165.23}],"geoms":["boxplot"],"x":"rate","y":"yield"}
+A colleague runs an all-pairs comparison across every possible blend pair at once and reports that the gap could still be zero. The battery cells did not change, and the 30-cycle gap did not shrink.
 
-Yield climbs steadily from 0 to 120 pounds per acre, then barely moves by 180. "Do these four groups differ" is too blunt a question for a pattern like that. You can ask sharper ones: does any nitrogen help, does yield keep climbing as the rate climbs, and does one particular jump in rate matter?
-
-=== step === concept
-## What makes a contrast "planned"
-::prose-only the three questions are stated in the running example's own words, before any of them is tested
-
-A contrast is a weighted sum of the group means, where the weights add up to zero. Each contrast stands for one specific question about the groups, and you write that question in numbers by choosing the weights.
-
-Here are three such questions about the corn trial, in plain words.
-
-- Does any nitrogen help, compared to no nitrogen?
-- Does yield keep rising as the nitrogen rate rises, across all four rates?
-- Does going from 60 to 120 pounds per acre matter on its own?
-
-You can write each of those questions as a contrast. A contrast is "planned" when you decide the question before you run any test, not after you see which gaps in the data look biggest. The order matters. If you see the data, pick the biggest-looking gap and then test it, you have run a search, and a search costs more than one planned question.
+Why did asking every possible question at once make one focused answer disappear?
 
 === step === concept
-## The data: four nitrogen rates, one yield per plot
+## One Dataset, Four Battery Blends
 
-Let's build that data in R so every number from here on comes from one place. The code below creates one row per plot, assigns each of the four rates to ten plots, and gives each plot a yield with some natural variation worked in.
+Let us inspect the lab results before choosing any comparison rule. Six battery cells were cycled under each of four blends, measuring charge cycles before capacity faded to 80%.
+
+| Blend | Formulation | Cells (\(n\)) | Mean cycles |
+| :--- | :--- | :---: | :---: |
+| `Standard` | Baseline liquid | 6 | 480 |
+| `AddA` | Fluoride stabilizer | 6 | 520 |
+| `AddB` | Borate stabilizer | 6 | 525 |
+| `AddC` | Fluoride plus borate combo | 6 | 555 |
+
+Across all 24 cells, the grand mean is 520 cycles. The code below builds the data inline, prints each group mean with `tapply()` (which applies `mean` separately to each blend), and runs the one-way ANOVA from Lesson 1.
 
 ```r
-# Build the yield data: 40 corn plots, 10 at each of four nitrogen rates
-set.seed(321)
-rate <- rep(c(0, 60, 120, 180), each = 10)
-target <- rep(c(118, 148, 162, 165), each = 10)
-yield <- target + rnorm(40, mean = 0, sd = 8)
-corn <- data.frame(rate = factor(rate), yield = yield)
-
-dim(corn)
-#> [1] 40  2
-
-round(tapply(corn$yield, corn$rate, mean), 2)
-#>      0     60    120    180 
-#> 119.19 151.52 159.24 164.99 
-
-round(tapply(corn$yield, corn$rate, sd), 2)
-#>     0    60   120   180 
-#>  5.58  8.13  8.20  9.29 
-```
-
-`rate` holds the four nitrogen levels as a label, not a number, so R treats it as four separate groups rather than a sliding scale. `target` is the true average yield built into each group before any noise is added: 118, 148, 162 and 165 bushels per acre. `rnorm(40, mean = 0, sd = 8)` adds that noise, eight bushels per acre of plot-to-plot variation. In a field, that variation comes from soil, rainfall and everything else a trial cannot fully control.
-
-With the noise added, the group means in `corn` are not exactly 118, 148, 162 and 165. They are 119.19, 151.52, 159.24 and 164.99 bushels per acre. The standard deviation, which measures the spread inside each group, runs from about 5.6 to 9.3 bushels per acre. Every contrast from here on starts from these four means and the ten plots behind each one.
-
-=== step === concept
-## Writing the first contrast: control against the treatments
-
-Before you ask a specific question, check the answer to the blunt one. A one-way ANOVA on `corn` tests whether the four group means differ, and lumps every rate into one yes-or-no answer.
-
-```r
-# Fit the one-way ANOVA comparing all four nitrogen rates at once
-fit <- aov(yield ~ rate, data = corn)
+# Build the 24-cell battery dataset, print group means, and fit one-way ANOVA
+std <- c(452, 469, 478, 484, 493, 504)
+a   <- c(494, 505, 518, 527, 534, 542)
+b   <- c(498, 512, 521, 528, 536, 555)
+c_g <- c(526, 541, 554, 559, 571, 579)
+df <- data.frame(
+  blend = factor(rep(c("Standard", "AddA", "AddB", "AddC"), each = 6),
+                 levels = c("Standard", "AddA", "AddB", "AddC")),
+  cycles = c(std, a, b, c_g)
+)
+tapply(df$cycles, df$blend, mean)
+#> Standard     AddA     AddB     AddC
+#>      480      520      525      555
+fit <- aov(cycles ~ blend, data = df)
 summary(fit)
-#>             Df Sum Sq Mean Sq F value   Pr(>F)    
-#> rate         3  12554    4185   66.78 8.81e-15 ***
-#> Residuals   36   2256      63                     
+#>             Df Sum Sq Mean Sq F value   Pr(>F)
+#> blend        3  17100    5700   15.98 1.55e-05 ***
+#> Residuals   20   7134     357
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
 
-F(3, 36) is 66.78, with a p-value of 8.81e-15, far below the usual 0.05 cutoff. So nitrogen rate does change yield. But the ANOVA table stops there. It never says which rates differ, by how much, or whether the pattern keeps climbing or levels off. For that, you need a contrast.
+In the ANOVA table, `blend` has 3 degrees of freedom (`Df`), a between-group `Sum Sq` of 17100, and `F value = 15.98` (`Pr(>F) = 1.55e-05`). That rejects the hypothesis that all four blends share one mean.
 
-Every contrast's standard error uses the ANOVA's mean squared error, the `Mean Sq` value on the `Residuals` row above. The mean squared error is the within-group variance: how much yield varies around its group mean once you account for the nitrogen rate. Pull that value out and round it.
-
-```r
-# Pull out the ANOVA's mean squared error, the within-group variance
-mse <- summary(fit)[[1]]["Residuals", "Mean Sq"]
-round(mse, 2)
-#> [1] 62.67
-```
-
-The units of 62.67 are yield squared, or bushels per acre squared. You will see this number inside a square root in every contrast from here on.
-
-Now write the first contrast, for this question: does any nitrogen raise yield over no nitrogen? To answer it, you compare the control, 0 lb per acre, with the average of the three treated rates. The weights are (-1, 1/3, 1/3, 1/3), one weight for each rate in the order 0, 60, 120, 180. The weights sum to zero, so this is a contrast and not just a difference between two numbers picked by hand. Read the contrast as "the average of the three treated rates, minus the control."
-
-```r
-# Compute a contrast's estimate, standard error, t-statistic and p-value by hand
-group_means <- tapply(corn$yield, corn$rate, mean)
-group_n     <- tapply(corn$yield, corn$rate, length)
-
-contrast_stat <- function(w) {
-  L  <- sum(w * group_means)
-  se <- sqrt(mse * sum(w^2 / group_n))
-  t  <- L / se
-  p  <- 2 * pt(-abs(t), 36)
-  cat(sprintf("L = %.2f\nSE = %.3f\nt(36) = %.2f\np = %s\n", L, se, t, format.pval(p, digits = 3)))
-}
-
-w_control <- c(-1, 1/3, 1/3, 1/3)
-contrast_stat(w_control)
-#> L = 39.40
-#> SE = 2.891
-#> t(36) = 13.63
-#> p = 8.8e-16
-```
-
-`sum(w * group_means)` multiplies each group's mean by its weight and adds the four results together. The total is the contrast's estimate, `L`. `sqrt(mse * sum(w^2 / group_n))` is the standard error of `L`: square each weight, divide by that group's sample size, add the four results, multiply by the mean squared error, then take the square root. You divide the estimate by its standard error to get the t-statistic. Then `pt()` turns that t-statistic into a two-sided p-value using 36 residual degrees of freedom, the same 36 you saw in the ANOVA table above.
-
-`L` is 39.40, so the three treated rates average 39.40 bushels per acre above no nitrogen. The t-statistic is 13.63 on 36 degrees of freedom, and the p-value prints as 8.8e-16, far below 0.05. You asked one specific question and got its answer.
+The `Residuals` row stores 20 error degrees of freedom (`N - k = 24 - 4`) and a pooled within-group variance rounded to 357 (its exact stored value is `7134 / 20 = 356.7`). The omnibus `F`-test still cannot tell us *which* blends differ.
 
 === step === concept
-## A linear trend across the four rates
+## Turning a Question into Zero-Sum Weights
 
-The second question looks at all four rates at once, not just control against the rest: does yield keep climbing as the nitrogen rate climbs?
+To answer one specific question before looking at the data, assign one numeric weight to each group mean in factor order: `(Standard, AddA, AddB, AddC)`.
 
-The rates 0, 60, 120 and 180 are equally spaced, 60 lb per acre apart. For a linear trend across four equally spaced levels, the standard weights are (-3, -1, 1, 3), and they still sum to zero. Each weight is proportional to how far that rate sits from the middle of the range, negative on the low end and positive on the high end, so the contrast reads as a slope: how much yield rises, on average, per step up in rate.
+| Pre-data question | Weights `(Standard, AddA, AddB, AddC)` | Sum |
+| :--- | :--- | :---: |
+| Combo (`AddC`) minus Borate (`AddB`) | `(0, 0, -1, 1)` | 0 |
+| Additives average minus `Standard` | `(-1, 1/3, 1/3, 1/3)` | 0 |
+| Combo minus single additives average | `(0, -1/2, -1/2, 1)` | 0 |
 
-```r
-# Linear trend across the four rates
-w_trend <- c(-3, -1, 1, 3)
-contrast_stat(w_trend)
-#> L = 145.12
-#> SE = 11.195
-#> t(36) = 12.96
-#> p = 3.97e-15
-```
+Every row sums to zero. When a pre-data comparison is written this way, it is called a **planned contrast**, and the numbers multiplying each group mean are its **contrast weights**.
 
-`L` is 145.12, with t(36) = 12.96 and p = 3.97e-15. The trend is real: yield rises on average as the nitrogen rate rises. But a significant linear contrast only says the overall slope across all four rates is not zero. On its own, the contrast does not tell you that the rise stays straight all the way to 180 lb per acre. Whether the rise flattens near the top is a separate question, and the four boxes of yield already hinted at that flattening.
-
-=== step === widget
-## Testing one specific gap: 60 against 120 lb/acre
-
-The third question is narrower: does going from 60 to 120 lb per acre matter on its own, apart from the trend or the control comparison?
-
-The weights (0, 1, -1, 0) isolate that gap. These weights put zero on the control and on 180 lb per acre, and set 60 directly against 120.
-
-```r
-# The 60-versus-120 gap, isolated on its own
-w_gap <- c(0, 1, -1, 0)
-contrast_stat(w_gap)
-#> L = -7.72
-#> SE = 3.540
-#> t(36) = -2.18
-#> p = 0.0358
-```
-
-`L` is -7.72 bushels per acre: the 60 lb per acre group averages 7.72 bushels per acre below the 120 lb per acre group. The t-statistic is -2.18 on 36 degrees of freedom, and the p-value is 0.0358, under the usual 0.05 cutoff. So on its own, tested as a single planned question, that gap is significant.
-
-The widget below places that t-statistic against a null distribution: the spread of t-values you would expect if the 60 and 120 lb per acre groups had the same true average yield.
-
-::widget null-distribution {"tails":2,"max":4,"start":2.18,"label":"t for the 60 vs 120 lb/acre gap"}
-
-The slider starts at 2.18, where the shaded two-sided tail reads about 0.029. The value 0.029 is a little lower than the t(36) p-value of 0.0358 above. The widget shades a standard normal reference, which has thinner tails than a t-distribution with only 36 degrees of freedom. Fatter tails make an extreme value a bit less surprising, so the t-distribution gives a slightly higher p-value. Both p-values lead to the same conclusion: this gap is significant at the usual 0.05 cutoff.
-
-=== step === concept
-## What makes two contrasts orthogonal
-
-You now have three contrasts: the control contrast, the trend contrast and the 60-versus-120 gap. Are any of them telling you the same thing twice?
-
-Two contrasts are orthogonal when the dot product of their weights is zero. To get the dot product, multiply the weights in matching positions, then add the four products. Orthogonal contrasts carry no overlapping information about the group means, so each one answers a separate question and reuses nothing from the other.
-
-```r
-# Check all three pairs of contrasts for orthogonality
-sum(w_control * w_gap)
-#> [1] 0
-
-sum(w_control * w_trend)
-#> [1] 4
-
-sum(w_trend * w_gap)
-#> [1] -2
-```
-
-The control contrast and the 60-versus-120 gap are orthogonal: their dot product is 0. The weights show why. The control contrast gives all three treated rates the same weight, 1/3 each, so the control contrast cannot tell 60 and 120 apart. The gap contrast asks only about 60 and 120, and none of that overlaps with what the control contrast measures.
-
-The other two pairs are not orthogonal. The control contrast and the trend contrast give a dot product of 4, and the trend contrast and the gap give -2. A nonzero dot product does not make either contrast wrong. Each of the three contrasts still gives a valid answer to its question. The -2 means the trend contrast and the gap contrast share a little of the same information, because the trend contrast already uses the difference between 60 and 120 lb per acre as part of its overall slope.
+Calling each weight \(c_i\), the **zero-sum rule** (\(\sum c_i = 0\)) guarantees fairness under the null hypothesis. If all four true population means were equal, say 500 cycles each, then \(\sum c_i \cdot 500 = 500 \sum c_i\), which equals zero only when the weights sum to zero.
 
 === step === quiz
-## Quick check: contrast weights and orthogonality
+Which of these weight vectors are valid contrasts for the four blends `(Standard, AddA, AddB, AddC)`? Select every vector whose weights sum to zero.
 
-Here is a new question about the same trial: does 60 lb per acre out-yield 180 lb per acre? With the rates in the same order, 0, 60, 120, 180, which weight vector tests that question, and what does the test show?
-
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- Weights (0, 1, 0, -1). This contrast is orthogonal to the control-versus-treatments contrast, and at t(36) = -3.80 it is significant at 0.05. ::ok Right. The dot product of (0, 1, 0, -1) with the control contrast (-1, 1/3, 1/3, 1/3) is 0: the control contrast gives all three treated rates the same weight, so it cannot tell any two of them apart. And t(36) = -3.80 clears the 0.05 cutoff easily, since |t| only needs to pass about 2.03 at 36 degrees of freedom.
-- Weights (0, 1, 0, -1). This contrast is not orthogonal to the control-versus-treatments contrast, but at t(36) = -3.80 it is still significant at 0.05. ::no
-- Weights (1, 0, 0, -1). This contrast is orthogonal to the control-versus-treatments contrast, and at t(36) = -3.80 it is significant at 0.05. ::no
-- Weights (0, 1, 0, -1). This contrast is orthogonal to the control-versus-treatments contrast, but at t(36) = -3.80 it is not significant at 0.05. ::no The weights (0, 1, 0, -1) are the right ones here: zero on the control and on 120, 1 on 60 lb per acre, -1 on 180 lb per acre. Their dot product with the control contrast is 0, so the two contrasts are orthogonal: the control contrast treats all three treated rates alike and cannot tell 60 and 180 apart. And t(36) = -3.80 is well past the roughly 2.03 that marks the 0.05 cutoff at 36 degrees of freedom, so this gap is significant.
+::multi-select {"correct":[1,3], "gate":true, "ok":"Both c(-3, 1, 1, 1) and c(0, -1, 1, 0) sum to zero, so both test fair differences that equal zero when all four true means match.", "no":"Add the four numbers in each vector. A valid contrast always adds up to exactly 0."}
+- c(-3, 1, 1, 1)
+- c(-1, 1, 1, 1)
+- c(0, -1, 1, 0)
+- c(1, 0, 0, 1)
+::hint Check the sum of each 4-number vector by adding the negative entries and the positive entries separately.
+::hint In c(-1, 1, 1, 1) there are three +1 values and only one -1, so the sum is +2 instead of 0.
 
 === step === concept
-## Tukey's all-pairs comparison on the same data
+## Computing Contrast Estimate L and Standard Error
 
-You planned each of the three contrasts above: one specific question, decided in advance. Tukey's test takes a different approach. It tests all six possible pairs among the four rates at once, and it adjusts each p-value to protect against the extra chances of finding something that come with six comparisons.
+Take the lab question from Slide 1: does the combo blend (`AddC`, 555 cycles) outlast the borate blend (`AddB`, 525 cycles)? Its weight vector is `c(0, 0, -1, 1)`. Multiply each weight \(c_i\) by its group mean \(\bar{y}_i\) and add:
+
+\[L = \sum c_i \bar{y}_i = 0(480) + 0(520) + (-1)(525) + 1(555) = 30 \text{ cycles}\]
+
+That weighted sum is the **contrast value**, \(L\). Its uncertainty uses the pooled ANOVA error variance \(MS_E = 356.7\) across all 24 cells (leaving `df = 20` residual degrees of freedom, `N - k = 24 - 4`):
+
+\[SE(L) = \sqrt{MS_E \sum \frac{c_i^2}{n_i}} = \sqrt{356.7 \left(\frac{(-1)^2}{6} + \frac{1^2}{6}\right)} = 10.90 \text{ cycles}\]
+
+Notice why the weights are squared: negative weights and positive weights both add sampling noise, so variance never cancels out.
+
+=== step === concept
+## Running the Planned t-Test in R
+
+The code below computes `L`, `se`, the `t`-statistic `t_stat = L / se`, and its two-sided p-value on `df_e = 20`. Because the Student `t` curve is symmetric around zero, `pt(-abs(t_stat), df_e)` gives the lower-tail area beyond `-|t|`, and `2 *` doubles it for both tails.
 
 ```r
-# Tukey's test on all six pairs of rates at once
+# Compute the planned contrast AddC minus AddB by hand (MS_E = 356.7, df = 20)
+means <- c(Standard = 480, AddA = 520, AddB = 525, AddC = 555)
+mse <- 356.7
+df_e <- 20
+w <- c(0, 0, -1, 1)
+L <- sum(w * means)
+se <- sqrt(mse * sum(w^2 / 6))
+t_stat <- L / se
+p_val <- 2 * pt(-abs(t_stat), df_e)
+round(c(L = L, se = se, t = t_stat, p = p_val), 4)
+#>       L      se       t       p
+#> 30.0000 10.9041  2.7513  0.0123
+```
+
+Read those four numbers directly: `L = 30.0000` cycles estimated gain, `se = 10.9041` cycles standard error, `t = 2.7513` standard errors away from zero, and two-sided `p = 0.0123 (< 0.05)`. Under a planned question written before testing, `AddC` clearly outlasts `AddB`.
+
+=== step === widget
+## Seeing How Residual df Shapes the t Cutoff
+
+A planned contrast compares its `t`-statistic against the Student `t` distribution with residual degrees of freedom `df = N - k`. For our 24 battery cells and 4 blends, `df = 20`.
+
+Drag the `df` slider below on the `t` tab from `5` up to `30` and watch the heavy tails pull inward toward the dashed normal curve.
+
+In R, `qt(0.975, df)` (0.975 leaves 2.5% in each tail for a two-sided 95% test) returns that cutoff: 2.571 at `df = 5`, 2.086 at `df = 20`, 2.042 at `df = 30`, approaching 1.960.
+
+::widget dist-shapes {"dist":"t","df":20}
+
+Because our `t = 2.751` exceeds the `df = 20` cutoff of 2.086, a planned 95% confidence interval for `AddC - AddB` stays cleanly above zero. Later we will compare that 2.086 cutoff directly against the wider post-hoc cutoff.
+
+=== step === quiz
+Compute the contrast value `L` for the weight vector `c(-1, 0, 0, 1)` applied to the battery blend means `Standard = 480`, `AddA = 520`, `AddB = 525`, and `AddC = 555`.
+
+::slider-guess {"gate":true, "min":0, "max":120, "step":1, "start":40, "answer":75, "tol":2, "label":"Contrast value L (cycles)", "unit":" cycles", "ok":"Spot on: (-1)(480) + 0(520) + 0(525) + 1(555) = 75 cycles, which is simply AddC minus Standard.", "no":"Multiply each weight by its matching mean and sum them. Only Standard (-1) and AddC (+1) contribute."}
+::hint The zero weights drop AddA and AddB out of the calculation completely.
+::hint Subtract the Standard mean (480) from the AddC mean (555).
+
+=== step === concept
+## Same Contrast, Two Scales
+
+Suppose your lab also wants to compare the three new additives as a group against `Standard`. You can write that question with clean integers `c(-3, 1, 1, 1)` or with fractional weights `c(-1, 1/3, 1/3, 1/3)`.
+
+```r
+# Compare unscaled integer weights vs unit-scaled weights (MS_E = 356.7, df = 20)
+means <- c(Standard = 480, AddA = 520, AddB = 525, AddC = 555)
+mse <- 356.7
+df_e <- 20
+calc_c <- function(cw) {
+  est <- sum(cw * means)
+  s <- sqrt(mse * sum(cw^2 / 6))
+  tv <- est / s
+  c(L = est, se = s, t = tv, p = 2 * pt(-abs(tv), df_e))
+}
+round(rbind(raw = calc_c(c(-3, 1, 1, 1)), scaled = calc_c(c(-1, 1/3, 1/3, 1/3))), 6)
+#>                L        se        t     p
+#> raw    160.00000 26.709549 5.990367 7e-06
+#> scaled  53.33333  8.903183 5.990367 7e-06
+```
+
+Both rows produce the exact same `t = 5.990367` and `p = 7e-06` (`0.000007`). Scaling every weight by `1/3` shrinks both `L` (`160` to `53.33`, since `3 * 53.33 = 160`) and `se` (`26.71` to `8.90`) by the same factor, so the `1/3` scaling factor cancels out of `t = L / se`, leaving `t = 5.990367` unchanged.
+
+Use the scaled form whenever you want to report `L` on the per-blend difference scale (average additive minus `Standard`, in cycles): on average, the three additive blends outlast `Standard` by `53.33` charge cycles.
+
+=== step === tryit
+Compute the scaled planned contrast comparing `Standard` against the average of the three additive blends. Fill the two `____` blanks for `L` and `se` using `w`, `means`, `mse`, and `n` (do not hardcode the final numbers), then run your code.
+
+```r
+# Compute L and SE(L) for Standard vs the average of the 3 additives
+means <- c(Standard = 480, AddA = 520, AddB = 525, AddC = 555)
+mse <- 356.7
+df_e <- 20
+n <- 6
+w <- c(-1, 1/3, 1/3, 1/3)
+
+L <- ____
+se <- ____
+t_stat <- L / se
+p_val <- 2 * pt(-abs(t_stat), df_e)
+round(c(L = L, se = se, t = t_stat, p = p_val), 4)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(means|mse|df_e|n|w|L|se|t_stat|p_val)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:L[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bw\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*w[ \\t]*(?:<-|=)(?![=])|L[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bmeans\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*means[ \\t]*(?:<-|=)(?![=])|se[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bw\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*w[ \\t]*(?:<-|=)(?![=])|se[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bmse\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*mse[ \\t]*(?:<-|=)(?![=])|se[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bn\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*n[ \\t]*(?:<-|=)(?![=])|t_stat[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bL\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*L[ \\t]*(?:<-|=)(?![=])|t_stat[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bse\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*se[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*means[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:c[(][^\\n;]+[)])\\s*[)]|(?:c[(][^\\n;]+[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*mse[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:356\\.7)\\s*[)]|(?:356\\.7))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*n[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:6)\\s*[)]|(?:6))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*w[ \\t]*(?:<-|=)[ \\t]*(?:c[ \\t]*[(][ \\t]*(?:[(]-1[)]|-1)[ \\t]*,[ \\t]*(?:[(]1[ \\t]*/[ \\t]*3[)]|1[ \\t]*/[ \\t]*3)[ \\t]*,[ \\t]*(?:[(]1[ \\t]*/[ \\t]*3[)]|1[ \\t]*/[ \\t]*3)[ \\t]*,[ \\t]*(?:[(]1[ \\t]*/[ \\t]*3[)]|1[ \\t]*/[ \\t]*3)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*L[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?sum[ \\t]*[(][ \\t]*(?:[(](?:w[ \\t]*\\*[ \\t]*means|means[ \\t]*\\*[ \\t]*w)[)]|(?:w[ \\t]*\\*[ \\t]*means|means[ \\t]*\\*[ \\t]*w))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*se[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?sqrt[ \\t]*[(][ \\t]*(?:mse[ \\t]*\\*[ \\t]*(?:base::)?sum[(][ \\t]*(?:w[ \\t]*\\^[ \\t]*2|[(][ \\t]*w[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*w[ \\t]*\\^[ \\t]*2[ \\t]*[)]|w[ \\t]*\\*[ \\t]*w)(?:[ \\t]*/[ \\t]*n[ \\t]*[)]|[ \\t]*[)][ \\t]*/[ \\t]*n)|(?:[(][ \\t]*mse[ \\t]*/[ \\t]*n[ \\t]*[)]|mse[ \\t]*/[ \\t]*n)[ \\t]*\\*[ \\t]*(?:base::)?sum[(][ \\t]*(?:w[ \\t]*\\^[ \\t]*2|[(][ \\t]*w[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*w[ \\t]*\\^[ \\t]*2[ \\t]*[)]|w[ \\t]*\\*[ \\t]*w)[ \\t]*[)]|(?:base::)?sum[(][ \\t]*(?:w[ \\t]*\\^[ \\t]*2|[(][ \\t]*w[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*w[ \\t]*\\^[ \\t]*2[ \\t]*[)]|w[ \\t]*\\*[ \\t]*w)(?:[ \\t]*/[ \\t]*n[ \\t]*[)]|[ \\t]*[)][ \\t]*/[ \\t]*n)[ \\t]*\\*[ \\t]*mse|(?:base::)?sum[(][ \\t]*(?:w[ \\t]*\\^[ \\t]*2|[(][ \\t]*w[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*w[ \\t]*\\^[ \\t]*2[ \\t]*[)]|w[ \\t]*\\*[ \\t]*w)[ \\t]*[)][ \\t]*\\*[ \\t]*mse[ \\t]*/[ \\t]*n|(?:base::)?sum[(][ \\t]*mse[ \\t]*\\*[ \\t]*(?:w[ \\t]*\\^[ \\t]*2|[(][ \\t]*w[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*w[ \\t]*\\^[ \\t]*2[ \\t]*[)]|w[ \\t]*\\*[ \\t]*w)(?:[ \\t]*/[ \\t]*n[ \\t]*[)]|[ \\t]*[)][ \\t]*/[ \\t]*n)|(?:base::)?sum[(][ \\t]*mse[ \\t]*/[ \\t]*n[ \\t]*\\*[ \\t]*(?:w[ \\t]*\\^[ \\t]*2|[(][ \\t]*w[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*w[ \\t]*\\^[ \\t]*2[ \\t]*[)]|w[ \\t]*\\*[ \\t]*w)[ \\t]*[)]|(?:base::)?sum[(][ \\t]*(?:w[ \\t]*\\^[ \\t]*2|[(][ \\t]*w[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*w[ \\t]*\\^[ \\t]*2[ \\t]*[)]|w[ \\t]*\\*[ \\t]*w)[ \\t]*\\*[ \\t]*mse(?:[ \\t]*/[ \\t]*n[ \\t]*[)]|[ \\t]*[)][ \\t]*/[ \\t]*n)|(?:base::)?sum[(][ \\t]*(?:w[ \\t]*\\^[ \\t]*2|[(][ \\t]*w[ \\t]*[)][ \\t]*\\^[ \\t]*2|[(][ \\t]*w[ \\t]*\\^[ \\t]*2[ \\t]*[)]|w[ \\t]*\\*[ \\t]*w)[ \\t]*/[ \\t]*n[ \\t]*\\*[ \\t]*mse[ \\t]*[)])[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*t_stat[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:L[ \\t]*/[ \\t]*se)\\s*[)]|(?:L[ \\t]*/[ \\t]*se))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$","gate":true,"ok":"Nice work: L is 53.3333 cycles, se is 8.9032 cycles, and t is 5.9904, matching the table from the previous slide.","no":"Use sum() to combine w times means for L, and wrap mse times sum(w^2 / n) inside sqrt() for se."}
+::hint For L, multiply the weights w by means element-wise and wrap the result in sum().
+::hint For se, square each weight with w^2, divide by n, sum those terms, multiply by mse, and take sqrt().
+::solution
+```r
+# Compute L and SE(L) for Standard vs the average of the 3 additives
+means <- c(Standard = 480, AddA = 520, AddB = 525, AddC = 555)
+mse <- 356.7
+df_e <- 20
+n <- 6
+w <- c(-1, 1/3, 1/3, 1/3)
+
+L <- sum(w * means)
+se <- sqrt(mse * sum(w^2 / n))
+t_stat <- L / se
+p_val <- 2 * pt(-abs(t_stat), df_e)
+round(c(L = L, se = se, t = t_stat, p = p_val), 4)
+```
+
+=== step === concept
+## Asking Independent Questions: Orthogonal Contrasts
+
+These three questions split the four blends into nested subgroups without reusing a comparison: `Standard` versus all additives, `AddC` versus single additives, and `AddA` versus `AddB`. Suppose the battery lab writes down that full set of three non-overlapping questions for `(Standard, AddA, AddB, AddC)` before collecting any data:
+
+<img src="www/lesson-diagrams/Asking-a-Specific-Question-of-Your-Groups/orthogonal-nested-splits.webp" alt="Four tan battery cells split by a nested three-level tree: emerald separates cell 1 from cells 2 to 4, amber separates cells 2 and 3 from cell 4, and charcoal separates cell 2 from cell 3" data-caption="Emerald isolates Standard from additives, amber splits AddC from single additives, and charcoal separates AddA from AddB with zero overlap." class="lesson-intuition-img">
+
+| Contrast name | Question asked | Weights |
+| :--- | :--- | :--- |
+| `Std_vs_Add` | Do the 3 additives beat `Standard`? | `(-3, 1, 1, 1)` |
+| `Combo_vs_Single` | Does `AddC` beat `AddA` and `AddB`? | `(0, -1, -1, 2)` |
+| `A_vs_B` | Does `AddB` differ from `AddA`? | `(0, -1, 1, 0)` |
+
+Notice that when all group sizes are equal (`n = 6` in every blend), multiplying their matching weights and adding gives zero for every pair:
+
+- `(-3)(0) + (1)(-1) + (1)(-1) + (1)(2) = 0`
+- `(-3)(0) + (1)(-1) + (1)(1) + (1)(0) = 0`
+- `(0)(0) + (-1)(-1) + (-1)(1) + (2)(0) = 0`
+
+Pairs of contrasts that satisfy the sample-size-weighted rule below are called **orthogonal contrasts**:
+
+\[\sum \frac{c_{1i} c_{2i}}{n_i} = 0\]
+
+With equal group sizes, \(n_i\) cancels and you only need \(\sum c_{1i} c_{2i} = 0\). With unequal sizes like `n = c(4, 8, 6, 6)`, `Std_vs_Add` and `Combo_vs_Single` still have a naive product sum of zero, yet `0/4 + (-1)/8 + (-1)/6 + 2/6 = 0.0417`, so dividing by `n_i` (weighting by `1/n_i`) is required.
+
+With \(k\) groups, you can form at most \(k - 1\) mutually orthogonal contrasts (here `4 - 1 = 3`).
+
+=== step === concept
+## Partitioning the Between-Group Variation
+
+Orthogonal contrasts are special because they split the ANOVA between-group `Sum Sq` into completely separate slices, with zero overlap and zero leftover.
+
+<img src="www/lesson-diagrams/Asking-a-Specific-Question-of-Your-Groups/orthogonal-partition.svg" alt="Stacked bar showing ANOVA between-group sum of squares of 17,100 partitioned into 12,800 for Standard vs Additives, 4,225 for Combo vs Single, and 75 for AddA vs AddB." class="lesson-diagram">
+
+Squaring `t = L / SE(L)` gives `t^2 = L^2 / (MS_E * sum(w^2 / n))`, so multiplying `t^2` by `MS_E` isolates `SS_contrast = L^2 / sum(w^2 / n)`. The code below checks all three orthogonality products and computes each contrast's sum of squares with that formula.
+
+```r
+# Verify pairwise orthogonality and sum of squares partition across 3 contrasts
+means <- c(Standard = 480, AddA = 520, AddB = 525, AddC = 555)
+c1 <- c(-3, 1, 1, 1)
+c2 <- c(0, -1, -1, 2)
+c3 <- c(0, -1, 1, 0)
+c(c1_c2 = sum(c1 * c2 / 6), c1_c3 = sum(c1 * c3 / 6), c2_c3 = sum(c2 * c3 / 6))
+#> c1_c2 c1_c3 c2_c3
+#>     0     0     0
+ss_c <- function(cw) (sum(cw * means))^2 / sum(cw^2 / 6)
+parts <- c(Std_vs_Add = ss_c(c1), Combo_vs_Single = ss_c(c2), A_vs_B = ss_c(c3))
+parts
+#>      Std_vs_Add Combo_vs_Single          A_vs_B
+#>           12800            4225              75
+sum(parts)
+#> [1] 17100
+```
+
+All three orthogonality checks print `0`, and `12800 + 4225 + 75` equals `17100`, the exact `blend` `Sum Sq` from our original `aov()` table. Nearly 75% of the blend variation comes from additives beating `Standard`, about 25% from `AddC` beating the single additives, and just 0.4% from `AddA` versus `AddB`.
+
+=== step === quiz
+Suppose group sizes are equal (`n = 6`), and you want to test `AddA - Standard` and `AddB - Standard` together. Predict what the code below prints and whether those two contrasts are orthogonal.
+
+::predict {"correct":2, "gate":true, "code":"c1 <- c(-1, 1, 0, 0); c2 <- c(-1, 0, 1, 0); sum(c1 * c2 / 6)", "ok":"Right: (-1)(-1) / 6 = 1/6 = 0.167. Because both questions reuse the Standard mean in the same direction, their answers are correlated, not orthogonal.", "no":"Multiply matching positions: position 1 gives (-1) times (-1) = +1, while positions 2, 3, and 4 all give 0. Then divide by 6."}
+- 0, so the two contrasts are orthogonal
+- 0.167, so the two contrasts are not orthogonal
+- -0.167, so the two contrasts are not orthogonal
+- 1, so the two contrasts are identical
+::hint Only the first slot (Standard) is non-zero in both vectors.
+::hint Remember that multiplying two negative numbers yields a positive number.
+
+=== step === concept
+## Fitting Orthogonal Contrasts Inside lm()
+
+Attach your contrast columns to the factor so `lm()` tests all three at once: `cbind()` stacks columns, `contrasts(df$blend) <- ...` replaces dummy coding, and `signif(..., 4)` keeps 4 significant digits.
+
+```r
+# Attach the 3 orthogonal contrasts to the blend factor and fit with lm()
+blend <- factor(rep(c("Standard", "AddA", "AddB", "AddC"), each = 6),
+                levels = c("Standard", "AddA", "AddB", "AddC"))
+cycles <- c(452, 469, 478, 484, 493, 504, 494, 505, 518, 527, 534, 542,
+            498, 512, 521, 528, 536, 555, 526, 541, 554, 559, 571, 579)
+df <- data.frame(blend = blend, cycles = cycles)
+contrasts(df$blend) <- cbind(
+  Std_vs_Add = c(-3, 1, 1, 1),
+  Combo_vs_Single = c(0, -1, -1, 2),
+  A_vs_B = c(0, -1, 1, 0)
+)
+fit_lm <- lm(cycles ~ blend, data = df)
+signif(summary(fit_lm)$coefficients, 4)
+#>                      Estimate Std. Error  t value  Pr(>|t|)
+#> (Intercept)            520.00      3.855 134.9000 4.494e-31
+#> blendStd_vs_Add         13.33      2.226   5.9900 7.399e-06
+#> blendCombo_vs_Single    10.83      3.148   3.4420 2.581e-03
+#> blendA_vs_B              2.50      5.452   0.4585 6.515e-01
+```
+
+Because every contrast column sums to zero and group sizes are equal, `(Intercept)` equals the grand mean (`520.00` cycles). Every `t value` and `Pr(>|t|)` matches what our by-hand formula `L / SE(L)` gives (`5.9900`, `3.4420`, `0.4585`).
+
+From means `(480, 520, 525, 555)`, raw sums are `L = (160, 65, 5)` with `sum(c_i^2) = (12, 6, 2)` and scaled differences `(53.33, 32.50, 5.00)`. Because these columns are orthogonal and sum to zero, R divides each `L` by \(\sum c_i^2\) (`13.33`, `10.83`, `2.50`), keeping every `t value` and p-value identical (specific to orthogonal contrasts).
+
+For the lab, additives clearly beat `Standard`, `AddC` beats single additives, and `AddA` vs `AddB` shows no clear gap.
+
+=== step === concept
+## Linear Trend Contrasts Across Evenly Spaced Levels
+
+After picking the winning additive, suppose the battery lab runs a follow-up sweep at four evenly spaced concentrations: `1%`, `2%`, `3%`, and `4%` (`n = 5` cells per dose, `df = 16`).
+
+| Dose | `1%` | `2%` | `3%` | `4%` |
+| :--- | :---: | :---: | :---: | :---: |
+| Mean cycles | 520 | 540 | 555 | 560 |
+
+To test whether cycle life rises steadily with dose, use the **linear trend contrast** `c(-3, -1, 1, 3)`. Those are the simplest zero-sum whole numbers stepping by `+2` across the four ordered levels. Plugging in the four means gives `(-3)(520) + (-1)(540) + (1)(555) + (3)(560) = 135`.
+
+In the code below, `summary(aov(cycles ~ dose))[[1]]["Residuals", "Mean Sq"]` extracts the residual `Mean Sq` from the first ANOVA table (`171.625` on `16` degrees of freedom).
+
+```r
+# Test the linear dose trend across 4 evenly spaced doses (df = 16)
+dose <- factor(rep(c("1pct", "2pct", "3pct", "4pct"), each = 5))
+cycles <- c(504, 513, 520, 528, 535, 522, 531, 540, 548, 559,
+            538, 546, 556, 563, 572, 544, 552, 561, 569, 574)
+dmeans <- tapply(cycles, dose, mean)
+dmse <- summary(aov(cycles ~ dose))[[1]]["Residuals", "Mean Sq"]
+lin <- c(-3, -1, 1, 3)
+L <- sum(lin * dmeans)
+se <- sqrt(dmse * sum(lin^2 / 5))
+t_stat <- L / se
+round(c(dmse = dmse, L = L, se = se, t = t_stat, p = 2 * pt(-abs(t_stat), 16)), 4)
+#>     dmse        L       se        t        p
+#> 171.6250 135.0000  26.2011   5.1524   0.0001
+```
+
+The linear trend test shows a strong upward climb (`t = 5.1524`, `p = 0.0001`), confirming that cycle life rises steadily across `1%` to `4%`.
+
+=== step === concept
+## Checking for a Bend With a Quadratic Contrast
+
+Look closely at the step gains between adjacent doses: `+20` (`520` to `540`), `+15` (`540` to `555`), and `+5` (`555` to `560`).
+
+<img src="www/lesson-diagrams/Asking-a-Specific-Question-of-Your-Groups/quadratic-dose-bend.webp" alt="Four tan battery cells rising left to right in smaller steps, with a smooth amber curve arching above a straight dashed green line connecting the first and fourth cell tops" data-caption="When gains flatten across doses, the amber curve bows above the straight green line joining the outer ends, giving a negative quadratic contrast." class="lesson-intuition-img">
+
+To check whether the curve flattens off at higher doses, pair the linear weights with the orthogonal **quadratic** contrast `c(1, -1, -1, 1)`. Plugging in the means compares the outer ends against the middle pair: `(520 + 560) - (540 + 555) = -15`, where a negative value means the ends sit below the middle (downward flattening).
+
+```r
+# Check orthogonality and test the quadratic bend across 4 doses (df = 16)
+dose <- factor(rep(c("1pct", "2pct", "3pct", "4pct"), each = 5))
+cycles <- c(504, 513, 520, 528, 535, 522, 531, 540, 548, 559,
+            538, 546, 556, 563, 572, 544, 552, 561, 569, 574)
+dmeans <- tapply(cycles, dose, mean)
+dmse <- summary(aov(cycles ~ dose))[[1]]["Residuals", "Mean Sq"]
+lin <- c(-3, -1, 1, 3)
+quad <- c(1, -1, -1, 1)
+L <- sum(quad * dmeans)
+se <- sqrt(dmse * sum(quad^2 / 5))
+t_stat <- L / se
+round(c(ortho = sum(lin * quad / 5), L = L, se = se, t = t_stat, p = 2 * pt(-abs(t_stat), 16)), 4)
+#>    ortho        L       se        t        p
+#>   0.0000 -15.0000  11.7175  -1.2801   0.2187
+```
+
+The orthogonality check prints `0`, confirming the linear and quadratic questions are independent. The negative quadratic estimate (`L = -15`, `t = -1.2801`, `p = 0.2187`) hints at flattening from `3%` to `4%`, but `n = 5` cells per dose is not enough evidence to confirm a bend.
+
+=== step === quiz
+Match each pre-data research question on four ordered blends or doses to its valid zero-sum contrast vector.
+
+::match {"gate":true, "prompt":"Pair each question with its matching contrast weights:", "pairs":[["Linear rise across 4 evenly spaced doses","c(-3, -1, 1, 3)"],["Control versus average of 3 new blends","c(-3, 1, 1, 1)"],["Group 3 minus Group 2 alone","c(0, -1, 1, 0)"],["Check for a bend across 4 evenly spaced doses","c(1, -1, -1, 1)"]], "ok":"All four contrast vectors match their question cleanly and sum to zero.", "no":"Look at the pattern of signs: zeros skip groups, equal positive weights average groups, evenly spaced steps track a line, and +1/-1/-1/+1 tracks a bend."}
+::hint Groups not involved in a comparison always get a weight of 0.
+::hint A linear trend climbs by the same step size from each dose to the next.
+
+=== step === concept
+## Solving Slide 1: All-Pairs Testing with TukeyHSD()
+
+Now return to your colleague from Slide 1. Instead of testing one question chosen in advance, your colleague tested *every* pair of blends after seeing the data. That exploratory approach is called **post-hoc testing**.
+
+With \(k = 4\) blends, there are \(k(k - 1)/2 = 6\) unique pairs. Base R's `TukeyHSD()` takes an `aov()` object and computes Tukey's Honestly Significant Difference interval and adjusted p-value for all 6 pairs simultaneously.
+
+```r
+# Run TukeyHSD all-pairs post-hoc test on the 4 battery blends
+std <- c(452, 469, 478, 484, 493, 504)
+a   <- c(494, 505, 518, 527, 534, 542)
+b   <- c(498, 512, 521, 528, 536, 555)
+c_g <- c(526, 541, 554, 559, 571, 579)
+df <- data.frame(
+  blend = factor(rep(c("Standard", "AddA", "AddB", "AddC"), each = 6),
+                 levels = c("Standard", "AddA", "AddB", "AddC")),
+  cycles = c(std, a, b, c_g)
+)
+fit <- aov(cycles ~ blend, data = df)
 TukeyHSD(fit)
 #>   Tukey multiple comparisons of means
 #>     95% family-wise confidence level
-#> 
-#> Fit: aov(formula = yield ~ rate, data = corn)
-#> 
-#> $rate
-#>              diff       lwr      upr     p adj
-#> 60-0    32.335584 22.801004 41.87016 0.0000000
-#> 120-0   40.054575 30.519995 49.58915 0.0000000
-#> 180-0   45.801734 36.267154 55.33631 0.0000000
-#> 120-60   7.718991 -1.815588 17.25357 0.1481170
-#> 180-60  13.466150  3.931571 23.00073 0.0028664
-#> 180-120  5.747159 -3.787421 15.28174 0.3786912
+#>
+#> Fit: aov(formula = cycles ~ blend, data = df)
+#>
+#> $blend
+#>               diff         lwr       upr     p adj
+#> AddA-Standard   40   9.4800429  70.51996 0.0076470
+#> AddB-Standard   45  14.4800429  75.51996 0.0027090
+#> AddC-Standard   75  44.4800429 105.51996 0.0000062
+#> AddB-AddA        5 -25.5199571  35.51996 0.9671609
+#> AddC-AddA       35   4.4800429  65.51996 0.0210349
+#> AddC-AddB       30  -0.5199571  60.51996 0.0550942
 ```
 
-Look at the `120-60` row. The difference is 7.72 bushels per acre, the same magnitude as the 60-versus-120 contrast above, written the other way round: 120 minus 60 instead of 60 minus 120. But the adjusted p-value is 0.148. Under Tukey's test, the identical gap is no longer significant at 0.05, even though the data did not change between that contrast and this table.
+Each row prints four columns: `diff` (difference in means), `lwr` and `upr` (lower and upper 95% family-wise confidence bounds, meaning 95% confidence that all six intervals hold their true differences at once), and `p adj` (adjusted p-value).
 
-The table below puts the two p-values for that one gap side by side.
+Look at the bottom row, `AddC-AddB`: `diff = 30`, just like our planned contrast, yet the interval runs from `-0.52` to `60.52` (`p adj = 0.0551`, vs planned `p = 0.0123`).
 
-::widget styled-table {"cols":["comparison","estimate","method","p"],"rows":[["60 vs 120, planned","-7.72","one contrast","0.0358"],["60 vs 120, Tukey","7.72","all six pairs","0.148"]],"title":"The same gap, two p-values","note":"Both p-values come from the same plots and the same yields."}
+Because it barely crosses zero, an all-pairs test cannot rule out no difference. Meanwhile `AddC-AddA` stays above zero (`p adj = 0.0210`), and `AddB-AddA` is tiny (`diff = 5`, `p adj = 0.9672`).
 
-Toggle to the report table to compare the two rows: the planned contrast gives t(36) = -2.18, p = 0.0358, and Tukey gives diff = 7.72, p adjusted = 0.148. The plots, the yields and the arithmetic difference are the same, but you get two different answers to "is this gap significant." The only thing that changed is how many questions each test had to protect at once.
+=== step === concept
+## Why Tukey Intervals Are 34% Wider
+
+Neither the data nor the standard error changed between the planned contrast and `TukeyHSD()`. Only the critical multiplier widened.
+
+<img src="www/lesson-diagrams/Asking-a-Specific-Question-of-Your-Groups/planned-vs-tukey-ci.svg" alt="Two horizontal 95% confidence intervals for AddC minus AddB (+30 cycles): the planned contrast spans 7.25 to 52.75 excluding zero, while TukeyHSD spans -0.52 to 60.52 crossing zero." class="lesson-diagram">
+
+Why does `TukeyHSD()` multiply by a larger number? When you search all 6 pairs (or 15 pairs for 6 groups) *after* seeing the data, random noise inflates the gap between the highest and lowest groups.
+
+Base R's `qtukey(0.95, k, df_e)` returns the 95th percentile of the Studentized range, `(max mean - min mean) / sqrt(MS_E / n)`. Because that range is non-negative, `qtukey()` uses one upper tail (`0.95`), whereas two-sided `qt()` uses `0.975`. Dividing by `sqrt(2)` rescales that cutoff to match a pairwise difference's standard error (`sqrt(2 * MS_E / n)`).
+
+```r
+# Compare the planned t critical value to the Tukey critical value and 95% CIs
+L <- 30
+se <- sqrt(356.7 * (1/6 + 1/6))
+df_e <- 20
+t_crit <- qt(0.975, df_e)
+q_crit <- qtukey(0.95, 4, df_e) / sqrt(2)
+round(c(t_crit = t_crit, q_crit = q_crit, ratio = q_crit / t_crit), 3)
+#> t_crit q_crit  ratio
+#>  2.086  2.799  1.342
+round(rbind(
+  planned = L + c(-1, 1) * t_crit * se,
+  tukey = L + c(-1, 1) * q_crit * se
+), 2)
+#>          [,1]  [,2]
+#> planned  7.25 52.75
+#> tukey   -0.52 60.52
+```
+
+Comparing `q_crit = 2.799` against `t_crit = 2.086` gives `ratio = 1.342`. Every `TukeyHSD()` interval in this 4-group experiment is 34.2% wider than a planned contrast interval, trading away statistical power (the chance of detecting a real difference) on any single pair to guard against cherry-picking across all 6 pairs.
 
 === step === quiz
-## Quick check: why the same gap gets two different p-values
-
-The 60-versus-120 gap came back significant as a planned contrast and not significant under Tukey. Why?
-
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- Tukey's test protects against making an error on any of all six possible pairwise comparisons at once, which raises the bar for every single one of them, including this one. ::ok Right. The planned contrast had to answer one question, decided before the data arrived. Tukey's test has to answer six at once, and protecting all six raises the bar each comparison has to clear.
-- The two tests used a different number of plots, so their standard errors are not really comparable. ::no
-- Tukey's test uses a different formula for the standard error of the gap than the planned contrast does. ::no
-- The planned contrast skipped a correction for multiple comparisons that it should have used, so its p-value is invalid. ::no None of these explain it. Both tests ran on the same 40 plots and use the same mean squared error for their standard error, so neither the sample size nor the standard error formula changed. And the planned contrast did not skip anything: it was one question, decided before the test ran, so it never needed a correction for testing six questions at once. The difference between 0.0358 and 0.148 comes entirely from how many comparisons each test had to protect.
+::fill-blank {"gate":true, "prompt":"For 4 groups with 20 residual degrees of freedom, a planned contrast multiplies its standard error by ___, whereas TukeyHSD uses ___ to guard all ___ pairs at once, making Tukey intervals wider and lowering ___.", "blanks":["qt()","qtukey() / sqrt(2)","6","power"], "bank":["qt()","qtukey() / sqrt(2)","6","power","4","variance"], "ok":"Exact match: qt() stays narrower for one pre-data question, while qtukey() / sqrt(2) widens every interval to cover all 6 pairs and reduces power.", "no":"Count the unique pairs with k(k - 1) / 2 for k = 4, and remember the tradeoff between wider intervals and detecting real effects."}
+::hint For 4 groups, k(k - 1) / 2 equals 4 times 3 divided by 2.
+::hint Wider confidence intervals make it harder to reject a false null, which lowers statistical power.
 
 === step === tryit
-## Your turn: test the gap at the top of the dose range
-
-Ask the same data one more question: does 180 lb per acre out-yield 120 lb per acre? Edit the weights below so the contrast tests that question. Reuse `group_means`, `group_n` and `mse`, which you already have, and run `contrast_stat` on your weights.
+Compute the planned two-sided 95% `t` critical value (`t_crit`) and the Tukey all-pairs critical value (`q_crit`) for this 4-blend experiment (`k = 4`, `df_e = 20`). Fill both `____` blanks using `qt()`, `qtukey()`, and `sqrt()`, and leave `TukeyHSD(fit)` in place to verify the table.
 
 ```r
-# Your turn: build the weights that test 120 lb/acre against 180 lb/acre
-w_top <- c(0, 1, -1, 0)
-contrast_stat(w_top)
+# Compare the planned t critical value to the Tukey all-pairs critical value
+blend <- factor(rep(c("Standard", "AddA", "AddB", "AddC"), each = 6),
+                levels = c("Standard", "AddA", "AddB", "AddC"))
+cycles <- c(452, 469, 478, 484, 493, 504, 494, 505, 518, 527, 534, 542,
+            498, 512, 521, 528, 536, 555, 526, 541, 554, 559, 571, 579)
+df <- data.frame(blend = blend, cycles = cycles)
+fit <- aov(cycles ~ blend, data = df)
+k <- 4
+df_e <- 20
+
+t_crit <- ____
+q_crit <- ____
+round(c(t_crit = t_crit, q_crit = q_crit, ratio = q_crit / t_crit), 3)
+TukeyHSD(fit)
 ```
-::check {"regex": "w_top\\s*<-\\s*c[(]\\s*0,\\s*0,\\s*1,\\s*-1\\s*[)]", "gate": true, "difficulty": "beginner", "ok": "Right: L = -5.75, SE = 3.540, t(36) = -1.62, p = 0.113. The gap is not significant: by 120 lb per acre, the yield curve has already leveled off, so the extra 60 lb per acre does not move the average by more than chance would explain.", "no": "Shift the two nonzero weights over by one position: 0 on the control, 0 on 60, 1 on 120 and -1 on 180, so the contrast reads c(0, 0, 1, -1)."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(k|df_e|t_crit|q_crit|fit)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:t_crit[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bdf_e\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*df_e[ \\t]*(?:<-|=)(?![=])|q_crit[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bk\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*k[ \\t]*(?:<-|=)(?![=])|q_crit[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bdf_e\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*df_e[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?aov[(][^\\n;]+[)])\\s*[)]|(?:(?:stats::)?aov[(][^\\n;]+[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*k[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:4)\\s*[)]|(?:4))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*df_e[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:20)\\s*[)]|(?:20))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*t_crit[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:stats::)?qt[ \\t]*[(][ \\t]*(?:p[ \\t]*=[ \\t]*)?(?:0?\\.975|1[ \\t]*-[ \\t]*0?\\.025|1[ \\t]*-[ \\t]*0?\\.05[ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:df_e|20)[ \\t]*[)]|(?:base::)?abs[ \\t]*[(][ \\t]*(?:stats::)?qt[ \\t]*[(][ \\t]*(?:p[ \\t]*=[ \\t]*)?(?:0?\\.025|0?\\.05[ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:df_e|20)[ \\t]*[)][ \\t]*[)]))\\s*[)]|(?:(?:(?:stats::)?qt[ \\t]*[(][ \\t]*(?:p[ \\t]*=[ \\t]*)?(?:0?\\.975|1[ \\t]*-[ \\t]*0?\\.025|1[ \\t]*-[ \\t]*0?\\.05[ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:df_e|20)[ \\t]*[)]|(?:base::)?abs[ \\t]*[(][ \\t]*(?:stats::)?qt[ \\t]*[(][ \\t]*(?:p[ \\t]*=[ \\t]*)?(?:0?\\.025|0?\\.05[ \\t]*/[ \\t]*2)[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:df_e|20)[ \\t]*[)][ \\t]*[)])))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*q_crit[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:stats::)?qtukey[ \\t]*[(][ \\t]*(?:p[ \\t]*=[ \\t]*)?0?\\.95[ \\t]*,[ \\t]*(?:nmeans[ \\t]*=[ \\t]*)?(?:k|4)[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:df_e|20)[ \\t]*[)][ \\t]*/[ \\t]*(?:base::)?sqrt[ \\t]*[(][ \\t]*2[ \\t]*[)]|(?:[(]\\s*(?:1[ \\t]*/[ \\t]*(?:base::)?sqrt[ \\t]*[(][ \\t]*2[ \\t]*[)])\\s*[)]|(?:1[ \\t]*/[ \\t]*(?:base::)?sqrt[ \\t]*[(][ \\t]*2[ \\t]*[)]))[ \\t]*\\*[ \\t]*(?:stats::)?qtukey[ \\t]*[(][ \\t]*(?:p[ \\t]*=[ \\t]*)?0?\\.95[ \\t]*,[ \\t]*(?:nmeans[ \\t]*=[ \\t]*)?(?:k|4)[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:df_e|20)[ \\t]*[)]))\\s*[)]|(?:(?:(?:stats::)?qtukey[ \\t]*[(][ \\t]*(?:p[ \\t]*=[ \\t]*)?0?\\.95[ \\t]*,[ \\t]*(?:nmeans[ \\t]*=[ \\t]*)?(?:k|4)[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:df_e|20)[ \\t]*[)][ \\t]*/[ \\t]*(?:base::)?sqrt[ \\t]*[(][ \\t]*2[ \\t]*[)]|(?:[(]\\s*(?:1[ \\t]*/[ \\t]*(?:base::)?sqrt[ \\t]*[(][ \\t]*2[ \\t]*[)])\\s*[)]|(?:1[ \\t]*/[ \\t]*(?:base::)?sqrt[ \\t]*[(][ \\t]*2[ \\t]*[)]))[ \\t]*\\*[ \\t]*(?:stats::)?qtukey[ \\t]*[(][ \\t]*(?:p[ \\t]*=[ \\t]*)?0?\\.95[ \\t]*,[ \\t]*(?:nmeans[ \\t]*=[ \\t]*)?(?:k|4)[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:df_e|20)[ \\t]*[)])))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:base::)?print[ \\t]*[(][ \\t]*(?:stats::)?TukeyHSD[ \\t]*[(][ \\t]*fit(?:[ \\t]*,[ \\t]*[^)\\n;]+)?[ \\t]*[)][ \\t]*[)]|(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)?(?:stats::)?TukeyHSD[ \\t]*[(][ \\t]*fit(?:[ \\t]*,[ \\t]*[^)\\n;]+)?[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$","gate":true,"ok":"Correct: t_crit is 2.086, q_crit is 2.799, and ratio is 1.342, matching the 34.2% wider interval on AddC-AddB.","no":"Use 0.975 for the two-sided 95% qt() quantile, and divide qtukey(0.95, k, df_e) by sqrt(2)."}
+::hint A two-sided 95% interval leaves 2.5% in each tail, so qt() takes 0.975 and df_e.
+::hint qtukey() uses cumulative probability 0.95, group count k, and residual df_e, then divides by sqrt(2).
 ::solution
 ```r
-# Build the weights that test 120 lb/acre against 180 lb/acre
-w_top <- c(0, 0, 1, -1)
-contrast_stat(w_top)
-#> L = -5.75
-#> SE = 3.540
-#> t(36) = -1.62
-#> p = 0.113
+# Compare the planned t critical value to the Tukey all-pairs critical value
+blend <- factor(rep(c("Standard", "AddA", "AddB", "AddC"), each = 6),
+                levels = c("Standard", "AddA", "AddB", "AddC"))
+cycles <- c(452, 469, 478, 484, 493, 504, 494, 505, 518, 527, 534, 542,
+            498, 512, 521, 528, 536, 555, 526, 541, 554, 559, 571, 579)
+df <- data.frame(blend = blend, cycles = cycles)
+fit <- aov(cycles ~ blend, data = df)
+k <- 4
+df_e <- 20
+
+t_crit <- qt(0.975, df_e)
+q_crit <- qtukey(0.95, k, df_e) / sqrt(2)
+round(c(t_crit = t_crit, q_crit = q_crit, ratio = q_crit / t_crit), 3)
+TukeyHSD(fit)
 ```
 
 === step === concept
-## References
+## Choosing Legitimately: Planned vs Post-Hoc
 
-- Montgomery, D.C. (2017). "Design and Analysis of Experiments." Wiley. The chapter on orthogonal contrasts and multiple comparison procedures, including Tukey's method.
-- Kutner, M.H., Nachtsheim, C.J., Neter, J. and Li, W. (2004). "Applied Linear Statistical Models." McGraw-Hill. The chapter on contrasts and simultaneous inference procedures.
-- Tukey, J.W. (1949). "Comparing Individual Means in the Analysis of Variance." Biometrics, 5(2), 99-114. The original studentized-range procedure behind `TukeyHSD()`.
-- Maxwell, S.E. and Delaney, H.D. (2004). "Designing Experiments and Analyzing Data." Routledge. Planned comparisons versus post hoc procedures.
-- [R documentation: aov](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/aov.html) - R Core Team, the function fitting the one-way ANOVA that every contrast and Tukey's test build on.
-- [R documentation: the t distribution](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/TDist.html) - R Core Team, the `pt()` function used to turn each contrast's t-statistic into a p-value.
-- [R documentation: TukeyHSD](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/TukeyHSD.html) - R Core Team, the function used for the all-pairs comparison in this lesson.
+The power advantage of a planned contrast comes from a strict promise: you chose the question *before* seeing the outcomes.
+
+| Situation | Method | Consequence |
+| :--- | :--- | :--- |
+| Specific pair, group-vs-average, or dose trend chosen before data | Planned contrast (`t`-test or `contrasts()`) | Narrower CI, higher power; keep it to at most `k - 1` orthogonal questions |
+| Exploring every pair after seeing the data | Post-hoc `TukeyHSD()` | Wider CI (`qtukey() / sqrt(2)`); protects against cherry-picking |
+| Picking the largest gap after peeking, then using unadjusted `qt()` | Invalid (p-hacking) | False-positive risk jumps well above 5% |
+
+Both legitimate tools have their place: plan your primary questions in advance, and label any extra comparisons you spot afterward as exploratory with `TukeyHSD()`. When you need to adjust a larger set of non-pair or non-orthogonal tests, Lesson 6 covers family-wise step-down corrections.
+
+=== step === quiz
+Put these four steps of a legitimate planned-contrast analysis in order, from before data collection to final reporting.
+
+::reorder {"gate":true, "prompt":"Arrange the workflow steps from first to last:", "ok":"Clean workflow: commit to your zero-sum questions first, fit the ANOVA for MS_E and residual df, test the planned contrasts, and keep unplanned pairs in TukeyHSD().", "no":"The critical rule for a planned contrast is timing: write the questions before inspecting the group means, and leave unplanned exploration for last."}
+- Write down specific zero-sum contrast questions before viewing the outcomes
+- Collect the data and fit the one-way ANOVA to get MS_E and residual df
+- Compute each planned contrast estimate, standard error, and t-test
+- Run TukeyHSD separately for any unplanned pairs you notice afterward
+::hint Which step must happen before any data are inspected?
+::hint You need MS_E and residual degrees of freedom from the ANOVA before calculating SE(L).
+
+=== step === quiz
+After inspecting the cycle-life means of six battery blends, you notice that Blend F scored highest and Blend B scored lowest, so you test `Blend F - Blend B` with an unadjusted planned `t`-test using `qt()`. What is the main flaw with that choice?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Correct: picking the biggest gap out of 15 pairs after seeing the data is exploratory, so using qt() skips the multiplicity penalty and inflates false positives.", "no":"Think about timing and selection bias: you searched all 6 blends (15 pairs) to pick the widest gap, so treating that winner as a pre-planned test breaks the 5% error guarantee."}
+- `qt()` cannot compare only two groups from a six-group experiment
+- Choosing the widest gap after seeing the data is exploratory, so skipping `TukeyHSD()` inflates your false-positive risk
+- You can only run `lm()` contrasts when there are four groups or fewer
+- Pooling `MS_E` from all six groups makes the interval artificially too wide
+::hint Did you choose `Blend F - Blend B` before seeing the means, or after?
+::hint Six groups form 15 unique pairs to cherry-pick from.
+
+=== step === concept
+## References
+::prose-only the sources are text, not a visual
+
+- [R Documentation: TukeyHSD](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/TukeyHSD.html)
+- [R Documentation: contrasts (Set and View Contrasts)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/contrasts.html)
+- [R Documentation: Studentized Range Distribution (qtukey)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Tukey.html)
+- [NIST Engineering Statistics Handbook: Multiple Comparisons (Tukey)](https://www.itl.nist.gov/div898/handbook/prc/section4/prc471.htm)
 
 === step === complete
-## What a planned contrast buys you, and when Tukey is the right tool
+## Lesson Complete
 
-You answered three separate questions about this trial with three planned contrasts: does any nitrogen help (yes, 39.40 bushels per acre above control, p < 0.0001), does yield keep climbing as the rate climbs (yes, on average, p < 0.0001), and does the 60-to-120 lb per acre jump matter on its own (yes, p = 0.0358).
+You can now translate pre-data questions into zero-sum and orthogonal contrast weights (including group-vs-average and linear trend contrasts), compute each contrast estimate, pooled standard error, and `t`-test in base R, partition the ANOVA between-group sum of squares by hand, and fit orthogonal contrasts simultaneously inside `lm()`.
 
-Remember that last number. When you test the same gap as one of Tukey's six pairs instead of as a planned question, p = 0.148, which is not significant. The forty plots did not change between those two numbers. The number of questions each test had to protect did.
-
-Use a planned contrast when you know your question before the data arrive, because you pay the cost of answering only that one question. Use Tukey's test when you had no specific question in advance and all six pairs need protecting at once. In that case you are asking the data which gaps matter, not checking one you already suspected.
-
-Protecting many questions at once, not just six specific pairs, is a bigger topic: controlling how often any test in a whole batch turns up a false alarm. You will take that on next.
+You also saw why `TukeyHSD()` widens the critical multiplier from `qt()` to `qtukey() / sqrt(2)` across all pairs, trading power for protection when you explore after seeing the data.
