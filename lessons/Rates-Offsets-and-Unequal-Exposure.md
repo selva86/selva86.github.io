@@ -1,396 +1,560 @@
 ---
 title: "Generalized Linear Models Lesson 5: Rates, Offsets, and Exposure Time"
-catalog_blurb: "Compare counts fairly when groups were observed for different amounts of time."
-description: "Comparing raw counts across groups observed for different lengths of time hides the real pattern. An offset fixes that, turning a count model into a rate model."
-keywords: "poisson regression offset, rate model in r, exposure variable, offset log exposure, rate ratio, unequal exposure, count data regression, glm offset in r, generalized linear models, log link function"
-post_type: "LESSON"
+description: "Model count rates properly with offset(log(exposure)), interpret incidence rate ratios, avoid three classic mistakes, and predict standardized rates and custom windows in R."
+catalog_blurb: "Model count rates properly using offsets for unequal exposure windows."
 curriculum_id: "4.80.5"
-webr: true
-mathjax: true
-lesson_access: "pro"
 course_id: "res-glm"
 course_title: "Generalized Linear Models"
 course_lesson: "5"
 course_total: "8"
 course_landing: "Generalized-Linear-Models-Course.html"
-course_next: "Outcomes-with-an-Order-and-Outcomes-Without"
 course_prev: "When-Your-Counts-Are-Too-Variable-for-Poisson"
+course_next: "Outcomes-with-an-Order-and-Outcomes-Without"
+lesson_access: "pro"
+post_type: "LESSON"
+webr: true
+mathjax: true
+target_minutes: "13"
+keywords: "Poisson rate regression, offset, unequal exposure, incidence rate ratio, glm offset, log exposure, rate modeling in R"
 ---
 
 === step === cover
 ## Rates, Offsets, and Exposure Time
 
-Today let's understand the offset: the fix for comparing counts that were logged over windows of very different sizes.
+<img src="www/lesson-scenes/Rates-Offsets-and-Unequal-Exposure.svg" alt="A short 2,000 km diesel road with two crowded warning cones above a five-times-longer 10,000 km hybrid road with four widely spaced warning cones" class="lesson-scene-img">
 
-Here is the example for the whole lesson. A factory floor runs twenty machines, ten of them old and ten of them new. For every machine, March logged two numbers: how many hours it ran that month, and how many times it broke down.
+Last quarter at Oakridge Delivery Fleet, a diesel backup van went to the repair shop **2** times. Over the same quarter, a newer hybrid van went in **4** times.
 
-Below are eight of the twenty machines, four old and four new.
+Someone circled those two counts on Monday's whiteboard and warned that the hybrids were breaking down twice as often. Then the dispatch lead pulled the odometers: the diesel van drove only **2,000** km, while the hybrid van drove **10,000** km.
 
-::widget styled-table {"cols": ["type", "hours", "breakdowns"], "rows": [["old", 211, 7], ["old", 214, 2], ["old", 149, 8], ["old", 203, 8], ["new", 592, 6], ["new", 644, 7], ["new", 687, 5], ["new", 551, 5]], "title": "Eight of the twenty factory machines", "note": "Full-sample averages: the ten old machines ran 183.7 hours in March, the ten new machines ran 618.0."}
+The hybrid van logged twice the breakdowns, yet it drove five times farther.
 
-Look at the hours column in that table. Even in these eight rows, the old machines and the new machines were not run anywhere close to the same number of hours. Keep that in mind as you read the breakdowns column next to it.
-
-=== step === concept
-## What the raw numbers hide
-
-Let's build the full 20-machine dataset first, since every number in this lesson comes from it.
-
-```r
-# Build the 20-machine dataset: hours run and breakdowns logged in March
-set.seed(42)
-hours_old <- round(runif(10, 120, 220))
-hours_new <- round(runif(10, 500, 700))
-breakdowns_old <- rpois(10, lambda = 0.020 * hours_old)
-breakdowns_new <- rpois(10, lambda = 0.008 * hours_new)
-
-machines <- data.frame(
-  type       = rep(c("old", "new"), each = 10),
-  hours      = c(hours_old, hours_new),
-  breakdowns = c(breakdowns_old, breakdowns_new)
-)
-
-range(hours_old)
-#> [1] 133 214
-range(hours_new)
-#> [1] 523 696
-```
-
-The ten old machines ran between 133 and 214 hours in March. The ten new machines ran between 523 and 696. Those two ranges do not overlap at all: even the busiest old machine ran fewer hours than the quietest new one.
-
-Plot all twenty machines by type and the same gap shows up as a picture.
-
-::widget chart-plotter {"data": [{"x": "old", "y": 211}, {"x": "old", "y": 214}, {"x": "old", "y": 149}, {"x": "old", "y": 203}, {"x": "old", "y": 184}, {"x": "old", "y": 172}, {"x": "old", "y": 194}, {"x": "old", "y": 133}, {"x": "old", "y": 186}, {"x": "old", "y": 191}, {"x": "new", "y": 592}, {"x": "new", "y": 644}, {"x": "new", "y": 687}, {"x": "new", "y": 551}, {"x": "new", "y": 592}, {"x": "new", "y": 688}, {"x": "new", "y": 696}, {"x": "new", "y": 523}, {"x": "new", "y": 595}, {"x": "new", "y": 612}], "geoms": ["point", "boxplot"], "x": "type", "y": "hours"}
-
-Switch to the boxplot view. The two boxes sit nowhere near each other, which is the same non-overlapping ranges you just computed, drawn instead of counted.
-
-Now look at what happened to breakdowns, the thing you actually care about.
-
-```r
-# Compare the two groups' raw breakdown counts, and check how they relate to hours
-mean(breakdowns_old)
-#> [1] 4.6
-mean(breakdowns_new)
-#> [1] 4.7
-cor(machines$hours, machines$breakdowns)
-#> [1] 0.03613574
-```
-
-Old machines averaged 4.6 breakdowns in March. New machines averaged 4.7. Almost identical. And the correlation between hours and raw breakdowns, across all twenty machines, is 0.036, about as flat as a correlation gets.
-
-Put those two facts next to the hours chart you just saw, and something does not add up. The new machines ran more than three times as many hours as the old ones, yet they logged about the same number of breakdowns and hours barely correlates with breakdowns at all. Either hours genuinely have nothing to do with how often a machine breaks down, or the raw count is hiding something that a look at hours alone cannot show.
+When every van drives a different distance, how do you model breakdown risk instead of odometer mileage?
 
 === step === concept
-## What exposure means, and the rate it defines
+## Dividing by Exposure Flips the Story
 
-The missing piece is called **exposure**: the window a count was observed over. Here, exposure is hours run. In other settings it takes other forms: clinics watched for different numbers of months, villages with different populations, web pages viewed by different numbers of visitors. Whatever form it takes, a count means something different once you know how much exposure produced it.
+Before picking a model, divide each van's breakdown count by the distance it drove. Measuring distance in thousands of km (`km_k`) keeps the numbers easy to read:
 
-Dividing a count by its exposure gives a **rate**: breakdowns per hour, visits per month, clicks per visitor. A rate lets you compare machines, clinics or villages fairly, because it answers "how often per unit of exposure", not "how many in total".
+- Diesel van: `2 / 2 = 1.0` breakdown per 1,000 km.
+- Hybrid van: `4 / 10 = 0.4` breakdowns per 1,000 km.
 
-Compute it for one machine of each type.
+The raw count pointed the wrong way because the two vans had unequal **exposure**, the opportunity window in which an event can happen (kilometers driven, staff-hours worked, or clinic days open). Dividing one van's observed count by its exposure gives an observed rate; the **incidence rate** our model targets is the expected number of events per unit of exposure.
 
-```r
-# Compute the breakdown rate for one old machine and one new machine
-rate_machine1 <- 7 / 211     # an old machine: 7 breakdowns over 211 hours
-rate_machine11 <- 6 / 592    # a new machine: 6 breakdowns over 592 hours
-round(c(old_machine = rate_machine1, new_machine = rate_machine11), 4)
-#> old_machine new_machine 
-#>      0.0332      0.0101 
-```
+| Van | Breakdowns | Distance (`km_k`) | Rate per 1,000 km |
+| --- | ---: | ---: | ---: |
+| Diesel backup | 2 | 2 | 1.0 |
+| Newer hybrid | 4 | 10 | 0.4 |
 
-That one old machine broke down 0.0332 times an hour. That one new machine broke down 0.0101 times an hour, a third as often per hour, even though its raw count, 6, is close to the old machine's 7.
-
-A single machine's rate can still be noisy. A better comparison pools every machine of a type together: add up all its breakdowns, add up all its hours, then divide.
-
-```r
-# Pool each group's breakdowns and hours, then divide, to get a group rate
-pooled_rate_old <- sum(breakdowns_old) / sum(hours_old)
-pooled_rate_new <- sum(breakdowns_new) / sum(hours_new)
-round(c(old = pooled_rate_old, new = pooled_rate_new), 4)
-#>    old    new 
-#> 0.0250 0.0076 
-```
-
-Pooled across all ten machines of each type, old machines break down at 0.0250 times an hour, new machines at 0.0076. That is more than three times the rate, hiding behind two almost identical raw averages, 4.6 and 4.7. Pooling the sums rather than averaging the ten individual rates matters too: it weights every hour equally, so a machine that happened to run very few hours does not get the same vote as one that ran for hundreds.
-
-=== step === quiz
-## Quick check: does a flat correlation mean exposure does not matter
-
-::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
-- Yes, a correlation of 0.036 is close enough to zero to say hours have no effect on breakdowns here. ::no
-- No. Within each type, more hours should still mean more breakdowns. The flat correlation only shows up because old machines ran few hours at a high rate and new machines ran many hours at a low rate, and pooling both groups into one correlation lets those two patterns cancel out. ::ok Exactly. Old machines ran few hours at a high rate, new machines ran many hours at a low rate, and pooling both groups into one number lets those two patterns cancel out.
-- No, because a correlation can only be trusted once you have at least a few hundred machines. ::no
-- Yes, since a flat correlation always means the two variables have no real relationship. ::no A flat correlation between hours and raw breakdowns here is not proof that hours do not matter. It is what happens when two groups with opposite hours-to-rate patterns get pooled into a single correlation. Old machines ran few hours at a high rate, new machines ran many hours at a low rate, and those two patterns cancel out once you stop looking at the groups separately.
-
-=== step === concept
-## Fitting the model without an offset
-
-Start simple: fit a Poisson model on the raw breakdown counts alone, with no exposure term, and see what it finds.
-
-A Poisson regression with no offset models `log(expected breakdowns)` as an intercept plus a coefficient on type. R turns the `type` column into a 0/1 indicator automatically, and by default it picks whichever category comes first alphabetically, here `new`, as the baseline. The coefficient `typeold` you will see in the output is how much old machines differ from that `new` baseline, on the log scale.
-
-```r
-# Fit a Poisson model of breakdowns on type alone, with no exposure term
-machines$type <- factor(machines$type)
-fit_naive <- glm(breakdowns ~ type, data = machines, family = poisson)
-summary(fit_naive)
-#>
-#> Call:
-#> glm(formula = breakdowns ~ type, family = poisson, data = machines)
-#>
-#> Coefficients:
-#>             Estimate Std. Error z value Pr(>|z|)    
-#> (Intercept)  1.54756    0.14586  10.610   <2e-16 ***
-#> typeold     -0.02151    0.20740  -0.104    0.917    
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-#>
-#> (Dispersion parameter for poisson family taken to be 1)
-#>
-#>     Null deviance: 34.412  on 19  degrees of freedom
-#> Residual deviance: 34.402  on 18  degrees of freedom
-#> AIC: 101.21
-#>
-#> Number of Fisher Scoring iterations: 5
-```
-
-Call this the **naive model**, because it ignores exposure entirely. The `typeold` coefficient, -0.0215, has a standard error of 0.207 and a p-value of 0.917, nowhere near significant. Exponentiate it, `exp(-0.0215)` is 0.979, and old machines look like they break down 0.979 times as often as new ones: practically the same. This is exactly what the raw averages, 4.6 and 4.7, already suggested. The naive model just confirms, in a p-value, what the misleading raw counts showed.
-
-=== step === concept
-## Deriving the offset: turning a count model into a rate model
-::prose-only a pure algebraic derivation; no catalog widget draws an equation rearrangement
-
-So the real comparison that matters is between rates, not raw counts. But `glm()` with the Poisson family fits counts, not rates directly. The question is how to get it to estimate a rate comparison without changing what it fits.
-
-A Poisson regression models the log of the expected count as a linear function of its predictors. Start instead from what you actually want: the log of the expected rate as a linear function of type.
-
-$$\log(\text{rate}) = \beta_0 + \beta_1 \times \text{type}$$
-
-A rate is a count divided by its exposure, so substitute that in.
-
-$$\log\left(\frac{\text{count}}{\text{exposure}}\right) = \beta_0 + \beta_1 \times \text{type}$$
-
-The log of a ratio is the difference of two logs, so the left side splits apart.
-
-$$\log(\text{count}) - \log(\text{exposure}) = \beta_0 + \beta_1 \times \text{type}$$
-
-Move the log of exposure to the right side, and the equation is now about the log of the count again, exactly what a Poisson regression fits.
-
-$$\log(\text{count}) = \beta_0 + \beta_1 \times \text{type} + \log(\text{exposure})$$
-
-That last term, `log(exposure)`, is added to the linear predictor the same way any other predictor would be, except for one difference: its coefficient is fixed at 1, not estimated from the data. A term added to a model with its coefficient fixed, rather than estimated, is called an **offset**. Fixing it at 1 is not a simplification. It is forced by the algebra two lines up: that coefficient has to be exactly 1 for the equation to still say what it started out saying, that `count / exposure` is the rate. Fit a Poisson model this way and you are still fitting counts, the thing `glm()` knows how to do, but the coefficient on type now answers a question about rates.
-
-=== step === concept
-## Fitting the offset model: a rate ratio of 3.29
-
-Now fit the model with that offset added: the same formula, with `offset(log(hours))` added. The `offset()` function marks that term's coefficient as fixed at 1, not estimated, exactly as the algebra required.
-
-```r
-# Fit the offset model: breakdowns explained by type, with hours as the offset
-fit_offset <- glm(breakdowns ~ type + offset(log(hours)), data = machines, family = poisson)
-summary(fit_offset)
-#>
-#> Call:
-#> glm(formula = breakdowns ~ type + offset(log(hours)), family = poisson, 
-#>     data = machines)
-#>
-#> Coefficients:
-#>             Estimate Std. Error z value Pr(>|z|)    
-#> (Intercept)  -4.8789     0.1459 -33.448  < 2e-16 ***
-#> typeold       1.1917     0.2074   5.746 9.15e-09 ***
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-#>
-#> (Dispersion parameter for poisson family taken to be 1)
-#>
-#>     Null deviance: 66.904  on 19  degrees of freedom
-#> Residual deviance: 35.799  on 18  degrees of freedom
-#> AIC: 102.61
-#>
-#> Number of Fisher Scoring iterations: 5
-```
-
-Everything changed. The `typeold` coefficient is now 1.1917, with the same standard error as before, 0.207, but a p-value of 9.15e-09, nowhere near 0.917. Exponentiate it: `exp(1.1917)` rounds to 3.29. Old machines break down 3.29 times as often per hour as new machines, a result the naive model, and the flat correlation before it, both completely missed.
-
-Check that number against a model fit directly on rates instead of counts, weighting each machine's row by its hours.
-
-```r
-# Fit the same comparison directly on rates, weighted by hours, and compare coefficients
-machines$rate <- machines$breakdowns / machines$hours
-fit_rate_direct <- suppressWarnings(glm(rate ~ type, data = machines, family = poisson, weights = hours))
-round(coef(fit_offset), 6)
-#> (Intercept)     typeold 
-#>   -4.878926    1.191678 
-round(coef(fit_rate_direct), 6)
-#> (Intercept)     typeold 
-#>   -4.878926    1.191678 
-```
-
-The two coefficient vectors match to six decimal places. Fitting breakdowns with hours as an offset and fitting rates directly with hours as weights are the same computation, reached two different ways. That agreement is the proof that the offset is doing exactly what the algebra above said it would: turning a count model into a rate model.
-
-=== step === concept
-## Why the offset's coefficient has to stay fixed at 1
-
-It is tempting to think of `log(hours)` as just another predictor and let `glm()` estimate its coefficient too, instead of fixing it at 1. Try it and see what happens.
-
-```r
-# Let the log(hours) coefficient estimate itself, instead of fixing it at 1
-fit_floated <- glm(breakdowns ~ type + log(hours), data = machines, family = poisson)
-summary(fit_floated)
-#>
-#> Call:
-#> glm(formula = breakdowns ~ type + log(hours), family = poisson, 
-#>     data = machines)
-#>
-#> Coefficients:
-#>             Estimate Std. Error z value Pr(>|z|)
-#> (Intercept)  1.75468    5.50497   0.319    0.750
-#> typeold     -0.06082    1.06522  -0.057    0.954
-#> log(hours)  -0.03225    0.85690  -0.038    0.970
-#>
-#> (Dispersion parameter for poisson family taken to be 1)
-#>
-#>     Null deviance: 34.412  on 19  degrees of freedom
-#> Residual deviance: 34.400  on 17  degrees of freedom
-#> AIC: 103.21
-#>
-#> Number of Fisher Scoring iterations: 5
-```
-
-Call this the **floated model**, because it lets the exposure term float instead of fixing it. Two things broke at once. The estimated `log(hours)` coefficient, -0.0322, is nowhere near the 1 the derivation requires. And the `typeold` coefficient collapsed to -0.0608 with a p-value of 0.954, right back to "no difference", the same dead end the naive model reached. The standard error on `typeold` also inflated from 0.207 to 1.065, roughly five times wider, so even the little the floated model could say about type, it says with far less confidence.
-
-Here is why. The hours chart from earlier showed old machines ran 133 to 214 hours and new machines ran 523 to 696, ranges that never overlapped. A Welch t-test on hours by type confirms just how strongly type and hours move together.
-
-```r
-# Check how strongly hours and type are related
-t.test(hours ~ type, data = machines)
-#>
-#> 	Welch Two Sample t-test
-#>
-#> data:  hours by type
-#> t = 21.146, df = 12.331, p-value = 4.622e-11
-#> alternative hypothesis: true difference in means between group new and group old is not equal to 0
-#> 95 percent confidence interval:
-#>  389.6838 478.9162
-#> sample estimates:
-#> mean in group new mean in group old 
-#>             618.0             183.7 
-```
-
-With a p-value of 4.6e-11, knowing a machine's type almost tells you its hours, and knowing its hours almost tells you its type. Once both `type` and `log(hours)` are free to estimate their own coefficients, they are competing to explain the same variation in breakdowns, and the model cannot tell which one deserves the credit. Fixing the offset's coefficient at 1 sidesteps that competition entirely, because the proportionality between a count and its rate is not something to estimate from this data. It is a mathematical identity, true by definition rather than by fit.
-
-The three fits, side by side:
-
-| Model | Coefficient on type | p-value | AIC |
-|---|---|---|---|
-| Naive (no exposure term) | -0.0215 | 0.917 | 101.2 |
-| Offset (`log(hours)` fixed at 1) | 1.1917 | 9.15e-09 | 102.6 |
-| Floated (`log(hours)` estimated) | -0.0608 | 0.954 | 103.2 |
-
-Only the offset model finds the rate gap that was there all along.
+Notice the reversal: on a per-kilometer basis, the hybrid van actually broke down less than half as often as the diesel van.
 
 === step === widget
+## Bigger Odometers Bring Bigger Counts
 
-## The same counts, plotted as rates
+Now widen the view from two vans to Oakridge's full quarter of 48 delivery vans (24 diesel, 24 hybrid). Below are 8 representative vans spanning `0.6` to `13.8` thousand km (the full 48-van fleet spans `0.6` to `14.0`).
 
-The same twenty machines, the same breakdown counts, three different fits. Here are their rates, breakdowns per hour, plotted by type.
+Toggle from `bar` to `point` to switch from evenly spaced category bars to a true numeric `km_k` axis, and watch how the hybrid vans stretch much farther right while their raw counts trend higher.
 
-::widget chart-plotter {"data": [{"x": "old", "y": 0.0332}, {"x": "old", "y": 0.0093}, {"x": "old", "y": 0.0537}, {"x": "old", "y": 0.0394}, {"x": "old", "y": 0.0054}, {"x": "old", "y": 0.0174}, {"x": "old", "y": 0.0155}, {"x": "old", "y": 0.0376}, {"x": "old", "y": 0.0161}, {"x": "old", "y": 0.0314}, {"x": "new", "y": 0.0101}, {"x": "new", "y": 0.0109}, {"x": "new", "y": 0.0073}, {"x": "new", "y": 0.0091}, {"x": "new", "y": 0}, {"x": "new", "y": 0.0116}, {"x": "new", "y": 0.0014}, {"x": "new", "y": 0.0038}, {"x": "new", "y": 0.0134}, {"x": "new", "y": 0.0082}], "geoms": ["point", "boxplot"], "x": "type", "y": "rate"}
+::widget chart-plotter {"data":[{"x":0.6,"y":2,"fill":"diesel"},{"x":1.2,"y":1,"fill":"diesel"},{"x":2.4,"y":3,"fill":"diesel"},{"x":3.7,"y":2,"fill":"diesel"},{"x":5.6,"y":2,"fill":"hybrid"},{"x":8.5,"y":3,"fill":"hybrid"},{"x":11.9,"y":9,"fill":"hybrid"},{"x":13.8,"y":4,"fill":"hybrid"}],"geoms":["bar","point"],"x":"km_k","y":"breakdowns","code":{"bar":"ggplot(sample_vans, aes(factor(km_k), breakdowns, fill = fleet)) +\n  geom_col()","point":"ggplot(sample_vans, aes(km_k, breakdowns, color = fleet)) +\n  geom_point(size = 3)"}}
 
-Switch to the boxplot view. The old machines' rates sit clearly above the new machines' rates, matching the pooled 0.0250 against 0.0076 computed earlier, the same gap the offset model's 3.29 rate ratio put a number on.
+Across those 8 vans, raw breakdowns trend upward with distance driven, including a spike of 9 breakdowns at 11.9 thousand km (sample correlation `r = 0.70` across these 8 vans). Any model that ignores `km_k` will read odometer mileage as vehicle failure risk.
 
 === step === quiz
+## Check: Compute the Rate
 
-## Quick check: three fits, three different conclusions
+A regional shuttle van logs **6** roadside breakdowns while driving **12,000** km (`km_k = 12`). Estimate its breakdown rate per 1,000 km.
 
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- The naive model, fit on raw counts with no exposure term, found no real difference between old and new machines (p = 0.917). The offset model, with `log(hours)` fixed at 1, found old machines break down 3.29 times as often per hour (p = 9.15e-09). The floated model, which let `log(hours)` estimate its own coefficient, collapsed back to no difference (p = 0.954). ::ok Right. The naive model never saw the gap because it never accounted for exposure. The offset model found it by turning the count model into a rate model. The floated model lost it again, because letting the exposure term compete with type for the same variation undid what the offset was fixing in the first place.
-- The naive model found the 3.29 times rate gap, and both the offset and the floated model agreed there was no real difference. ::no
-- All three models agree: once you allow for enough noise, there is no real difference between old and new machines. ::no
-- The offset model and the floated model disagree only because the floated model used a smaller effective sample size. ::no All three models fit the exact same twenty rows; sample size never changed. What changed is whether `log(hours)` entered as a fixed-at-1 offset or as a freely estimated coefficient. Fixed, it recovers the rate ratio of 3.29. Free, it competes with type for the same variation, since the two are so strongly related, and the type coefficient collapses back to a false "no difference".
+::slider-guess {"gate":true, "min":0, "max":2, "step":0.1, "start":1.0, "answer":0.5, "tol":0.05, "label":"Breakdowns per 1,000 km", "unit":" per 1k km", "ok":"Right: 6 breakdowns divided by 12 thousand km equals 0.5 breakdowns per 1,000 km.", "no":"Divide the count (6) by the exposure in thousands of km (12), not the other way around."}
+::hint Exposure is 12 units of 1,000 km, not 12,000 units.
+::hint Compute 6 divided by 12 to get the rate per 1,000 km.
+
+=== step === concept
+## The 48-Van Fleet Simulation
+
+To see the pattern across the full quarter, simulate 24 diesel vans driving `0.5` to `4.0` thousand km (true rate `0.90` per 1,000 km) and 24 hybrid vans driving `5.0` to `15.0` thousand km (true rate `0.45`, true ratio `0.50`).
+
+Inside `rpois()`, multiplying true rate by `km_k` sets each van's expected breakdowns. Then `tapply()` summarizes each fleet and `rbind()` stacks the rows.
+
+```r
+# Build the 48-van Oakridge dataset and compare raw counts vs rates
+set.seed(63)
+fleet <- rep(c("diesel", "hybrid"), each = 24)
+km_k <- c(round(runif(24, 0.5, 4.0), 1), round(runif(24, 5.0, 15.0), 1))
+breakdowns <- rpois(48, lambda = ifelse(fleet == "diesel", 0.9, 0.45) * km_k)
+vans <- data.frame(fleet, km_k, breakdowns)
+
+raw_mean <- tapply(vans$breakdowns, vans$fleet, mean)
+km_mean <- tapply(vans$km_k, vans$fleet, mean)
+total_bd <- tapply(vans$breakdowns, vans$fleet, sum)
+total_km <- tapply(vans$km_k, vans$fleet, sum)
+round(rbind(raw_mean, km_mean, total_bd, total_km, rate_1k = total_bd / total_km), 2)
+#>          diesel hybrid
+#> raw_mean   2.00   4.67
+#> km_mean    2.06  10.71
+#> total_bd  48.00 112.00
+#> total_km  49.40 257.00
+#> rate_1k    0.97   0.44
+```
+
+Notice raw counts favor diesel while per-1,000-km rates flip to hybrid; next, unpack all five rows side by side.
+
+=== step === concept
+## The Full Fleet Reversal
+
+<img src="www/lesson-diagrams/Rates-Offsets-and-Unequal-Exposure/raw-vs-rate.svg" alt="Side-by-side bar chart comparing 48 Oakridge vans: raw mean breakdowns are 2.00 for diesel and 4.67 for hybrid, while breakdowns per 1,000 km flip to 0.97 for diesel and 0.44 for hybrid" class="lesson-diagram">
+
+Look at the two stories inside the previous step's summary (charted above):
+
+- `raw_mean`: hybrid vans averaged **4.67** breakdowns versus **2.00** for diesel vans, over twice as high.
+- `km_mean`: hybrid vans drove **10.71** thousand km on average, **5.2** times farther than diesel vans (`2.06`).
+- `total_bd` and `total_km`: diesel recorded **48** breakdowns in **49.40** thousand km, while hybrid recorded **112** in **257.00** thousand km.
+- `rate_1k`: dividing totals flips the verdict to **0.97** for diesel and **0.44** for hybrid, a ratio of `0.449` from the unrounded totals (`(112 / 257.0) / (48 / 49.4)`), close to the simulated `0.50`.
+
+=== step === concept
+## Mistake 1: Modeling Raw Counts
+
+A standard Poisson GLM uses a log link (`family = poisson`) to model expected counts. What happens if we fit `breakdowns ~ fleet` without telling `glm()` how far each van drove?
+
+```r
+# Mistake 1: fit a Poisson GLM to raw counts, ignoring km_k
+set.seed(63)
+fleet <- rep(c("diesel", "hybrid"), each = 24)
+km_k <- c(round(runif(24, 0.5, 4.0), 1), round(runif(24, 5.0, 15.0), 1))
+breakdowns <- rpois(48, lambda = ifelse(fleet == "diesel", 0.9, 0.45) * km_k)
+vans <- data.frame(fleet, km_k, breakdowns)
+
+m_raw <- glm(breakdowns ~ fleet, family = poisson, data = vans)
+round(exp(coef(m_raw)), 3)
+#> (Intercept) fleethybrid 
+#>       2.000       2.333
+round(summary(m_raw)$coefficients[, c("Estimate", "Pr(>|z|)")], 6)
+#>             Estimate Pr(>|z|)
+#> (Intercept) 0.693147    2e-06
+#> fleethybrid 0.847298    1e-06
+```
+
+`exp(coef(m_raw))` reports **2.000** expected breakdowns for a diesel van (the baseline group) and **2.333** times as many for a hybrid van (`112 / 48 = 2.333`, from the unrounded fleet means `4.667 / 2.000`). The p-value (`Pr(>|z|) = 1e-06`) makes that backwards claim look ironclad, purely because the model never saw `km_k`.
+
+=== step === quiz
+## Check: Why Raw Counts Mislead
+
+Clinic A logged 15 needle-stick injuries across 10,000 staff-hours. Clinic B logged 9 injuries across 3,000 staff-hours. A Poisson GLM fitted to raw injury counts with no exposure variable says Clinic A has higher risk. Why is that conclusion wrong?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly: without exposure, the Poisson GLM compares raw totals (15 vs 9) and ignores that Clinic A worked more than three times as many staff-hours (rate 1.5 vs 3.0 per 1,000 hours).", "no":"Compare both the injury counts and the staff-hours worked: raw totals rise with exposure even when risk per hour is lower."}
+- A Poisson model cannot handle counts above 10 without switching to linear regression.
+- The model ignores staff-hours, so it mistakes Clinic A's larger workload for higher per-hour risk.
+- Clinic B should be dropped because it has fewer than 10 injuries.
+::hint Divide each clinic's injuries by its thousands of staff-hours to see the true risk order.
+::hint Clinic A worked 10 thousand hours while Clinic B worked only 3 thousand hours.
+
+=== step === concept
+## Turning a Count Model Into a Rate Model
+
+Think about how counts scale with exposure when true risk stays constant. Double a van's kilometers driven, and its expected breakdowns double. Drive five times as far, and expected breakdowns multiply by five.
+
+That exact 1-to-1 scaling lets us turn a Poisson count model into a true rate model using log rules. Start with the log of the expected rate, where $Y$ is the breakdown count and $\beta_0 + \beta_1 x$ is the linear predictor:
+
+$$\log\!\left(\frac{E[Y]}{\text{exposure}}\right) = \beta_0 + \beta_1 x$$
+
+Apply the log quotient rule, $\log(a / b) = \log(a) - \log(b)$:
+
+$$\log(E[Y]) - \log(\text{exposure}) = \beta_0 + \beta_1 x$$
+
+Add $\log(\text{exposure})$ to both sides so $\log(E[Y])$ sits alone on the left:
+
+$$\log(E[Y]) = \beta_0 + \beta_1 x + 1 \cdot \log(\text{exposure})$$
+
+That extra term is an **offset**: a known quantity added to the linear predictor whose slope is **locked at exactly 1**, never estimated from the data.
+
+=== step === concept
+## Exponentiating Into an Incidence Rate Ratio
+
+Exponentiate both sides of the offset equation to move back from the log scale to expected counts:
+
+<img src="www/lesson-diagrams/Rates-Offsets-and-Unequal-Exposure/equal-exposure-irr.webp" alt="Vertical charcoal brackets framing two equal-length road rows: a warm kraft-tan diesel van above a tan road with two amber cones, and a deep emerald-green hybrid van above a green road with one amber cone" data-caption="Dividing by exposure puts diesel (tan) and hybrid (green) on equal road lengths, so cone density directly shows the incidence rate ratio." class="lesson-intuition-img">
+
+$$E[Y] = \text{exposure} \cdot \exp(\beta_0 + \beta_1 x)$$
+
+Divide both sides by exposure to put the model back on equal exposure: the expected rate is $\exp(\beta_0 + \beta_1 x)$.
+
+For a 1-unit increase in $x$ (such as switching from diesel at `x = 0` to hybrid at `x = 1`), the expected rate multiplies by $\exp(\beta_1)$. That multiplier is the **incidence rate ratio (IRR)**: it compares expected rates per equal unit of exposure for a 1-unit increase in $x$.
+
+=== step === quiz
+## Check: Rebuild the Offset Equation
+
+Arrange these four steps in order, from the rate model we want to the count-GLM equation R fits with `offset()`.
+
+::reorder {"gate":true, "prompt":"Order the algebra from desired rate model (top) to count GLM with locked slope of 1 (bottom).", "ok":"Clean derivation: the quotient rule splits the log of the ratio into a subtraction, then moving log(exposure) right locks its coefficient at 1.", "no":"Start from the ratio E[Y] / exposure on the left, expand the log of a quotient, then move log(exposure) to the right."}
+- Start with log(E[Y] / exposure) = beta0 + beta1 times x
+- Apply the quotient rule: log(E[Y]) - log(exposure) = beta0 + beta1 times x
+- Add log(exposure) to both sides: log(E[Y]) = beta0 + beta1 times x + 1 times log(exposure)
+- Read exp(beta1) as the incidence rate ratio per unit of exposure
+::hint The quotient rule turns a fraction inside a log into a subtraction.
+::hint Once log(exposure) moves to the right side, its multiplier is locked at 1.
+
+=== step === concept
+## Fitting the Rate Model With offset()
+
+In R, wrap `log(km_k)` inside `offset()` right in the model formula. That tells `glm()` to add `log(km_k)` with its coefficient fixed at `1`. Here `confint()` computes a 95% profile-likelihood confidence interval on the log scale before `exp()` converts it to rate ratios.
+
+```r
+# Fit a Poisson rate GLM with offset(log(km_k))
+set.seed(63)
+fleet <- rep(c("diesel", "hybrid"), each = 24)
+km_k <- c(round(runif(24, 0.5, 4.0), 1), round(runif(24, 5.0, 15.0), 1))
+breakdowns <- rpois(48, lambda = ifelse(fleet == "diesel", 0.9, 0.45) * km_k)
+vans <- data.frame(fleet, km_k, breakdowns)
+
+m_off <- glm(breakdowns ~ fleet + offset(log(km_k)), family = poisson, data = vans)
+round(summary(m_off)$coefficients[, c("Estimate", "Std. Error", "Pr(>|z|)")], 4)
+#>             Estimate Std. Error Pr(>|z|)
+#> (Intercept)  -0.0287     0.1443   0.8421
+#> fleethybrid  -0.8018     0.1725   0.0000
+round(exp(coef(m_off)), 3)
+#> (Intercept) fleethybrid 
+#>       0.972       0.449
+round(exp(confint(m_off)), 3)
+#>             2.5 % 97.5 %
+#> (Intercept) 0.722  1.273
+#> fleethybrid 0.322  0.634
+```
+
+Every number now matches the reality of the fleet:
+
+- `Estimate` for `fleethybrid` is **-0.8018** (`Pr(>|z|)` prints as `0.0000`, actual p-value `3.35e-6`).
+- `exp((Intercept))` is **0.972** breakdowns per 1,000 km for diesel vans, matching `48 / 49.4 = 0.972` exactly (its p-value `0.8421` tests whether diesel's rate equals `1.0` per 1,000 km, since `log(1) = 0`).
+- `exp(fleethybrid)` is **0.449**: the **incidence rate ratio (IRR)**. Hybrid vans break down at **0.449** times the diesel rate, a **55.1%** reduction per kilometer driven (`1 - 0.449 = 0.551`).
+- The 95% confidence interval (`0.322` to `0.634`) stays well below `1`, supporting lower risk for hybrid vans.
+
+=== step === quiz
+## Check: Interpret an Incidence Rate Ratio
+
+Suppose a city-versus-highway predictor in a breakdown rate model (with `offset(log(km_k))`) has a log-scale coefficient of `0.262`. What does this R call return, and how do you read it?
+
+::predict {"correct":2, "gate":true, "code":"round(exp(0.262), 2)", "ok":"Correct: exp(0.262) is 1.30, meaning a 30% higher breakdown rate per 1,000 km driven.", "no":"Remember to exponentiate the log-scale coefficient, and remember the offset puts the comparison on the rate scale."}
+- 1.30: a 30% higher raw breakdown count only, ignoring distance
+- 1.30: a 30% higher breakdown rate per 1,000 km driven
+- 0.26: a 26% higher breakdown rate per 1,000 km driven
+::hint Exponentiate 0.262 first: e to the 0.262 is close to 1.30.
+::hint With offset(log(km_k)) in the model, exp(coef) compares rates per equal exposure, not raw totals.
+
+=== step === concept
+## Checking Dispersion and Zero Exposure
+
+Before trusting the standard errors on a rate GLM, run the same Pearson dispersion check used for overdispersion: divide the sum of squared Pearson residuals by the residual degrees of freedom (`df.residual()`). Also verify that every row has strictly positive exposure, because `log(0)` evaluates to `-Inf`.
+
+```r
+# Check Pearson dispersion and verify what log(0) produces
+set.seed(63)
+fleet <- rep(c("diesel", "hybrid"), each = 24)
+km_k <- c(round(runif(24, 0.5, 4.0), 1), round(runif(24, 5.0, 15.0), 1))
+breakdowns <- rpois(48, lambda = ifelse(fleet == "diesel", 0.9, 0.45) * km_k)
+vans <- data.frame(fleet, km_k, breakdowns)
+
+m_off <- glm(breakdowns ~ fleet + offset(log(km_k)), family = poisson, data = vans)
+pearson_chi2 <- sum(residuals(m_off, type = "pearson")^2)
+round(pearson_chi2 / df.residual(m_off), 3)
+#> [1] 0.991
+log(0)
+#> [1] -Inf
+```
+
+- Dispersion is **0.991**, right beside `1.0`, so the Poisson variance assumption holds well. If dispersion were much larger than `1` (overdispersed counts), you would keep the exact same offset inside a negative binomial model: `MASS::glm.nb(breakdowns ~ fleet + offset(log(km_k)), data = vans)`.
+- `log(0)` returns **-Inf**, which makes `glm()` fail. A van that drove `0` km had zero chance to break down, so filter out zero-exposure rows (such as `vans[vans$km_k > 0, ]`) before fitting.
 
 === step === tryit
-## Your turn: write the offset yourself
+## Try It: Fit a Clinic Rate Model
 
-The same fix applies far beyond machines. Six villages, three rural and three urban, each report a population and a count of flu cases this month.
+Twelve outpatient clinic logs track needle-stick `injuries` across `day` and `night` shifts, with exposure recorded in thousands of staff-hours (`hours_k`). Day shifts averaged **5.0** raw injuries per log across an average of **10.0** thousand hours, while night shifts averaged **2.5** raw injuries per log across an average of **2.0** thousand hours.
+
+Fill in the blanks so `m_clinic` fits a Poisson rate GLM with `hours_k` locked as an offset, and prints the incidence rate ratios via `round(exp(coef(m_clinic)), 3)`.
 
 ```r
-# Create 6 villages (3 rural, 3 urban) with population and flu case counts
-set.seed(11)
-population_rural <- round(runif(3, 800, 1100))
-population_urban <- round(runif(3, 4000, 5200))
-cases_rural <- rpois(3, lambda = 0.03 * population_rural)
-cases_urban <- rpois(3, lambda = 0.012 * population_urban)
-
-village <- data.frame(
-  region     = rep(c("rural", "urban"), each = 3),
-  population = c(population_rural, population_urban),
-  cases      = c(cases_rural, cases_urban)
+# Fit a Poisson rate model with exposure locked via offset()
+clinics <- data.frame(
+  shift = c("day", "day", "day", "day", "day", "day",
+            "night", "night", "night", "night", "night", "night"),
+  hours_k = c(8.0, 10.0, 12.0, 9.0, 11.0, 10.0,
+              2.0, 1.5, 2.5, 1.0, 2.0, 3.0),
+  injuries = c(3, 7, 5, 2, 8, 5,
+               1, 3, 2, 2, 1, 6)
 )
-village
-#>   region population cases
-#> 1  rural        883    19
-#> 2  rural        800    18
-#> 3  rural        953    35
-#> 4  urban       4017    52
-#> 5  urban       4078    48
-#> 6  urban       5146    53
+
+m_clinic <- glm(
+  injuries ~ ____,
+  family = ____,
+  data = clinics
+)
+
+round(exp(coef(m_clinic)), 3)
 ```
 
-The urban villages logged far more raw cases than the rural ones, but they also hold far more people. Fit a Poisson model of `cases` on `region`, using `log(population)` as the offset, the same way `log(hours)` entered the machine model, so the region coefficient compares flu rates per person rather than raw case counts.
-
-```r
-# village holds population and flu case counts for 3 rural and 3 urban
-# villages. Fit a Poisson model of cases on region, using
-# log(population) as the offset, so the coefficient compares rates
-# per person, not raw case counts.
-# One line. Press Check when you have it.
-```
-::check {"regex": "cases\\s*~\\s*region\\s*\\+\\s*offset[(]log[(]population[)][)]", "gate": true, "difficulty": "intermediate", "ok": "Right: fitting cases on region with log(population) fixed as the offset turns the raw case counts into a comparison of flu rates per person.", "no": "Add offset(log(population)) to the linear predictor, the same way log(hours) entered the machine model, with region as the other term: cases ~ region + offset(log(population))."}
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(m_clinic)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*m_clinic[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:stats::)?glm\\s*[(]\\s*(?:formula\\s*=\\s*)?injuries\\s*~\\s*(?:shift\\s*\\+\\s*(?:(?:stats::)?offset\\s*[(]\\s*(?:base::)?log\\s*[(]\\s*hours_k\\s*[)]\\s*[)])|(?:(?:stats::)?offset\\s*[(]\\s*(?:base::)?log\\s*[(]\\s*hours_k\\s*[)]\\s*[)])\\s*\\+\\s*shift)\\s*,\\s*(?:(?:family\\s*=\\s*)?(?:(?:stats::)?poisson(?:\\s*[(]\\s*(?:link\\s*=\\s*)?(?:\"log\"|'log')\\s*[)]|\\s*[(]\\s*[)])?|(?:\"poisson\"|'poisson'))\\s*,\\s*data\\s*=\\s*clinics|data\\s*=\\s*clinics\\s*,\\s*family\\s*=\\s*(?:(?:stats::)?poisson(?:\\s*[(]\\s*(?:link\\s*=\\s*)?(?:\"log\"|'log')\\s*[)]|\\s*[(]\\s*[)])?|(?:\"poisson\"|'poisson')))\\s*[)]|(?:stats::)?glm\\s*[(]\\s*(?:formula\\s*=\\s*)?injuries\\s*~\\s*shift\\s*,\\s*(?:(?:family\\s*=\\s*)?(?:(?:stats::)?poisson(?:\\s*[(]\\s*(?:link\\s*=\\s*)?(?:\"log\"|'log')\\s*[)]|\\s*[(]\\s*[)])?|(?:\"poisson\"|'poisson'))\\s*,\\s*offset\\s*=\\s*(?:base::)?log\\s*[(]\\s*hours_k\\s*[)]\\s*,\\s*data\\s*=\\s*clinics|(?:family\\s*=\\s*)?(?:(?:stats::)?poisson(?:\\s*[(]\\s*(?:link\\s*=\\s*)?(?:\"log\"|'log')\\s*[)]|\\s*[(]\\s*[)])?|(?:\"poisson\"|'poisson'))\\s*,\\s*data\\s*=\\s*clinics\\s*,\\s*offset\\s*=\\s*(?:base::)?log\\s*[(]\\s*hours_k\\s*[)]|offset\\s*=\\s*(?:base::)?log\\s*[(]\\s*hours_k\\s*[)]\\s*,\\s*family\\s*=\\s*(?:(?:stats::)?poisson(?:\\s*[(]\\s*(?:link\\s*=\\s*)?(?:\"log\"|'log')\\s*[)]|\\s*[(]\\s*[)])?|(?:\"poisson\"|'poisson'))\\s*,\\s*data\\s*=\\s*clinics|data\\s*=\\s*clinics\\s*,\\s*family\\s*=\\s*(?:(?:stats::)?poisson(?:\\s*[(]\\s*(?:link\\s*=\\s*)?(?:\"log\"|'log')\\s*[)]|\\s*[(]\\s*[)])?|(?:\"poisson\"|'poisson'))\\s*,\\s*offset\\s*=\\s*(?:base::)?log\\s*[(]\\s*hours_k\\s*[)])\\s*[)]))\\s*[)]|(?:(?:(?:stats::)?glm\\s*[(]\\s*(?:formula\\s*=\\s*)?injuries\\s*~\\s*(?:shift\\s*\\+\\s*(?:(?:stats::)?offset\\s*[(]\\s*(?:base::)?log\\s*[(]\\s*hours_k\\s*[)]\\s*[)])|(?:(?:stats::)?offset\\s*[(]\\s*(?:base::)?log\\s*[(]\\s*hours_k\\s*[)]\\s*[)])\\s*\\+\\s*shift)\\s*,\\s*(?:(?:family\\s*=\\s*)?(?:(?:stats::)?poisson(?:\\s*[(]\\s*(?:link\\s*=\\s*)?(?:\"log\"|'log')\\s*[)]|\\s*[(]\\s*[)])?|(?:\"poisson\"|'poisson'))\\s*,\\s*data\\s*=\\s*clinics|data\\s*=\\s*clinics\\s*,\\s*family\\s*=\\s*(?:(?:stats::)?poisson(?:\\s*[(]\\s*(?:link\\s*=\\s*)?(?:\"log\"|'log')\\s*[)]|\\s*[(]\\s*[)])?|(?:\"poisson\"|'poisson')))\\s*[)]|(?:stats::)?glm\\s*[(]\\s*(?:formula\\s*=\\s*)?injuries\\s*~\\s*shift\\s*,\\s*(?:(?:family\\s*=\\s*)?(?:(?:stats::)?poisson(?:\\s*[(]\\s*(?:link\\s*=\\s*)?(?:\"log\"|'log')\\s*[)]|\\s*[(]\\s*[)])?|(?:\"poisson\"|'poisson'))\\s*,\\s*offset\\s*=\\s*(?:base::)?log\\s*[(]\\s*hours_k\\s*[)]\\s*,\\s*data\\s*=\\s*clinics|(?:family\\s*=\\s*)?(?:(?:stats::)?poisson(?:\\s*[(]\\s*(?:link\\s*=\\s*)?(?:\"log\"|'log')\\s*[)]|\\s*[(]\\s*[)])?|(?:\"poisson\"|'poisson'))\\s*,\\s*data\\s*=\\s*clinics\\s*,\\s*offset\\s*=\\s*(?:base::)?log\\s*[(]\\s*hours_k\\s*[)]|offset\\s*=\\s*(?:base::)?log\\s*[(]\\s*hours_k\\s*[)]\\s*,\\s*family\\s*=\\s*(?:(?:stats::)?poisson(?:\\s*[(]\\s*(?:link\\s*=\\s*)?(?:\"log\"|'log')\\s*[)]|\\s*[(]\\s*[)])?|(?:\"poisson\"|'poisson'))\\s*,\\s*data\\s*=\\s*clinics|data\\s*=\\s*clinics\\s*,\\s*family\\s*=\\s*(?:(?:stats::)?poisson(?:\\s*[(]\\s*(?:link\\s*=\\s*)?(?:\"log\"|'log')\\s*[)]|\\s*[(]\\s*[)])?|(?:\"poisson\"|'poisson'))\\s*,\\s*offset\\s*=\\s*(?:base::)?log\\s*[(]\\s*hours_k\\s*[)])\\s*[)])))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*exp\\s*[(]\\s*(?:stats::)?(?:coef|coefficients)\\s*[(]\\s*m_clinic\\s*[)]\\s*[)])[\\s\\S]*$", "gate":true, "ok":"Nice work: day shifts have 0.50 injuries per 1,000 hours, while night shifts are 2.50 times higher (1.25 per 1,000 hours).", "no":"Fit glm() with family = poisson and include offset(log(hours_k)) in the formula so log(hours_k) has its slope locked at 1."}
+::hint Add offset(log(hours_k)) after shift in the model formula.
+::hint Set family = poisson so glm() uses the Poisson log link.
 ::solution
 ```r
-# Fit the village model: cases explained by region, with population as the offset
-fit_village <- glm(cases ~ region + offset(log(population)), data = village, family = poisson)
-summary(fit_village)
-#>
-#> Call:
-#> glm(formula = cases ~ region + offset(log(population)), family = poisson, 
-#>     data = village)
-#>
-#> Coefficients:
-#>             Estimate Std. Error z value Pr(>|z|)    
-#> (Intercept)  -3.6004     0.1179  -30.55  < 2e-16 ***
-#> regionurban  -0.8603     0.1429   -6.02 1.75e-09 ***
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-#>
-#> (Dispersion parameter for poisson family taken to be 1)
-#>
-#>     Null deviance: 38.1051  on 5  degrees of freedom
-#> Residual deviance:  6.0734  on 4  degrees of freedom
-#> AIC: 42.316
-#>
-#> Number of Fisher Scoring iterations: 4
-round(exp(coef(fit_village)["regionurban"]), 2)
-#> regionurban 
-#>        0.42 
+# Fit a Poisson rate model with exposure locked via offset()
+clinics <- data.frame(
+  shift = c("day", "day", "day", "day", "day", "day",
+            "night", "night", "night", "night", "night", "night"),
+  hours_k = c(8.0, 10.0, 12.0, 9.0, 11.0, 10.0,
+              2.0, 1.5, 2.5, 1.0, 2.0, 3.0),
+  injuries = c(3, 7, 5, 2, 8, 5,
+               1, 3, 2, 2, 1, 6)
+)
+
+m_clinic <- glm(
+  injuries ~ shift + offset(log(hours_k)),
+  family = poisson,
+  data = clinics
+)
+
+round(exp(coef(m_clinic)), 3)
+#> (Intercept)  shiftnight 
+#>         0.5         2.5
 ```
 
-Exponentiate the `regionurban` coefficient and you get 0.42: urban villages catch flu at 0.42 times the rural rate per person, well under half. The raw case counts said the opposite story, since urban villages logged more cases in total. The offset is what tells the two apart.
+=== step === concept
+## Mistake 2: Leaving the Exposure Slope Free
+
+Back at Oakridge, suppose someone includes exposure without `offset()`. A subtle trap is writing `log(km_k)` as a regular predictor instead of wrapping it in `offset()`. That lets `glm()` estimate any slope it wants instead of locking it at `1`.
+
+<img src="www/lesson-diagrams/Rates-Offsets-and-Unequal-Exposure/offset-slope.svg" alt="Three side-by-side log-scale plots comparing raw count slope 0 (IRR 2.33), free log(km_k) slope 0.64 (IRR 0.79), and locked offset slope 1.00 (IRR 0.45)" class="lesson-diagram">
+
+```r
+# Mistake 2: include log(km_k) as a regular predictor with a free slope
+set.seed(63)
+fleet <- rep(c("diesel", "hybrid"), each = 24)
+km_k <- c(round(runif(24, 0.5, 4.0), 1), round(runif(24, 5.0, 15.0), 1))
+breakdowns <- rpois(48, lambda = ifelse(fleet == "diesel", 0.9, 0.45) * km_k)
+vans <- data.frame(fleet, km_k, breakdowns)
+
+m_free <- glm(breakdowns ~ fleet + log(km_k), family = poisson, data = vans)
+round(summary(m_free)$coefficients[, c("Estimate", "Std. Error", "Pr(>|z|)")], 3)
+#>             Estimate Std. Error Pr(>|z|)
+#> (Intercept)    0.264      0.224    0.239
+#> fleethybrid   -0.241      0.396    0.543
+#> log(km_k)      0.643      0.222    0.004
+round(exp(coef(m_free)), 3)
+#> (Intercept) fleethybrid   log(km_k) 
+#>       1.302       0.786       1.902
+```
+
+- Because the high-mileage vans (`5.0` to `15.0`k km) are also the lower-risk hybrids while diesel vans drove `0.5` to `4.0`k km, a flatter slope (`0.643` instead of `1.000`) absorbs part of the hybrid reduction.
+- That pulls `exp(fleethybrid)` closer to `1`, from **0.449** up to **0.786** (shrinking the estimated reduction from **55.1%** to **21.4%**), and pushes the p-value from `0.0000` to **0.543**, erasing statistical significance for the rate drop (true simulated drop: `50%`).
+- The printed `log(km_k) = 1.902` means multiplying distance by `e` (about `2.72`) raises predicted breakdowns by only `1.902x` instead of `2.72x`.
+- Lock the slope at `1` with `offset()` whenever your target is a rate per unit of exposure. Only include `log(exposure)` as a free predictor when you specifically want to test whether risk per unit changes with duration (such as fatigue over long shifts or wear-in on brand-new equipment).
+
+=== step === quiz
+## Check: Spot the Consequence of a Free Slope
+
+Complete the sentence about why `log(exposure)` must be wrapped in `offset()` for a true rate model.
+
+::fill-blank {"gate":true, "prompt":"Putting log(exposure) in as a regular predictor lets its slope float away from ___. When exposure differs strongly across groups, that free slope can absorb part of the group effect and distort the ___.", "blanks":["1","rate ratio"], "bank":["1","0","rate ratio","sample size","intercept"], "ok":"Exactly: a rate model fixes the slope of log(exposure) at 1, protecting the group rate ratio from drifting.", "no":"Think about the coefficient on log(exposure) in log(E[Y]) = eta + 1 times log(exposure), and which comparison gets warped."}
+::hint In a true rate model, doubling exposure must exactly double expected counts, which corresponds to a fixed slope.
+::hint In the fleet example, fleethybrid shifted from 0.449 to 0.786 when the slope floated.
+
+=== step === concept
+## Mistake 3: Fitting lm() to Naive Rates
+
+Another tempting shortcut is dividing `breakdowns / km_k` into a `rate` column and running ordinary linear regression (`lm()`). Watch what happens on two diesel vans and on the fitted fleet rates:
+
+<img src="www/lesson-diagrams/Rates-Offsets-and-Unequal-Exposure/naive-rate-balance.webp" alt="A level two-pan charcoal balance scale holding a short kraft-tan diesel road strip with two amber cones on the left pan and a much longer kraft-tan road strip with four amber cones on the right pan" data-caption="Ordinary lm() puts a short trip with two cones and a much longer trip with four cones on an equal-weight balance." class="lesson-intuition-img">
+
+```r
+# Mistake 3: fit lm() to naive per-van ratios (breakdowns / km_k)
+set.seed(63)
+fleet <- rep(c("diesel", "hybrid"), each = 24)
+km_k <- c(round(runif(24, 0.5, 4.0), 1), round(runif(24, 5.0, 15.0), 1))
+breakdowns <- rpois(48, lambda = ifelse(fleet == "diesel", 0.9, 0.45) * km_k)
+vans <- data.frame(fleet, km_k, breakdowns)
+
+vans$rate <- vans$breakdowns / vans$km_k
+print(vans[c(3, 18), ], digits = 3)
+#>     fleet km_k breakdowns rate
+#> 3  diesel  0.6          2 3.33
+#> 18 diesel  3.8          4 1.05
+m_lm <- lm(rate ~ fleet, data = vans)
+round(c(diesel = coef(m_lm)[[1]], hybrid = sum(coef(m_lm))), 3)
+#> diesel hybrid 
+#>  1.138  0.443
+round(tapply(vans$rate, vans$fleet, sd), 3)
+#> diesel hybrid 
+#>  0.901  0.212
+```
+
+Here `coef(m_lm)[[1]]` strips the name to pull the diesel intercept, and `sum(coef(m_lm))` adds the intercept plus the `fleethybrid` shift to get hybrid's mean rate. Three problems break `lm(rate ~ ...)`:
+
+1. **Equal weights:** row 3 (`rate = 3.33`) counts like row 18 (`1.05`); `+1` breakdown adds `+1.67` on `0.6`k km vs `+0.26` on `3.8`k km, pulling diesel to **1.138** (17.1% above the offset model's diesel rate of **0.972**).
+2. **Unequal variance:** diesel's SD (**0.901**) is **4.26 times wider** than hybrid's (**0.212**) (from unrounded SDs; `0.901 / 0.212 = 4.25` from the rounded values), violating equal variance.
+3. **Impossible values:** with continuous predictors, a straight line can predict negative rates below `0`.
+
+=== step === quiz
+## Check: Match Each Approach to Its Outcome
+
+Match each modeling choice on the left to what it produces when exposure varies widely across units.
+
+::match {"gate":true, "prompt":"Pair each modeling approach with the result it creates.", "pairs":[["Raw counts (no exposure)","Confuses longer mileage with higher risk"],["Free log(exposure) slope","Slope drifts from 1 and distorts rate ratio"],["lm() on y / exposure","Treats noisy short windows like long ones"],["offset(log(exposure))","Locks slope at 1 and recovers true IRR"]], "ok":"All four matched: only offset(log(exposure)) fixes the scaling at 1 and weights each unit by its exposure.", "no":"Focus on what each approach does to exposure: ignores it, lets its slope float, weights noisy ratios equally, or locks the slope at 1."}
+::hint Raw counts omit exposure altogether, so longer trips look riskier.
+::hint Naive ratios give a 600-km van the same influence as a 3,800-km van.
+
+=== step === concept
+## Predicting Rates and Custom Windows
+
+Now that `offset()` is clearly the right choice, use the Oakridge model `m_off` with `predict()` to answer two kinds of questions: standardized rates and custom-window counts. Pass a new data frame via `newdata` containing the `km_k` window you care about, and set `type = "response"` so R returns expected breakdowns instead of log-scale values.
+
+- Set `km_k = 1` for a **standardized rate per 1,000 km**.
+- Set `km_k = 10` for **expected breakdowns in a 10,000 km quarter**.
+- Pass each van's actual planned distance (such as `2` vs `10`) for **window-specific expected counts**.
+
+```r
+# Predict standardized rates (1k km) and custom exposure windows
+set.seed(63)
+fleet <- rep(c("diesel", "hybrid"), each = 24)
+km_k <- c(round(runif(24, 0.5, 4.0), 1), round(runif(24, 5.0, 15.0), 1))
+breakdowns <- rpois(48, lambda = ifelse(fleet == "diesel", 0.9, 0.45) * km_k)
+vans <- data.frame(fleet, km_k, breakdowns)
+
+m_off <- glm(breakdowns ~ fleet + offset(log(km_k)), family = poisson, data = vans)
+windows <- data.frame(
+  fleet = c("diesel", "hybrid", "diesel", "hybrid", "diesel", "hybrid"),
+  km_k = c(1, 1, 10, 10, 2, 10)
+)
+windows$expected <- round(predict(m_off, newdata = windows, type = "response"), 3)
+windows
+#>    fleet km_k expected
+#> 1 diesel    1    0.972
+#> 2 hybrid    1    0.436
+#> 3 diesel   10    9.717
+#> 4 hybrid   10    4.358
+#> 5 diesel    2    1.943
+#> 6 hybrid   10    4.358
+```
+
+- Rows 1 and 2 (`km_k = 1`): standardized rates are **0.972** for diesel and **0.436** for hybrid per 1,000 km.
+- Rows 3 and 4 (`km_k = 10`): multiply the exposure window by `10`, and expected breakdowns jump exactly 10-fold to **9.717** and **4.358** per 10,000 km.
+- Rows 5 and 6 (custom plan matching the opening story): a diesel van scheduled for **2,000** km expects **1.943** breakdowns, while a hybrid van scheduled for **10,000** km expects **4.358**. Both numbers agree: hybrid is safer per kilometer, yet still expects more total shop visits because it drives five times farther.
+
+=== step === concept
+## Formula offset() vs Argument offset =
+
+R lets you supply an offset either inside the formula (`+ offset(log(km_k))`) or as a separate argument (`offset = log(km_k)`). Both fit the exact same model, yet they behave differently when `km_k` is omitted from `newdata`.
+
+```r
+# Compare formula offset() vs the separate offset = argument
+set.seed(63)
+fleet <- rep(c("diesel", "hybrid"), each = 24)
+km_k <- c(round(runif(24, 0.5, 4.0), 1), round(runif(24, 5.0, 15.0), 1))
+breakdowns <- rpois(48, lambda = ifelse(fleet == "diesel", 0.9, 0.45) * km_k)
+vans <- data.frame(fleet, km_k, breakdowns)
+
+m_form <- glm(breakdowns ~ fleet + offset(log(km_k)), family = poisson, data = vans)
+m_arg <- glm(breakdowns ~ fleet, family = poisson, offset = log(km_k), data = vans)
+round(coef(m_form) - coef(m_arg), 6)
+#> (Intercept) fleethybrid 
+#>           0           0
+```
+
+- `coef(m_form) - coef(m_arg)` prints **0** and **0**: identical estimates.
+- **Prefer the formula form.** When `km_k` also exists in the workspace as a standalone vector, forgetting `km_k` inside `newdata` (such as a 2-row diesel/hybrid table) makes `predict(m_arg, ...)` silently return **48 predictions with no warning** by recycling the 2 fleet rates across all 48 global `km_k` values (not even matching `fitted(m_arg)`). By contrast, `offset(log(km_k))` in the formula stops immediately with an error (`variable lengths differ`, or `object 'km_k' not found` when `km_k` only lives inside `vans`).
+
+=== step === concept
+## Changing Exposure Units
+
+Changing exposure units (for example, measuring distance in single `km` instead of thousands of `km_k`) shifts only the intercept without touching the rate ratio.
+
+```r
+# Compare exposure in single km vs thousands of km (km_k)
+set.seed(63)
+fleet <- rep(c("diesel", "hybrid"), each = 24)
+km_k <- c(round(runif(24, 0.5, 4.0), 1), round(runif(24, 5.0, 15.0), 1))
+breakdowns <- rpois(48, lambda = ifelse(fleet == "diesel", 0.9, 0.45) * km_k)
+vans <- data.frame(fleet, km_k, breakdowns)
+
+m_form <- glm(breakdowns ~ fleet + offset(log(km_k)), family = poisson, data = vans)
+vans$km <- vans$km_k * 1000
+m_km <- glm(breakdowns ~ fleet + offset(log(km)), family = poisson, data = vans)
+int_diff <- coef(m_km)[[1]] - coef(m_form)[[1]]
+round(c(int_diff = int_diff, minus_log1000 = -log(1000), irr_km = exp(coef(m_km)[[2]])), 4)
+#>      int_diff minus_log1000        irr_km 
+#>       -6.9078       -6.9078        0.4485
+```
+
+- Because `log(1000 * km_k) = log(1000) + log(km_k)`, changing units shifts the intercept by exactly `-log(1000) = -6.9078` (the rate per 1 km is 1/1,000th the rate per 1,000 km).
+- `irr_km` stays identical to the `km_k` rate ratio (**0.4485**, rounded earlier to `0.449`).
+
+=== step === quiz
+## Check: Pick the Valid Rate-Modeling Practices
+
+Select every statement that is **true** when fitting and predicting from a Poisson rate GLM.
+
+::multi-select {"correct":[1,2], "gate":true, "ok":"Spot on: formula offset() protects predict() calls, and setting exposure to 10 in newdata returns expected counts for a 10-unit window.", "no":"Remember two facts: log(0) is -Inf (so zero-exposure rows fail), and rescaling exposure shifts only the intercept, never the IRR."}
+- Putting offset(log(exposure)) inside the formula forces predict() to require the exposure column in newdata.
+- Setting the exposure column to 10 in newdata predicts expected counts for a 10-unit window when type = "response".
+- Keeping rows where exposure equals 0 safely tells R that the true rate is zero.
+- Changing exposure from kilometers to thousands of kilometers changes the incidence rate ratio.
+::hint Check what log(0) returned earlier, and compare irr_km (0.4485) with the km_k rate ratio (0.449).
+::hint Two of the four statements are true.
+
+=== step === tryit
+## Try It: Predict a 5,000-Hour Window
+
+Back at the outpatient clinics, `m_clinic` is already fitted with `hours_k` measured in thousands of staff-hours. Build `new_win` containing `shift = c("day", "night")` and `hours_k` set to **5** (for a **5,000**-hour window), then predict expected injuries on the count scale (`type = "response"`).
+
+```r
+# Predict expected injuries per 5,000 staff-hours (hours_k = 5)
+clinics <- data.frame(
+  shift = c("day", "day", "day", "day", "day", "day",
+            "night", "night", "night", "night", "night", "night"),
+  hours_k = c(8.0, 10.0, 12.0, 9.0, 11.0, 10.0,
+              2.0, 1.5, 2.5, 1.0, 2.0, 3.0),
+  injuries = c(3, 7, 5, 2, 8, 5,
+               1, 3, 2, 2, 1, 6)
+)
+m_clinic <- glm(injuries ~ shift + offset(log(hours_k)), family = poisson, data = clinics)
+
+new_win <- data.frame(shift = c("day", "night"), hours_k = ____)
+pred_5k <- predict(m_clinic, ____)
+round(pred_5k, 2)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(m_clinic|new_win|pred_5k)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:pred_5k[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bnew_win\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*new_win[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*new_win[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:base::)?data\\.frame\\s*[(]\\s*(?:shift\\s*=\\s*c\\s*[(]\\s*(?:\"day\"|'day')\\s*,\\s*(?:\"night\"|'night')\\s*[)]\\s*,\\s*hours_k\\s*=\\s*(?:c\\s*[(]\\s*5(?:\\.0+)?\\s*,\\s*5(?:\\.0+)?\\s*[)]|rep\\s*[(]\\s*5(?:\\.0+)?\\s*,\\s*2\\s*[)]|5(?:\\.0+)?)|hours_k\\s*=\\s*(?:c\\s*[(]\\s*5(?:\\.0+)?\\s*,\\s*5(?:\\.0+)?\\s*[)]|rep\\s*[(]\\s*5(?:\\.0+)?\\s*,\\s*2\\s*[)]|5(?:\\.0+)?)\\s*,\\s*shift\\s*=\\s*c\\s*[(]\\s*(?:\"day\"|'day')\\s*,\\s*(?:\"night\"|'night')\\s*[)])\\s*[)])\\s*[)]|(?:(?:base::)?data\\.frame\\s*[(]\\s*(?:shift\\s*=\\s*c\\s*[(]\\s*(?:\"day\"|'day')\\s*,\\s*(?:\"night\"|'night')\\s*[)]\\s*,\\s*hours_k\\s*=\\s*(?:c\\s*[(]\\s*5(?:\\.0+)?\\s*,\\s*5(?:\\.0+)?\\s*[)]|rep\\s*[(]\\s*5(?:\\.0+)?\\s*,\\s*2\\s*[)]|5(?:\\.0+)?)|hours_k\\s*=\\s*(?:c\\s*[(]\\s*5(?:\\.0+)?\\s*,\\s*5(?:\\.0+)?\\s*[)]|rep\\s*[(]\\s*5(?:\\.0+)?\\s*,\\s*2\\s*[)]|5(?:\\.0+)?)\\s*,\\s*shift\\s*=\\s*c\\s*[(]\\s*(?:\"day\"|'day')\\s*,\\s*(?:\"night\"|'night')\\s*[)])\\s*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*pred_5k[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?predict\\s*[(]\\s*m_clinic\\s*,\\s*(?:(?:newdata\\s*=\\s*)?new_win\\s*,\\s*type\\s*=\\s*(?:\"response\"|'response')|type\\s*=\\s*(?:\"response\"|'response')\\s*,\\s*newdata\\s*=\\s*new_win)\\s*[)])\\s*[)]|(?:(?:stats::)?predict\\s*[(]\\s*m_clinic\\s*,\\s*(?:(?:newdata\\s*=\\s*)?new_win\\s*,\\s*type\\s*=\\s*(?:\"response\"|'response')|type\\s*=\\s*(?:\"response\"|'response')\\s*,\\s*newdata\\s*=\\s*new_win)\\s*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done: over an equal 5,000-hour window, day shifts expect 2.50 injuries while night shifts expect 6.25.", "no":"Set hours_k = c(5, 5) in thousands of hours, and pass newdata = new_win with type = \"response\" inside predict()."}
+::hint Remember hours_k is already in thousands of hours, so 5,000 hours is 5 (not 5000).
+::hint Inside predict(), add both newdata = new_win and type = "response".
+::solution
+```r
+# Predict expected injuries per 5,000 staff-hours (hours_k = 5)
+clinics <- data.frame(
+  shift = c("day", "day", "day", "day", "day", "day",
+            "night", "night", "night", "night", "night", "night"),
+  hours_k = c(8.0, 10.0, 12.0, 9.0, 11.0, 10.0,
+              2.0, 1.5, 2.5, 1.0, 2.0, 3.0),
+  injuries = c(3, 7, 5, 2, 8, 5,
+               1, 3, 2, 2, 1, 6)
+)
+m_clinic <- glm(injuries ~ shift + offset(log(hours_k)), family = poisson, data = clinics)
+
+new_win <- data.frame(shift = c("day", "night"), hours_k = c(5, 5))
+pred_5k <- predict(m_clinic, newdata = new_win, type = "response")
+round(pred_5k, 2)
+#>    1    2 
+#> 2.50 6.25
+```
 
 === step === concept
 ## References
 
-::prose-only a list of citations carries no visualizable concept
+::prose-only the sources are text, not a visual
 
-- [Regression Analysis of Count Data, 2nd edition](https://www.cambridge.org/core/books/regression-analysis-of-count-data/introduction/B75A323D25241D7B4F9C9AE735666827) - Cameron, A.C. and Trivedi, P.K. (2013), Cambridge University Press. The standard reference for rate models and offsets in count regression.
-- [Generalized Linear Models, 2nd edition](https://doi.org/10.1201/9780203753736) - McCullagh, P. and Nelder, J.A. (1989), Chapman and Hall/CRC. Defines the offset term inside the GLM linear predictor.
-- [Categorical Data Analysis, 3rd edition](https://doi.org/10.1002/0471249688) - Agresti, A. (2012), Wiley. Poisson regression for rate data with varying exposure.
-- [glm() documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html) - R Core Team, base R `stats` package, including the `offset()` function used inside a model formula.
-- [Poisson Regression, R Data Analysis Examples](https://stats.oarc.ucla.edu/r/dae/poisson-regression/) - UCLA Office of Advanced Research Computing, a worked R example using offsets.
+- [R stats::offset() Manual](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/offset.html) - official specification for locking a term's coefficient at 1 inside a model formula.
+- [R stats::glm() Manual](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html) - formula interface, `family = poisson`, and the separate `offset` argument.
+- [UCLA OARC: Poisson Regression in R](https://stats.oarc.ucla.edu/r/dae/poisson-regression/) - applied guide to fitting Poisson GLMs, interpreting incidence rate ratios, and checking dispersion.
+- [Penn State STAT 504: Analysis of Discrete Data](https://online.stat.psu.edu/stat504/) - background on count GLMs, rate modeling, and offsets for unequal observation windows.
 
 === step === complete
-## From naive counts to a rate you can trust
+## Lesson Complete
 
-Three fits, three different answers, all on the same twenty machines. The naive model, fit on raw breakdown counts with no exposure term, found nothing, p = 0.917. The offset model, adding `log(hours)` with its coefficient fixed at 1, found old machines breaking down 3.29 times as often per hour as new ones, p < 0.001. The floated model, which let that same term estimate its own coefficient, lost the result again, p = 0.954, because type and hours were too tangled up for both to keep their own coefficients at once.
+You can now turn a Poisson count GLM into a true incidence-rate model using `offset(log(exposure))`, explain why locking the slope at `1` gives a rate equation, and read `exp(coef)` as incidence rate ratios.
 
-Whenever an outcome arrives as "how many" rather than a rate already computed for you, and the units being compared were not all watched for the same stretch of time, population or traffic, check for exposure before you trust the raw count.
+You also know how to avoid modeling raw counts, leaving `log(exposure)` unconstrained, or fitting `lm()` to naive ratios, and how to predict standardized rates or custom windows with `predict(..., newdata = ..., type = "response")`.
