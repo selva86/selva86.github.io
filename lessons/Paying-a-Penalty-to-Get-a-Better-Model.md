@@ -1,454 +1,612 @@
 ---
 title: "Regression Modeling Strategies Lesson 4: Regularization: Ridge and Lasso Regression"
-catalog_blurb: "Why ridge and lasso trade a little bias for a lot less variance."
-description: "Ridge and lasso add a penalty to regression, trading a small amount of bias for a large cut in variance, winning on prediction error for new apartments."
-keywords: "ridge regression, lasso regression, regularization, L1 penalty, L2 penalty, bias-variance tradeoff, cross-validation, glmnet, coefficient shrinkage, feature selection, R"
-post_type: "LESSON"
+slug: "Paying-a-Penalty-to-Get-a-Better-Model"
 curriculum_id: "4.70.4"
-webr: true
-mathjax: true
-lesson_access: "pro"
 course_id: "res-model-strategy"
 course_title: "Regression Modeling Strategies"
 course_lesson: "4"
 course_total: "7"
 course_landing: "Regression-Modeling-Strategies-Course.html"
-course_next: "Measuring-How-Optimistic-Your-Model-Is.html"
 course_prev: "Choosing-Interactions-Before-You-Look.html"
+course_next: "Measuring-How-Optimistic-Your-Model-Is.html"
+post_type: "LESSON"
+lesson_access: "pro"
+webr: true
+mathjax: true
+target_minutes: "15"
+catalog_blurb: "Trade slight bias for steadier test predictions using ridge and lasso."
+description: "Learn why correlated predictors break ordinary least squares, how ridge (L2) and lasso (L1) penalties stabilize slopes, and how to tune lambda with K-fold cross-validation in base R."
 ---
 
 === step === cover
 ## Regularization: Ridge and Lasso Regression
 
-Today let's understand how ridge and lasso regression trade a little bias for a large cut in variance, and why that usually wins once you are predicting on apartments you have not seen yet.
+<img src="www/lesson-scenes/Paying-a-Penalty-to-Get-a-Better-Model.webp" alt="Two identical glass thermometers tipped sharply off-level on a balance beam by unequal weights, with a green coiled spring holding the pivot" class="lesson-scene-img">
 
-Let's say you are a real-estate analyst in a mid-size city. You have sale records for 50 apartments that sold recently, and for each one you have 12 measured features: size in square metres, distance from the city centre in kilometres, and number of bedrooms, the 3 that genuinely move the price, plus 9 more columns that a real dataset tends to pick up along the way, columns that look plausible but carry no real relationship to price at all.
+A cold-storage warehouse engineer wants to predict daily refrigeration power (in kWh) from 14 sensors logged over 42 days. Many sensors move together: roof temperature tracks shade temperature, and two twin thermometers inside the same aisle sit one meter apart.
 
-Fit an ordinary linear regression, OLS for "ordinary least squares", on all 50 apartments using all 12 columns, and look at what comes back.
+When the engineer fits ordinary least squares, the model looks sharp on those 42 training days (average error 5.35 kWh). Yet it assigns the twin thermometers wild opposite slopes (+16.6 and -24.9 kWh per SD), and on new unseen days its error jumps to 10.03 kWh.
 
-```r
-# Build the 50-apartment data (3 real features, 9 noise features), fit OLS on all 12 and print the coefficients
-set.seed(42)
-n <- 50
-size_m2 <- round(runif(n, 40, 160))
-distance_km <- round(runif(n, 0.5, 15), 1)
-bedrooms <- sample(1:4, n, replace = TRUE)
-
-noise_mat <- matrix(round(rnorm(n * 9), 2), nrow = n, ncol = 9)
-colnames(noise_mat) <- paste0("noise_", 1:9)
-
-price <- 50 + 1.8 * size_m2 - 4 * distance_km + 10 * bedrooms + rnorm(n, 0, 15)
-price <- round(price, 1)
-apt <- data.frame(price, size_m2, distance_km, bedrooms, noise_mat)
-
-fit_ols <- lm(price ~ ., data = apt)
-coefs <- coef(fit_ols)[-1]
-round(coefs, 2)
-#>     size_m2 distance_km    bedrooms     noise_1     noise_2     noise_3 
-#>        1.82       -4.92        9.33        1.53       -2.81        1.44 
-#>     noise_4     noise_5     noise_6     noise_7     noise_8     noise_9 
-#>        0.40       -0.55       -0.85        0.55        0.17       -1.57 
-```
-
-Here are those same 12 numbers again, ranked from largest to smallest by size, with each bar's actual signed coefficient written next to it.
-
-::widget importance-bars {"items": [{"label": "bedrooms (+9.33)", "value": 9.33}, {"label": "distance_km (-4.92)", "value": 4.92}, {"label": "noise_2 (-2.81)", "value": 2.81}, {"label": "size_m2 (+1.82)", "value": 1.82}, {"label": "noise_9 (-1.57)", "value": 1.57}, {"label": "noise_1 (+1.53)", "value": 1.53}, {"label": "noise_3 (+1.44)", "value": 1.44}, {"label": "noise_6 (-0.85)", "value": 0.85}, {"label": "noise_5 (-0.55)", "value": 0.55}, {"label": "noise_7 (+0.55)", "value": 0.55}, {"label": "noise_4 (+0.40)", "value": 0.40}, {"label": "noise_8 (+0.17)", "value": 0.17}]}
-
-`bedrooms` and `distance_km`, 2 of the 3 real features, take the top two spots, no surprise there. But sitting right behind them, in third place, is `noise_2` at -2.81, a column with nothing to do with price, outranking even `size_m2`, one of the real features.
-
-That ranking is the whole problem in one picture. A column with nothing to do with price has picked up a coefficient you would not shrug off if you saw it in a report.
+How do you stop a model from throwing wild, cancelling slopes at noisy data without throwing away the sensors that help?
 
 === step === concept
-## Why more predictors can make a fit less trustworthy
+## Why Twin Sensors Make OLS Explode
 
-The fit you just saw used all 50 apartments at once. But any real sale sample is really just one particular draw of buyers and sellers. Had a different 50 apartments sold that month, the numbers would come out differently. So split your 50 apartments into two halves and refit the same model on each half separately, and see which coefficients hold up.
+To see the problem clearly, let us recreate the 42-day sensor log in R along with 200 unseen future days for honest testing. Three hidden drivers (heat, dock door traffic, and humidity) feed 12 correlated sensors, while `wind_mps` and `baro_hpa` are pure noise.
+
+Notice we put every sensor on a common one-standard-deviation ruler using `scale()` so slopes compare side by side. Here `colMeans()` returns each column's mean, and `apply(X_tr, 2, sd)` computes each column's standard deviation (`2` means across columns).
+
+We reuse training `mu_x` and `sd_x` to scale test days so future data never leaks into training. We also center `y` (`yc_tr <- y_tr - mean(y_tr)`) and add `- 1` in `lm()` to drop the zero intercept (we prove why shortly).
 
 ```r
-# Refit OLS separately on two random 25-apartment halves and compare the 12 coefficients
-set.seed(42)
-idx <- sample(1:n)
-half1 <- apt[idx[1:25], ]
-half2 <- apt[idx[26:50], ]
-
-fit_half1 <- lm(price ~ ., data = half1)
-fit_half2 <- lm(price ~ ., data = half2)
-
-round(cbind(half1 = coef(fit_half1)[-1], half2 = coef(fit_half2)[-1]), 2)
-#>             half1 half2
-#> size_m2      1.75  1.79
-#> distance_km -4.26 -5.62
-#> bedrooms    10.80  5.67
-#> noise_1      5.89 -0.41
-#> noise_2      3.95 -2.99
-#> noise_3     -0.54 -1.63
-#> noise_4     -6.21  3.55
-#> noise_5      5.27 -2.25
-#> noise_6      1.39 -4.09
-#> noise_7     -6.35  4.85
-#> noise_8     10.64 -3.97
-#> noise_9     -3.76 -1.01
+# Fit ordinary least squares on 42 days with 14 correlated sensors
+set.seed(29); n <- 242
+heat <- rnorm(n); door <- rnorm(n); humid <- rnorm(n)
+X <- cbind(
+  zone_a_temp = 18 + 2.2 * heat + rnorm(n, 0, 0.14), zone_b_temp = 18 + 2.2 * heat + rnorm(n, 0, 0.14), roof_temp = 28 + 5.0 * heat + rnorm(n, 0, 0.5), shade_temp = 22 + 3.5 * heat + rnorm(n, 0, 0.4), evap_in_temp = -12 + 1.8 * heat + rnorm(n, 0, 0.35),
+  door_open_sec = 420 + 110 * door + rnorm(n, 0, 14), bay_air_temp = 11 + 2.0 * door + 0.5 * heat + rnorm(n, 0, 0.3), pallet_moves = 95 + 22 * door + rnorm(n, 0, 5),
+  rel_humidity = 64 + 9.0 * humid + rnorm(n, 0, 1.4), dew_point = 14 + 2.8 * humid + 0.6 * heat + rnorm(n, 0, 0.3), coil_frost_mm = 3.2 + 0.8 * humid + rnorm(n, 0, 0.2),
+  fan_rpm = 1450 + 40 * heat + rnorm(n, 0, 16), wind_mps = 4.5 + rnorm(n, 0, 1.5), baro_hpa = 1013 + rnorm(n, 0, 6)
+)
+y <- 310 + 14 * heat + 10 * door + 6 * humid + rnorm(n, 0, 6.5)
+X_tr <- X[1:42, ]; y_tr <- y[1:42]; X_te <- X[43:n, ]; y_te <- y[43:n]
+mu_x <- colMeans(X_tr); sd_x <- apply(X_tr, 2, sd)
+Xs_tr <- scale(X_tr, center = mu_x, scale = sd_x); Xs_te <- scale(X_te, center = mu_x, scale = sd_x)
+yc_tr <- y_tr - mean(y_tr); ols <- lm(yc_tr ~ Xs_tr - 1)
+c(cor_twins = round(cor(X_tr[, 1], X_tr[, 2]), 3),
+  train_rmse = round(sqrt(mean((yc_tr - Xs_tr %*% coef(ols))^2)), 2),
+  test_rmse = round(sqrt(mean((y_te - (mean(y_tr) + Xs_te %*% coef(ols)))^2)), 2))
+round(coef(ols)[c(1, 2, 3, 4, 13, 14)], 2)
+#>  cor_twins train_rmse  test_rmse 
+#>      0.997      5.350     10.030 
+#> Xs_trzone_a_temp Xs_trzone_b_temp   Xs_trroof_temp  Xs_trshade_temp 
+#>            16.62           -24.93            18.80            -9.27 
+#>    Xs_trwind_mps    Xs_trbaro_hpa 
+#>            -3.37             3.68 
 ```
 
-Read the first 3 rows first. `size_m2` stays close, 1.75 against 1.79. `distance_km` stays negative in both halves, -4.26 against -5.62. `bedrooms` stays positive in both, 10.80 against 5.67, even though it moves more than the other two.
+Here `cor()` gives the twin sensors' Pearson correlation (`0.997`), and **RMSE (root mean squared error)** is typical prediction error in kWh.
 
-Now read the 9 rows below them. 7 of the 9 noise coefficients flip sign between the two halves. `noise_8` is the most dramatic: plus 10.64 in the first half, almost as large as that same half's own `bedrooms` coefficient of 10.80, and minus 3.97 in the second half.
-
-A coefficient that size, on a column with no real relationship to price, is not a fluke of one bad half. It is what happens whenever you ask 25 or 50 rows of data to pin down 12 coefficients at once: some of that noise ends up looking like signal, and which noise looks like signal changes completely depending on which apartments you happened to sample.
-
-This is the bias-variance trade, and it is worth defining precisely. An estimator is biased if, averaged over many samples, it misses the true value. OLS is not biased in that sense: averaged over endless different 50-apartment samples, its coefficients would land on the truth. But an estimator can be unbiased on average and still be a poor estimator on any one sample, because its variance, how much it swings from sample to sample, is too large, and that is exactly what the noise coefficients just showed you: correct on average, useless on this one sample.
+Notice `zone_a_temp` (`+16.62`) and `zone_b_temp` (`-24.93`) cancel hard, `roof_temp` (`18.80`) and `shade_temp` (`-9.27`) offset too, and pure noise draws nonzero slopes (`wind_mps = -3.37`, `baro_hpa = 3.68`). Chasing noise nearly doubles RMSE from `5.35` to `10.03 kWh` on new days.
 
 === step === concept
-## What a penalty adds to the fitting objective
+## A Two-Number Penalty Trace
 
-OLS has one job: pick the coefficients that make the residual sum of squares, RSS, as small as possible. RSS is just the sum, over all 50 apartments, of each apartment's squared prediction error. OLS does not care how large the coefficients are, only how small the errors are.
+Before touching any formula, test the idea on just two twin thermometers whose slopes ($\beta$) need a combined weight near `+2`. Measure training fit using **SSE (sum of squared errors)**, and compare a wild cancelling pair against a calm pair when we charge a price of `lambda = 1` for the sum of squared slopes:
 
-Ridge and lasso add a second term to that objective: a penalty that grows with the size of the coefficients.
+| Candidate slopes | Training SSE | Sum of squared slopes | Total cost ($\text{SSE} + \lambda \sum \beta^2$) |
+|---|---|---|---|
+| Wild: `(20, -18)` | `50` | `20^2 + (-18)^2 = 724` | `50 + 1 * 724 = 774` |
+| Calm: `(1, 1)` | `56` | `1^2 + 1^2 = 2` | `56 + 1 * 2 = 58` |
 
-Ridge minimizes:
+The wild pair barely beats the calm pair on training error (`50` vs `56`). Once we charge a fee for big slopes, the calm pair wins easily (`58` vs `774`).
 
-\[ \text{RSS} + \lambda \sum_{j=1}^{12} \beta_j^2 \]
-
-Lasso minimizes:
-
-\[ \text{RSS} + \lambda \sum_{j=1}^{12} |\beta_j| \]
-
-The term added to RSS is called the L2 penalty for ridge, built from the squared coefficients, and the L1 penalty for lasso, built from the absolute coefficients. Lambda controls how much that penalty matters. At lambda = 0, the penalty term vanishes and both objectives collapse back to plain OLS. As lambda rises, holding a coefficient away from zero costs more, so the fit that minimizes RSS plus the penalty settles on smaller coefficients than OLS would.
-
-Let's see that trade with real numbers. Fit OLS using just the 3 real features, and compute both penalty terms at one trial lambda.
-
-```r
-# Compute RSS, the ridge penalty and the lasso penalty at the 3-feature OLS fit
-fit_real <- lm(price ~ size_m2 + distance_km + bedrooms, data = apt)
-b <- coef(fit_real)[c("size_m2", "distance_km", "bedrooms")]
-round(b, 3)
-#>     size_m2 distance_km    bedrooms 
-#>       1.776      -5.138       9.619 
-
-rss <- sum(residuals(fit_real)^2)
-l2_penalty <- sum(b^2)
-l1_penalty <- sum(abs(b))
-round(c(RSS = rss, L2_penalty = l2_penalty, L1_penalty = l1_penalty), 2)
-#>        RSS L2_penalty L1_penalty 
-#>    9946.19     122.08      16.53 
-
-lambda <- 20
-round(c(ridge_total = rss + lambda * l2_penalty, lasso_total = rss + lambda * l1_penalty), 1)
-#> ridge_total lasso_total 
-#>     12387.7     10276.8 
-```
-
-RSS at this OLS fit is 9946.19. At lambda = 20, that fit's ridge total, RSS plus 20 times the L2 penalty, comes to 12387.7, and its lasso total comes to 10276.8. OLS never minimized these totals.
-
-It only minimized RSS. But ridge and lasso minimize the total, so a smaller coefficient vector can beat the OLS point on that total, even while scoring a slightly worse RSS.
-
-Here is one that does, by shaving the `bedrooms` coefficient down a little and leaving the other two alone.
-
-```r
-# A smaller candidate vector: shave 0.2 off the bedrooms coefficient, leave size and distance alone
-b_small <- b
-b_small["bedrooms"] <- b_small["bedrooms"] - 0.2
-
-xmeans <- colMeans(apt[, c("size_m2", "distance_km", "bedrooms")])
-b0_small <- mean(apt$price) - sum(xmeans * b_small)
-fitted_small <- b0_small + as.matrix(apt[, c("size_m2", "distance_km", "bedrooms")]) %*% b_small
-rss_small <- sum((apt$price - fitted_small)^2)
-l2_small <- sum(b_small^2)
-l1_small <- sum(abs(b_small))
-round(c(RSS = rss_small, L2_penalty = l2_small, L1_penalty = l1_small), 2)
-#>       RSS L2_penalty L1_penalty 
-#>   9948.93     118.27      16.33 
-
-round(c(ridge_total = rss_small + lambda * l2_small, lasso_total = rss_small + lambda * l1_small), 1)
-#> ridge_total lasso_total 
-#>     12314.3     10275.6 
-```
-
-RSS went up, from 9946.19 to 9948.93, a rise of less than 3 out of nearly 10,000. But both totals went down: the ridge total fell from 12387.7 to 12314.3, and the lasso total fell from 10276.8 to 10275.6. A tiny step away from the OLS point, in exactly this direction, buys more in penalty than it costs in RSS. That is what minimizing `RSS + lambda * penalty` is actually choosing: not the smallest RSS, but the smallest total.
-
-=== step === widget
-## Watching every coefficient shrink as the penalty grows
-
-Ridge and lasso do not pick one lambda and stop. They fit a whole path: one set of 12 coefficients for every value of lambda, from close to 0 (almost no penalty, almost OLS) up to very large (every coefficient pulled hard toward 0). The R package `glmnet` does exactly this.
-
-```r
-# Fit the ridge (alpha = 0) and lasso (alpha = 1) paths on the 12-feature apartment data
-library(glmnet)
-X <- model.matrix(price ~ . , data = apt)[, -1]   # the 12 predictor columns, intercept dropped
-y <- apt$price
-
-fit_ridge <- glmnet(X, y, alpha = 0)
-fit_lasso <- glmnet(X, y, alpha = 1)
-
-round(as.matrix(coef(fit_lasso, s = 40)), 2)
-#>                s=40
-#> (Intercept) 168.01
-#> size_m2       0.68
-#> distance_km   0.00
-#> bedrooms      0.00
-#> noise_1       0.00
-#> noise_2       0.00
-#> noise_3       0.00
-#> noise_4       0.00
-#> noise_5       0.00
-#> noise_6       0.00
-#> noise_7       0.00
-#> noise_8       0.00
-#> noise_9       0.00
-
-round(as.matrix(coef(fit_lasso, s = 10)), 2)
-#>               s=10
-#> (Intercept) 86.63
-#> size_m2      1.51
-#> distance_km -2.85
-#> bedrooms     3.66
-#> noise_1      0.00
-#> noise_2      0.00
-#> noise_3      0.00
-#> noise_4      0.00
-#> noise_5      0.00
-#> noise_6      0.00
-#> noise_7      0.00
-#> noise_8      0.00
-#> noise_9      0.00
-
-round(as.matrix(coef(fit_lasso, s = 1)), 2)
-#>                s=1
-#> (Intercept) 60.60
-#> size_m2      1.76
-#> distance_km -4.72
-#> bedrooms     8.77
-#> noise_1      0.00
-#> noise_2     -1.53
-#> noise_3      0.42
-#> noise_4      0.00
-#> noise_5      0.00
-#> noise_6      0.00
-#> noise_7      0.00
-#> noise_8      0.00
-#> noise_9     -1.61
-```
-
-At lambda = 40, the penalty is so strong that only `size_m2` survives, and even it is pulled down to 0.68 from its OLS value of 1.82. At lambda = 10, 3 coefficients survive: `size_m2`, `distance_km` and `bedrooms`, the 3 real features, every noise feature already at exactly 0. At lambda = 1, the penalty is light enough that 2 of the 9 noise features sneak back in, `noise_2` and `noise_9`, alongside the 3 real ones.
-
-That middle row, at lambda = 10, is worth sitting with. Lasso did not just shrink the coefficients. It picked out the 3 real features and zeroed out every single noise feature, with no one telling it which 3 were real.
-
-The widget below runs the same mechanics on a smaller, built-in dataset of its own: 6 predictors, 3 real and 3 noise, on 200 rows, not the 50 apartments. Drag its lambda slider and watch what you just saw in code happen continuously, for both ridge and lasso, as the penalty rises from weak to strong.
-
-::widget coef-path {}
-
-Drag the slider on the lasso side and the widget's own readout says it plainly: lasso drives weak coefficients to exactly zero. Switch to ridge, and the readout changes: all 6 shrink, none vanish, the identical contrast you just read off the apartment data in code.
-
-=== step === concept
-## Why lasso can land on exactly zero and ridge cannot
-
-Here is the geometric reason lasso hits exactly 0 and ridge does not. Picture the penalty as a budget. Lasso's budget region, built from the sum of absolute values, is shaped like a diamond with its corners sitting right on the axes. Ridge's budget region, built from the sum of squares, is a circle, smooth all the way around with no corners anywhere.
-
-Minimizing RSS subject to a budget means finding where the best-fit point first touches that budget's boundary. A diamond has corners, and a corner is exactly where one coefficient equals 0 while the others do not. Because the diamond has corners and the circle does not, the best-fit point is far more likely to land on one of the diamond's corners than on any single point of the circle's smooth edge. That is the entire mechanical reason lasso can set a coefficient to exactly 0 and ridge, geometrically, cannot.
-
-You already saw this in code. Count how many of the 12 coefficients are exactly 0 for each fit, at the same lambda = 10.
-
-```r
-# Count exactly-zero coefficients for lasso vs ridge at the same lambda
-lasso10 <- as.matrix(coef(fit_lasso, s = 10))
-ridge10 <- as.matrix(coef(fit_ridge, s = 10))
-sum(lasso10 == 0)
-#> [1] 9
-sum(ridge10 == 0)
-#> [1] 0
-
-round(ridge10, 2)
-#>                s=10
-#> (Intercept)   81.40
-#> size_m2        1.52
-#> distance_km   -4.04
-#> bedrooms       9.12
-#> noise_1       -2.95
-#> noise_2       -2.15
-#> noise_3        1.13
-#> noise_4       -0.14
-#> noise_5        1.57
-#> noise_6        0.59
-#> noise_7        0.27
-#> noise_8       -0.87
-#> noise_9       -3.56
-```
-
-9 of lasso's 12 coefficients are exactly 0 at this lambda, the 9 noise features. 0 of ridge's 12 are 0. Every single noise feature still has a nonzero ridge coefficient, some of them, like `noise_1` at -2.95, not even small.
-
-[KEY INSIGHT]
-Ridge keeps every feature, shrunk. Lasso drops some features out completely. That difference is purely about the shape of the penalty, not about which one is "better" at spotting real effects.
+That fee is called **regularization**: we add a **penalty** controlled by a tuning knob called **lambda** ($\lambda \ge 0$) so the fitter prefers smaller, steadier slopes over wild cancellation.
 
 === step === quiz
-## Quick check: which penalty hits exactly zero?
+## Check: What Zero Penalty Gives Back
 
-A lambda = 10 penalty is applied to the apartment data's 12 features, same as the path you just read off in code.
+Look at the two-thermometer cost formula $\text{SSE} + \lambda \sum \beta^2$ from the previous step. What happens when you dial $\lambda$ all the way down to `0`?
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Ridge, because a large enough lambda eventually drives every coefficient to zero. ::no
-- Lasso, because its penalty's corners let the best fit land exactly on a coefficient of zero, something ridge's smooth, round penalty never does. ::ok Right. The diamond-shaped lasso budget has corners on the axes; a round ridge budget does not. That is the whole mechanical reason, nothing about which features matter more.
-- Both reach exactly zero at a high enough lambda; lasso just gets there first. ::no
-- Neither; a coefficient only becomes exactly zero if you remove that feature before fitting. ::no Ridge and lasso both work on all 12 features without removing any beforehand. Only lasso's diamond-shaped penalty has corners on the axes, which is where a coefficient can land at exactly zero; ridge's round penalty has no corners, so it shrinks every coefficient without ever zeroing one out.
-
-=== step === concept
-## Choosing the penalty strength by cross-validation
-
-Every lambda value in the path you saw is a different model. Lambda = 1 keeps almost everything; lambda = 40 keeps almost nothing. Picking one by eye, by looking at which coefficients "look right," defeats the whole point: you would be putting your own judgment back into a problem you built this machinery to avoid.
-
-Cross-validation picks lambda using only prediction error, the way you would actually use the model. Split the 50 apartments into k equally sized folds, say k = 10. Fit the model on 9 of those folds and measure its prediction error on the 1 fold you held out.
-
-Rotate which fold is held out until every fold has had its turn, then average the 10 error scores. Do that at every lambda in the grid, and you get one average error per lambda. The lambda with the lowest average error is your best single guess; a flatter, simpler lambda one standard error above it is the more cautious pick.
-
-`cv.glmnet()` runs that whole rotation automatically, for lasso by default.
-
-```r
-# Run 10-fold cross-validation to choose lambda for the lasso fit
-set.seed(42)
-cvfit <- cv.glmnet(X, y, alpha = 1)
-round(cvfit$lambda.min, 3)
-#> [1] 1.884
-round(cvfit$lambda.1se, 3)
-#> [1] 3.966
-
-plot(cvfit)
-```
-
-`lambda.min`, 1.884, is the lambda with the lowest average cross-validated error. `lambda.1se`, 3.966, is a larger, more cautious lambda, one standard error above that minimum, favouring a simpler model that is barely worse. Read off how many coefficients survive at each.
-
-```r
-# Count nonzero coefficients at lambda.min and at lambda.1se
-coef_min <- coef(cvfit, s = "lambda.min")
-sum(coef_min != 0) - 1
-#> [1] 5
-coef_1se <- coef(cvfit, s = "lambda.1se")
-sum(coef_1se != 0) - 1
-#> [1] 3
-```
-
-At `lambda.min`, 5 of the 12 features survive. At `lambda.1se`, only 3, which turn out to be exactly the 3 real features: `size_m2`, `distance_km` and `bedrooms`. The curve you just plotted shows why: average error is close to flat across a wide stretch of lambda, so a more cautious, simpler lambda barely costs anything in prediction error while cutting 2 more noise features loose.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"With lambda equal to 0, the penalty term vanishes completely, leaving ordinary least squares minimizing SSE alone.", "no":"Plug lambda = 0 into SSE + lambda times sum of squared slopes to see what stays behind."}
+- Every slope is forced straight to zero.
+- The penalty disappears, giving ordinary least squares back.
+- Only the largest slope gets shrunk toward zero.
+::hint Try multiplying the sum of squared slopes by 0 in the cost table from the last step.
 
 === step === concept
-## The cost: a penalized coefficient is not an ordinary estimate
+## Trading a Little Bias for Less Variance
 
-Look back at `lambda.min`'s survivors: `size_m2`, `distance_km`, `bedrooms`, `noise_2` and `noise_9`. Two noise features made it through. That is not a bug in cross-validation; with only 50 apartments and 9 noise features, a couple of them will look just useful enough to survive, at whichever lambda minimizes average error.
+Compare ordinary least squares against a squared-slope penalty called **ridge** ($\lambda = 5$, which we will compute in code shortly) on our cold-storage days:
 
-Here is the part that is easy to miss. Having picked those 5 survivors, it is tempting to refit plain OLS using only them and read off standard errors and p-values, the way you always would. Refit plain OLS using just those 5 columns, and look at what its p-values report.
+| Model on cold-storage days | Train RMSE (kWh) | Test RMSE (kWh) | Sum of squared slopes |
+|---|---|---|---|
+| OLS ($\lambda = 0$) | `5.35` | `10.03` | `1814.4` |
+| Ridge ($\lambda = 5$) | `5.85` | `8.09` | `92.8` |
 
-```r
-# Refit plain OLS using only the 5 features lasso kept nonzero at lambda.min
-fit_survivors <- lm(price ~ size_m2 + distance_km + bedrooms + noise_2 + noise_9, data = apt)
-round(summary(fit_survivors)$coefficients, 3)
-#>             Estimate Std. Error t value Pr(>|t|)
-#> (Intercept)   57.080      8.664   6.588    0.000
-#> size_m2        1.787      0.059  30.322    0.000
-#> distance_km   -4.891      0.542  -9.031    0.000
-#> bedrooms       9.362      1.874   4.996    0.000
-#> noise_2       -2.604      2.501  -1.041    0.303
-#> noise_9       -2.001      2.167  -0.924    0.361
-```
+Training error rose by just `0.50 kWh`, while error on 200 unseen days fell by `1.94 kWh`. Shrinking the total squared slope size from `1814.4` down to `92.8` stopped the model from memorizing noise.
 
-[WARNING]
-Those p-values are not trustworthy, even though the code ran without any error. They were computed as if these 5 columns were chosen before you ever looked at price, when in fact lasso searched all 12 columns against this same price data and kept the 5 that happened to help most. The formula behind a p-value assumes no such search took place. Reporting these numbers as ordinary evidence repeats the same mistake as hunting through predictors and testing the survivors on the data that picked them.
+Why does paying a penalty help on *future* days? Ordinary least squares is unbiased on average, yet with 14 correlated sensors and only 42 days its slopes swing wildly from sample to sample. That instability is **high variance**.
 
-There is a second reason a penalized coefficient is not an ordinary estimate, true even for `size_m2`, `distance_km` and `bedrooms`, the 3 real features. Ridge and lasso shrink every coefficient toward 0 on purpose, to cut variance. A shrunk coefficient is, by construction, biased toward 0, so it is no longer an unbiased estimate of the true effect and should not be reported the way an OLS coefficient is.
+<img src="www/lesson-diagrams/Paying-a-Penalty-to-Get-a-Better-Model/bias-variance-damping.webp" alt="Two hanging glass thermometers on a tan frame: left swings freely along a wide dashed arc, right stays steadied between two green coiled springs" data-caption="Unpenalized slopes swing wildly across samples; a spring-like ridge penalty damps those swings, trading slight bias for lower test error." class="lesson-intuition-img">
 
-So what should you report instead? The number that does not depend on any coefficient being unbiased: cross-validated prediction error, already sitting in `cvfit` from the last step.
-
-```r
-# Report cross-validated prediction error instead of coefficient p-values
-round(min(cvfit$cvm), 2)
-#> [1] 247.81
-round(sqrt(min(cvfit$cvm)), 2)
-#> [1] 15.74
-```
-
-That 247.81 is the average squared prediction error across the held-out folds, at the best lambda. Its square root, 15.74, is in the same units as price: on an apartment this model has not seen, expect the prediction to be off by around 15.74 on average. That number is honest about what the model can do. A p-value borrowed from a search it was never meant to survive is not.
-
-=== step === widget
-## The same trade-off, applied to a group mean instead of a coefficient
-
-Step back from regression coefficients for a moment and look at a completely different setting: a hospital network with 8 clinics, each reporting its own average patient outcome. Some clinics saw many patients. Others saw only a handful. The smallest clinics' raw averages are noisy for exactly the same reason the noise coefficients earlier were noisy: too little data to pin the number down.
-
-Picture clinic E, which saw only 2 patients and reports a raw average outcome of 66, against the grand average of 50 across all 8 clinics combined. Is clinic E really running 16 points above average, or did 2 patients happen to land on the high side? With only 2 patients, you cannot tell.
-
-Partial pooling answers that by shrinking each clinic's raw average toward the grand mean, shrinking the smallest, noisiest clinics the hardest. It is fit with a mixed model, `lme4::lmer()`, and it is the identical trade you have been looking at all lesson: give up a little bias, by pulling every clinic's number away from what it actually measured, to buy a large cut in variance.
-
-The widget below runs this on its own 8-clinic dataset, not the apartment data and not ridge or lasso. The mechanics are the same: a slider moving from no pooling (trust every clinic's raw average alone) to complete pooling (collapse every clinic to one shared number), with partial pooling in between.
-
-::widget shrinkage-pool {}
-
-Pull the slider toward partial pooling and watch clinic E, the smallest one, get pulled hardest toward 50, while clinic D, which saw 40 patients, barely moves. That is shrinkage doing exactly what ridge and lasso did to the noise coefficients: trusting the data you have in proportion to how much of it there actually is.
+Adding a small penalty pulls every slope gently toward zero, introducing a little **bias**, while variance drops dramatically so total error on unseen days falls.
 
 === step === quiz
-## Quick check: reading the penalty's trade-off
+## Check: Reading the Train-Test Tradeoff
 
-::prose-only the quiz question covers the bias-variance trade on a new apartment; two short worked answers right after it cover the honest cost from the last section and the clinic widget, pulling the whole lesson together without a second gated question
+::fill-blank {"gate":true, "prompt":"Adding a gentle penalty slightly raises ___ on past data and adds a small amount of ___, in exchange for a much larger drop in ___ and lower error on ___ days.", "blanks":["training error","bias","variance","new"], "bank":["training error","bias","variance","new","correlation","intercept"], "ok":"Exactly right: regularization accepts a tiny rise in training error and bias to cut variance sharply on new data.", "no":"Think about what rose from 5.35 to 5.85 kWh, what small systematic pull shrinkage adds, and what instability drops sharply."}
+::hint Check the table comparing OLS and Ridge: train RMSE went up slightly, while test RMSE on unseen days fell by nearly 2 kWh.
 
-A new apartment comes up for sale. You have two fits ready: the plain OLS fit from the first step, and a penalized fit at a sensible lambda.
+=== step === concept
+## Why You Must Standardize First
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- The OLS fit, because it is unbiased and a penalized fit never is. ::no
-- The penalized fit, because trading a little bias for a large cut in variance usually gives a smaller prediction error on an apartment it has not seen. ::ok Right. Unbiased on average is not the same as accurate on one new apartment. The penalized fit gives up a little of that average correctness to stop overreacting to noise, and that usually wins on prediction error.
-- Whichever fit has the higher R-squared on the original 50 apartments. ::no
-- They perform identically, since both use the same 12 features. ::no
+Before computing ridge in code, remember Slide 2 scaled every sensor first: here is why. Suppose we skip `scale()` and penalize raw slopes directly. Look at the exact same door-open sensor measured in two different units when a typical busy day (one standard deviation) adds `10 kWh`:
 
-Two more scenarios worth settling before moving on, both answered already by what you have seen on this page.
+| Door sensor unit | One-SD spread | Slope needed for `+10 kWh` | Squared penalty ($\beta^2$) |
+|---|---|---|---|
+| Seconds (`door_open_sec`) | `143.93 sec` | `0.0695 kWh/sec` | `0.0048` |
+| Hours (`door_open_hrs`) | `0.0400 hrs` | `250.1 kWh/hr` | `62,557` |
 
-Suppose you refit plain OLS using only the columns lasso kept nonzero, and its p-values come back looking perfectly normal, with no error or warning anywhere. Those p-values are still not trustworthy. A clean run and a valid p-value are different things: the formula behind a p-value assumes the columns were chosen before you looked at the data, and here lasso had already searched all 12 columns against this same data to decide which 5 to keep.
+Relabeling seconds as hours makes the squared penalty **12.96 million times larger** (3,600 squared), even though nothing physical changed in the warehouse.
 
-And the 8 clinics from the partial-pooling widget: is that the same method as ridge or lasso, just applied to medical data? No, it is the same trade, shrinking an estimate toward a reference point to cut variance at the cost of some bias, but a different method. Ridge and lasso are specific to regression coefficients; partial pooling is specific to group averages.
+That is why you must **standardize** every predictor to mean `0` and standard deviation `1` using `scale()` before applying a penalty. Compute column means and SDs on the **training set only**, then reuse them to transform test days so future data never leaks into training.
 
-Recognizing the trade is the useful habit. Mixing up the methods themselves is the trap.
+You also center `y` (`y - mean(y_tr)`): when both `X` and `y` have mean `0`, the intercept drops out at `0`, so baseline power `mean(y_tr)` is left unpenalized and simply added back when predicting.
+
+=== step === concept
+## Seeing Standardization in R
+
+The block below confirms that `scale()` gives both unit versions of the door sensor the exact same standardized slope.
+
+```r
+# Prove standardization makes the penalty blind to measurement units
+set.seed(29); n <- 242
+heat <- rnorm(n); door <- rnorm(n); humid <- rnorm(n)
+door_sec <- 420 + 110 * door + rnorm(n, 0, 14)
+y_tr <- (310 + 14 * heat + 10 * door + 6 * humid + rnorm(n, 0, 6.5))[1:42]
+d_sec_tr <- door_sec[1:42]
+d_hrs_tr <- d_sec_tr / 3600
+yc_tr <- y_tr - mean(y_tr)
+z_sec <- scale(d_sec_tr, center = mean(d_sec_tr), scale = sd(d_sec_tr))
+z_hrs <- scale(d_hrs_tr, center = mean(d_hrs_tr), scale = sd(d_hrs_tr))
+c(mean_z = round(mean(z_sec), 4), sd_z = round(sd(z_sec), 4),
+  slope_sec = round(unname(coef(lm(yc_tr ~ z_sec - 1))), 3),
+  slope_hrs = round(unname(coef(lm(yc_tr ~ z_hrs - 1))), 3))
+#>    mean_z      sd_z slope_sec slope_hrs 
+#>     0.000     1.000    12.241    12.241 
+```
+
+Both `door_sec` and `door_hrs` now sit at mean `0`, SD `1`, and carry the exact same single-sensor slope (`12.241 kWh` per SD). The penalty now treats every sensor fairly regardless of its units.
+
+=== step === quiz
+## Check: The Unit-Scale Trap
+
+Predict what R prints for the ratio of squared penalties if someone converts a sensor from seconds to minutes without calling `scale()`.
+
+::predict {"correct":3, "gate":true, "code":"beta_sec <- 0.0695; beta_min <- beta_sec * 60; round(beta_min^2 / beta_sec^2)", "ok":"Right: multiplying a slope by 60 multiplies its squared L2 penalty by 60 squared, or 3600.", "no":"Remember the L2 penalty squares the slope, so a factor of 60 gets multiplied by itself."}
+- 60
+- 120
+- 3600
+::hint Square the unit conversion factor (60) to find the squared-penalty ratio.
+
+=== step === concept
+## Ridge Regression: The L2 Penalty
+
+You already computed **ridge regression** (also called **L2 regularization**) on the two-thermometer table. Across `n = 42` training days and `p = 14` standardized predictors (with centered `y`), ridge minimizes:
+
+$$\min_{\beta} \sum_{i=1}^{n} (y_i - \hat{y}_i)^2 + \lambda \sum_{j=1}^{p} \beta_j^2$$
+
+Taking the derivative and setting it to zero turns that minimization into the ridge normal equations: $(X^{\top} X + \lambda I)\beta = X^{\top} y$.
+
+To solve that system directly in base R, we use three matrix helpers:
+
+- `crossprod(X)` computes $X^T X$, and `crossprod(X, y)` computes $X^T y$.
+- `diag(p)` builds the $p \times p$ identity matrix (`1` on the diagonal, `0` elsewhere).
+- `solve(A, b)` solves the linear system $A \beta = b$.
+
+=== step === concept
+## Trace Ridge on One Sensor
+
+Before running all 14 sensors together, watch what $\lambda$ does on just one standardized sensor over 42 days. Because the sample SD uses `n - 1` in the denominator, `crossprod(x)` equals `41` (`42 - 1`).
+
+When `crossprod(x, y) = 410`, OLS gives `410 / 41 = 10`, while ridge with `lambda = 41` adds `41` to the denominator, giving `410 / (41 + 41) = 5` (exactly half):
+
+```r
+# One standardized sensor: lambda = 41 cuts the slope exactly in half
+x1 <- scale(1:42); y1 <- 10 * as.numeric(x1)
+c(xtx = round(as.numeric(crossprod(x1)), 1),
+  xty = round(as.numeric(crossprod(x1, y1)), 1),
+  ols = round(as.numeric(solve(crossprod(x1), crossprod(x1, y1))), 1),
+  ridge = round(as.numeric(solve(crossprod(x1) + 41 * diag(1), crossprod(x1, y1))), 1))
+#>   xtx   xty   ols ridge 
+#>    41   410    10     5 
+```
+
+For all `p` sensors together, adding `lambda * diag(p)` cushions the diagonal in the exact closed-form ridge solution: `solve(crossprod(X) + lambda * diag(p), crossprod(X, y))`.
+
+=== step === concept
+## Fitting Ridge on the Cold-Storage Sensors
+
+Let us define and run `ridge_fit()` on our 42-day sensor log at `lambda = 0` (OLS) versus `lambda = 5` and compare the twin thermometers and the two pure-noise weather gauges.
+
+```r
+# Compare OLS (lambda = 0) and Ridge (lambda = 5) on standardized sensors
+set.seed(29); n <- 242
+heat <- rnorm(n); door <- rnorm(n); humid <- rnorm(n)
+X <- cbind(
+  zone_a_temp = 18 + 2.2 * heat + rnorm(n, 0, 0.14), zone_b_temp = 18 + 2.2 * heat + rnorm(n, 0, 0.14), roof_temp = 28 + 5.0 * heat + rnorm(n, 0, 0.5), shade_temp = 22 + 3.5 * heat + rnorm(n, 0, 0.4), evap_in_temp = -12 + 1.8 * heat + rnorm(n, 0, 0.35),
+  door_open_sec = 420 + 110 * door + rnorm(n, 0, 14), bay_air_temp = 11 + 2.0 * door + 0.5 * heat + rnorm(n, 0, 0.3), pallet_moves = 95 + 22 * door + rnorm(n, 0, 5),
+  rel_humidity = 64 + 9.0 * humid + rnorm(n, 0, 1.4), dew_point = 14 + 2.8 * humid + 0.6 * heat + rnorm(n, 0, 0.3), coil_frost_mm = 3.2 + 0.8 * humid + rnorm(n, 0, 0.2),
+  fan_rpm = 1450 + 40 * heat + rnorm(n, 0, 16), wind_mps = 4.5 + rnorm(n, 0, 1.5), baro_hpa = 1013 + rnorm(n, 0, 6)
+)
+y <- 310 + 14 * heat + 10 * door + 6 * humid + rnorm(n, 0, 6.5)
+X_tr <- X[1:42, ]; y_tr <- y[1:42]; X_te <- X[43:n, ]; y_te <- y[43:n]
+mu_x <- colMeans(X_tr); sd_x <- apply(X_tr, 2, sd)
+Xs_tr <- scale(X_tr, center = mu_x, scale = sd_x); Xs_te <- scale(X_te, center = mu_x, scale = sd_x)
+yc_tr <- y_tr - mean(y_tr)
+ridge_fit <- function(Xm, ym, lam) {
+  b <- solve(crossprod(Xm) + lam * diag(ncol(Xm)), crossprod(Xm, ym))
+  setNames(as.numeric(b), colnames(Xm))
+}
+b_ols <- ridge_fit(Xs_tr, yc_tr, 0); b_r5 <- ridge_fit(Xs_tr, yc_tr, 5)
+round(rbind(OLS = b_ols, Ridge5 = b_r5)[, c(1, 2, 3, 13, 14)], 2)
+c(ols_test = round(sqrt(mean((y_te - (mean(y_tr) + Xs_te %*% b_ols))^2)), 2),
+  ridge_test = round(sqrt(mean((y_te - (mean(y_tr) + Xs_te %*% b_r5))^2)), 2))
+#>        zone_a_temp zone_b_temp roof_temp wind_mps baro_hpa
+#> OLS          16.62      -24.93     18.80    -3.37     3.68
+#> Ridge5        2.24        1.84      2.63    -2.59     2.34
+#>   ols_test ridge_test
+#>      10.03       8.09
+```
+
+Look at those twin thermometers: `zone_a_temp` (`+16.62`) and `zone_b_temp` (`-24.93`) collapse smoothly into matching gentle slopes (`+2.24` and `+1.84`), and test RMSE drops from `10.03` to `8.09 kWh`. Meanwhile `wind_mps` (`-2.59`) and `baro_hpa` (`2.34`) shrink closer to zero, yet **ridge never sets them exactly to zero**.
 
 === step === tryit
-## Your turn: fit and read a penalized model
+## Practice: Write the Ridge Solver
 
-Every step so far fit `glmnet` and `cv.glmnet` on all 50 apartments. In practice you would hold some data back to check the model honestly. Here, 35 of the 50 apartments are set aside as a training slice, and the starter code below already fits a lasso path on just that slice.
+Complete `ridge_coef` below for `lam <- 10` using `solve()`, `crossprod()`, and `diag()`. Leave the data setup untouched, and compare your shrunk twin slopes against the `lambda = 5` values from the previous step (`+2.24` and `+1.84`).
 
 ```r
-# X_train and y_train are a 35-apartment training slice of the data.
-set.seed(42)
-train_idx <- sample(1:50, 35)
-X_train <- X[train_idx, ]
-y_train <- y[train_idx]
+# Compute ridge slopes for lambda = 10 on the standardized training sensors
+set.seed(29); n <- 242
+heat <- rnorm(n); door <- rnorm(n); humid <- rnorm(n)
+X <- cbind(
+  zone_a_temp = 18 + 2.2 * heat + rnorm(n, 0, 0.14), zone_b_temp = 18 + 2.2 * heat + rnorm(n, 0, 0.14), roof_temp = 28 + 5.0 * heat + rnorm(n, 0, 0.5), shade_temp = 22 + 3.5 * heat + rnorm(n, 0, 0.4), evap_in_temp = -12 + 1.8 * heat + rnorm(n, 0, 0.35),
+  door_open_sec = 420 + 110 * door + rnorm(n, 0, 14), bay_air_temp = 11 + 2.0 * door + 0.5 * heat + rnorm(n, 0, 0.3), pallet_moves = 95 + 22 * door + rnorm(n, 0, 5),
+  rel_humidity = 64 + 9.0 * humid + rnorm(n, 0, 1.4), dew_point = 14 + 2.8 * humid + 0.6 * heat + rnorm(n, 0, 0.3), coil_frost_mm = 3.2 + 0.8 * humid + rnorm(n, 0, 0.2),
+  fan_rpm = 1450 + 40 * heat + rnorm(n, 0, 16), wind_mps = 4.5 + rnorm(n, 0, 1.5), baro_hpa = 1013 + rnorm(n, 0, 6)
+)
+y <- 310 + 14 * heat + 10 * door + 6 * humid + rnorm(n, 0, 6.5)
+Xs_tr <- scale(X[1:42, ]); yc_tr <- y[1:42] - mean(y[1:42])
+p <- ncol(Xs_tr); lam <- 10
 
-# A lasso path fit on just this training slice.
-fit_tryit <- glmnet(X_train, y_train, alpha = 1)
-
-# Your turn: run cross-validation on this training slice to pick lambda,
-# then count how many of the 12 coefficients are nonzero at lambda.min.
-# Two lines. Press Check when you have them.
+ridge_coef <- ____
+round(ridge_coef[1:2], 2)
 ```
-::check {"regex": "(?=.*cv[.]glmnet[(])(?=.*!=\\s*0)", "gate": true, "difficulty": "intermediate", "ok": "Right: cv.glmnet finds lambda.min at 2.195 on this training slice, and 7 of the 12 coefficients are nonzero there: the 3 real features plus 4 noise features that a smaller training slice was not able to rule out.", "no": "Call cv.glmnet(X_train, y_train, alpha = 1), then pull lambda.min off it and count the nonzero entries: coef(cv_tryit, s = \"lambda.min\") != 0, summed."}
+
+::check {"regex": "^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(ridge_coef)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*ridge_coef[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*)?(?:(?:base::)?(?:as\\.numeric|drop|unname)\\s*[(]\\s*)?(?:solve\\s*[(]\\s*(?:a\\s*=\\s*)?(?:(?:crossprod\\s*[(]\\s*Xs_tr\\s*[)]|t\\s*[(]\\s*Xs_tr\\s*[)]\\s*%\\*%\\s*Xs_tr)\\s*\\+\\s*(?:(?:diag\\s*[(]\\s*(?:lam|10(?:\\.0+)?)\\s*,\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|(?:lam|10(?:\\.0+)?)\\s*\\*\\s*diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]\\s*\\*\\s*(?:lam|10(?:\\.0+)?))|[(]\\s*(?:diag\\s*[(]\\s*(?:lam|10(?:\\.0+)?)\\s*,\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|(?:lam|10(?:\\.0+)?)\\s*\\*\\s*diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]\\s*\\*\\s*(?:lam|10(?:\\.0+)?))\\s*[)])|(?:(?:diag\\s*[(]\\s*(?:lam|10(?:\\.0+)?)\\s*,\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|(?:lam|10(?:\\.0+)?)\\s*\\*\\s*diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]\\s*\\*\\s*(?:lam|10(?:\\.0+)?))|[(]\\s*(?:diag\\s*[(]\\s*(?:lam|10(?:\\.0+)?)\\s*,\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|(?:lam|10(?:\\.0+)?)\\s*\\*\\s*diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]\\s*\\*\\s*(?:lam|10(?:\\.0+)?))\\s*[)])\\s*\\+\\s*(?:crossprod\\s*[(]\\s*Xs_tr\\s*[)]|t\\s*[(]\\s*Xs_tr\\s*[)]\\s*%\\*%\\s*Xs_tr))\\s*,\\s*(?:b\\s*=\\s*)?(?:crossprod\\s*[(]\\s*Xs_tr\\s*,\\s*yc_tr\\s*[)]|t\\s*[(]\\s*Xs_tr\\s*[)]\\s*%\\*%\\s*yc_tr)\\s*[)]|solve\\s*[(]\\s*b\\s*=\\s*(?:crossprod\\s*[(]\\s*Xs_tr\\s*,\\s*yc_tr\\s*[)]|t\\s*[(]\\s*Xs_tr\\s*[)]\\s*%\\*%\\s*yc_tr)\\s*,\\s*a\\s*=\\s*(?:(?:crossprod\\s*[(]\\s*Xs_tr\\s*[)]|t\\s*[(]\\s*Xs_tr\\s*[)]\\s*%\\*%\\s*Xs_tr)\\s*\\+\\s*(?:(?:diag\\s*[(]\\s*(?:lam|10(?:\\.0+)?)\\s*,\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|(?:lam|10(?:\\.0+)?)\\s*\\*\\s*diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]\\s*\\*\\s*(?:lam|10(?:\\.0+)?))|[(]\\s*(?:diag\\s*[(]\\s*(?:lam|10(?:\\.0+)?)\\s*,\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|(?:lam|10(?:\\.0+)?)\\s*\\*\\s*diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]\\s*\\*\\s*(?:lam|10(?:\\.0+)?))\\s*[)])|(?:(?:diag\\s*[(]\\s*(?:lam|10(?:\\.0+)?)\\s*,\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|(?:lam|10(?:\\.0+)?)\\s*\\*\\s*diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]\\s*\\*\\s*(?:lam|10(?:\\.0+)?))|[(]\\s*(?:diag\\s*[(]\\s*(?:lam|10(?:\\.0+)?)\\s*,\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|(?:lam|10(?:\\.0+)?)\\s*\\*\\s*diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]\\s*\\*\\s*(?:lam|10(?:\\.0+)?))\\s*[)])\\s*\\+\\s*(?:crossprod\\s*[(]\\s*Xs_tr\\s*[)]|t\\s*[(]\\s*Xs_tr\\s*[)]\\s*%\\*%\\s*Xs_tr))\\s*[)]|solve\\s*[(]\\s*(?:a\\s*=\\s*)?(?:(?:crossprod\\s*[(]\\s*Xs_tr\\s*[)]|t\\s*[(]\\s*Xs_tr\\s*[)]\\s*%\\*%\\s*Xs_tr)\\s*\\+\\s*(?:(?:diag\\s*[(]\\s*(?:lam|10(?:\\.0+)?)\\s*,\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|(?:lam|10(?:\\.0+)?)\\s*\\*\\s*diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]\\s*\\*\\s*(?:lam|10(?:\\.0+)?))|[(]\\s*(?:diag\\s*[(]\\s*(?:lam|10(?:\\.0+)?)\\s*,\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|(?:lam|10(?:\\.0+)?)\\s*\\*\\s*diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]\\s*\\*\\s*(?:lam|10(?:\\.0+)?))\\s*[)])|(?:(?:diag\\s*[(]\\s*(?:lam|10(?:\\.0+)?)\\s*,\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|(?:lam|10(?:\\.0+)?)\\s*\\*\\s*diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]\\s*\\*\\s*(?:lam|10(?:\\.0+)?))|[(]\\s*(?:diag\\s*[(]\\s*(?:lam|10(?:\\.0+)?)\\s*,\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|(?:lam|10(?:\\.0+)?)\\s*\\*\\s*diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]|diag\\s*[(]\\s*(?:p|ncol\\s*[(]\\s*Xs_tr\\s*[)]|14L?)\\s*[)]\\s*\\*\\s*(?:lam|10(?:\\.0+)?))\\s*[)])\\s*\\+\\s*(?:crossprod\\s*[(]\\s*Xs_tr\\s*[)]|t\\s*[(]\\s*Xs_tr\\s*[)]\\s*%\\*%\\s*Xs_tr))\\s*[)]\\s*%\\*%\\s*(?:(?:crossprod\\s*[(]\\s*Xs_tr\\s*,\\s*yc_tr\\s*[)]|t\\s*[(]\\s*Xs_tr\\s*[)]\\s*%\\*%\\s*yc_tr)|[(]\\s*(?:crossprod\\s*[(]\\s*Xs_tr\\s*,\\s*yc_tr\\s*[)]|t\\s*[(]\\s*Xs_tr\\s*[)]\\s*%\\*%\\s*yc_tr)\\s*[)]))(?:\\s*[)]){0,2}[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*ridge_coef[ \\t]*(?:<-|=)[ \\t]*[^()#;]*(?:[(][^()#;]*(?:[(][^()#;]*(?:[(][^()#;]*(?:[(][^()#;]*(?:[(][^()#;]*[)][^()#;]*)*[)][^()#;]*)*[)][^()#;]*)*[)][^()#;]*)*[)][^()#;]*)*[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate": true, "ok": "Spot on: adding lam times diag(p) to crossprod(Xs_tr) stabilizes the matrix and shrinks the twin sensors to matching positive weights.", "no": "Call solve(A, b) where A is crossprod(Xs_tr) plus lam times diag(p), and b is crossprod(Xs_tr, yc_tr)."}
+::hint Build the padded matrix first inside solve(): crossprod(Xs_tr) + lam * diag(p).
+::hint Pass crossprod(Xs_tr, yc_tr) as the second argument to solve().
 ::solution
 ```r
-# Run cross-validation on the training slice, then count nonzero coefficients at lambda.min
-cv_tryit <- cv.glmnet(X_train, y_train, alpha = 1)
-round(cv_tryit$lambda.min, 3)
-#> [1] 2.195
+# Compute ridge slopes for lambda = 10 on the standardized training sensors
+set.seed(29); n <- 242
+heat <- rnorm(n); door <- rnorm(n); humid <- rnorm(n)
+X <- cbind(
+  zone_a_temp = 18 + 2.2 * heat + rnorm(n, 0, 0.14), zone_b_temp = 18 + 2.2 * heat + rnorm(n, 0, 0.14), roof_temp = 28 + 5.0 * heat + rnorm(n, 0, 0.5), shade_temp = 22 + 3.5 * heat + rnorm(n, 0, 0.4), evap_in_temp = -12 + 1.8 * heat + rnorm(n, 0, 0.35),
+  door_open_sec = 420 + 110 * door + rnorm(n, 0, 14), bay_air_temp = 11 + 2.0 * door + 0.5 * heat + rnorm(n, 0, 0.3), pallet_moves = 95 + 22 * door + rnorm(n, 0, 5),
+  rel_humidity = 64 + 9.0 * humid + rnorm(n, 0, 1.4), dew_point = 14 + 2.8 * humid + 0.6 * heat + rnorm(n, 0, 0.3), coil_frost_mm = 3.2 + 0.8 * humid + rnorm(n, 0, 0.2),
+  fan_rpm = 1450 + 40 * heat + rnorm(n, 0, 16), wind_mps = 4.5 + rnorm(n, 0, 1.5), baro_hpa = 1013 + rnorm(n, 0, 6)
+)
+y <- 310 + 14 * heat + 10 * door + 6 * humid + rnorm(n, 0, 6.5)
+Xs_tr <- scale(X[1:42, ]); yc_tr <- y[1:42] - mean(y[1:42])
+p <- ncol(Xs_tr); lam <- 10
 
-coef_tryit <- coef(cv_tryit, s = "lambda.min")
-sum(coef_tryit != 0) - 1
-#> [1] 7
+ridge_coef <- as.numeric(solve(crossprod(Xs_tr) + lam * diag(p), crossprod(Xs_tr, yc_tr)))
+round(ridge_coef[1:2], 2)
+#> [1] 2.10 1.93
 ```
 
-With 15 fewer apartments to learn from, cross-validation has a harder time telling noise from signal: 4 of the 9 noise features now slip through alongside the 3 real ones, against only 2 when all 50 apartments were used. Less data does not just widen your uncertainty. It changes which features survive in a penalized fit.
+=== step === concept
+## Lasso Regression: The L1 Penalty
+
+Ridge stabilizes every slope, yet keeps all 14 sensors active. If the engineer wants to unplug redundant or weak sensors, compare how much penalty you save by trimming a slope by `0.10` when it is large versus when it is already near zero:
+
+| Penalty type | Drop from `1.00` to `0.90` | Drop from `0.10` to `0.00` | Behavior near zero |
+|---|---|---|---|
+| Squared penalty: $\beta^2$ | `1.00 - 0.81 = 0.19` | `0.01 - 0.00 = 0.01` | Tiny, fades near zero |
+| Absolute penalty: $\lvert \beta \rvert$ | `1.00 - 0.90 = 0.10` | `0.10 - 0.00 = 0.10` | Stays constant (10x stronger) |
+
+Because the absolute-value pull never fades near zero, weak slopes snap **exactly to zero**, selecting a smaller set of sensors automatically.
+
+**Lasso regression** (**L1 regularization**) swaps squared slopes $\beta_j^2$ for **absolute values** $\lvert \beta_j \rvert$ (and writes a $\frac{1}{2}$ in front of the squared error so each update step stays neat):
+
+$$\min_{\beta} \frac{1}{2} \sum_{i=1}^{n} (y_i - \hat{y}_i)^2 + \lambda \sum_{j=1}^{p} \lvert \beta_j \rvert$$
+
+=== step === concept
+## Circle vs Diamond: Why Lasso Hits Zero
+
+<img src="www/lesson-diagrams/Paying-a-Penalty-to-Get-a-Better-Model/ridge-vs-lasso-geometry.svg" alt="Side-by-side comparison of ridge L2 circular budget touched away from the axes and lasso L1 diamond budget touched at its top corner where b1 equals zero" class="lesson-diagram">
+
+Charging a penalty fee $\lambda$ is mathematically equivalent to capping total slope size inside a green budget shape. Each amber ellipse is a contour of equal training error (SSE) growing outward from the unpenalized OLS estimate until it first touches that budget.
+
+In the diagram, `b1` and `b2` denote the two slopes $\beta_1$ and $\beta_2$. On the left, the ridge **circle** ($\beta_1^2 + \beta_2^2 \le \text{budget}$) is round and smooth everywhere, so the ellipse almost always meets it between the axes, leaving both slopes nonzero.
+
+On the right, the lasso **diamond** ($\lvert \beta_1 \rvert + \lvert \beta_2 \rvert \le \text{budget}$) has sharp corners sitting directly on the axes, so the ellipse frequently touches a corner first, setting $\beta_1 = 0$ (`b1 = 0`).
+
+=== step === quiz
+## Check: Match Ridge and Lasso Concepts
+
+::match {"gate":true, "prompt":"Match each description on the left to its regularization concept on the right.", "pairs":[["Shrinks twin slopes smoothly together","Ridge (L2)"],["Snaps weak slopes exactly to zero","Lasso (L1)"],["Sums squared slope sizes","L2 penalty"],["Sums absolute slope sizes","L1 penalty"]], "ok":"Clean match: L2 squares slopes for smooth sharing, while L1 uses absolute values to force exact zeros.", "no":"Look at which shape has sharp corners on the axes (L1 / lasso) versus a smooth circle (L2 / ridge)."}
+::hint Both names match their penalty formulas: L2 uses squared slopes and L1 uses absolute values.
+
+=== step === concept
+## Soft-Thresholding: The One-Slope Lasso Move
+
+Because the L1 diamond has sharp corners, lasso has no one-line matrix solver like `solve(...)`. Instead, we update one slope at a time using a tiny function called **soft-thresholding**.
+
+Think of soft-thresholding with threshold `lam = 15` as pulling a raw score `z` (measuring how strongly one sensor aligns with the leftover error) straight toward zero by `15`, and stopping hard at `0`:
+
+- `z = 40` shrinks to `25`.
+- `z = -40` shrinks to `-25`.
+- `z = 10` (smaller than `15`) lands cleanly at `0`.
+
+In R, `sign(z)` gives `-1`, `0`, or `+1`, `abs(z)` removes the sign, and `pmax(..., 0)` clamps negative results up to `0`:
+
+```r
+# Soft-thresholding pulls scores toward zero and zeroes anything inside lam
+soft_thresh <- function(z, lam) sign(z) * pmax(abs(z) - lam, 0)
+soft_thresh(c(40, -40, 10, -12), lam = 15)
+#> [1]  25 -25   0   0
+```
+
+Here `40` drops by `15` to `25`, `-40` moves toward zero to `-25`, `10` snaps to `0`, and `-12` also snaps to `0` because `|-12| <= 15`.
+
+=== step === quiz
+## Check: Soft-Thresholding Output
+
+Predict what R prints when `-22` passes through soft-thresholding with `lam = 10`.
+
+::predict {"correct":2, "gate":true, "code":"z <- -22; sign(z) * pmax(abs(z) - 10, 0)", "ok":"Correct: abs(-22) - 10 is 12, and sign(-22) restores the negative sign to give -12.", "no":"Compute abs(-22) - 10 first, clamp at 0 if negative, and then multiply by sign(-22)."}
+- -32
+- -12
+- 0
+::hint Pull -22 ten steps closer to zero along the number line.
+
+=== step === concept
+## Coordinate Descent: Lasso One Slope at a Time
+
+**Coordinate descent** starts with every slope at zero (`b = 0`) and the residual equal to the centered outcome (`r = ym`), then cycles through one slope `j` at a time while holding the other 13 slopes fixed. Inside each turn, four short lines do the whole job:
+
+1. Add `j`'s old effect back into `r` (so `r` holds what the other 13 sensors missed).
+2. Score `j`'s alignment with `r` (`z <- sum(X[, j] * r)`).
+3. Soft-threshold `z` with `lam` and divide by `ss[j]` (one-sensor OLS slope, shrunk first).
+4. Subtract `j`'s updated effect from `r`.
+
+For example, when `z = 40`, `lam = 15`, and `ss[j] = 41` (standardized `n - 1`), soft-thresholding turns `40` into `25`, giving a new slope of `25 / 41 = 0.61`.
+
+```r
+# Fit lasso via coordinate descent at lambda = 15 on the cold-storage data
+set.seed(29); n <- 242
+heat <- rnorm(n); door <- rnorm(n); humid <- rnorm(n)
+X <- cbind(
+  zone_a_temp = 18 + 2.2 * heat + rnorm(n, 0, 0.14), zone_b_temp = 18 + 2.2 * heat + rnorm(n, 0, 0.14), roof_temp = 28 + 5.0 * heat + rnorm(n, 0, 0.5), shade_temp = 22 + 3.5 * heat + rnorm(n, 0, 0.4), evap_in_temp = -12 + 1.8 * heat + rnorm(n, 0, 0.35),
+  door_open_sec = 420 + 110 * door + rnorm(n, 0, 14), bay_air_temp = 11 + 2.0 * door + 0.5 * heat + rnorm(n, 0, 0.3), pallet_moves = 95 + 22 * door + rnorm(n, 0, 5),
+  rel_humidity = 64 + 9.0 * humid + rnorm(n, 0, 1.4), dew_point = 14 + 2.8 * humid + 0.6 * heat + rnorm(n, 0, 0.3), coil_frost_mm = 3.2 + 0.8 * humid + rnorm(n, 0, 0.2),
+  fan_rpm = 1450 + 40 * heat + rnorm(n, 0, 16), wind_mps = 4.5 + rnorm(n, 0, 1.5), baro_hpa = 1013 + rnorm(n, 0, 6)
+)
+y <- 310 + 14 * heat + 10 * door + 6 * humid + rnorm(n, 0, 6.5)
+X_tr <- X[1:42, ]; y_tr <- y[1:42]; X_te <- X[43:n, ]; y_te <- y[43:n]
+mu_x <- colMeans(X_tr); sd_x <- apply(X_tr, 2, sd)
+Xs_tr <- scale(X_tr, center = mu_x, scale = sd_x); Xs_te <- scale(X_te, center = mu_x, scale = sd_x)
+yc_tr <- y_tr - mean(y_tr)
+soft_thresh <- function(z, lam) sign(z) * pmax(abs(z) - lam, 0)
+lasso_fit <- function(Xm, ym, lam, max_iter = 400) {
+  pj <- ncol(Xm); b <- rep(0, pj); r <- ym; ss <- colSums(Xm^2)
+  for (it in seq_len(max_iter)) {
+    for (j in seq_len(pj)) {
+      r <- r + Xm[, j] * b[j]; z <- sum(Xm[, j] * r)
+      b[j] <- soft_thresh(z, lam) / ss[j]; r <- r - Xm[, j] * b[j]
+    }
+  }
+  setNames(b, colnames(Xm))
+}
+b_l15 <- lasso_fit(Xs_tr, yc_tr, 15)
+data.frame(active = sum(b_l15 != 0),
+           test_rmse = round(sqrt(mean((y_te - (mean(y_tr) + Xs_te %*% b_l15))^2)), 2))
+round(b_l15[c(1, 2, 3, 7, 13, 14)], 2)
+#>   active test_rmse
+#> 1      8      8.13
+#>  zone_a_temp  zone_b_temp    roof_temp bay_air_temp     wind_mps     baro_hpa 
+#>         0.00         0.00         8.95         7.95        -2.52         2.45 
+```
+
+In `sum(b_l15 != 0)`, R counts `TRUE` as `1` and `FALSE` as `0`, leaving `8` active sensors. Lasso zeroed 6 (including both twins) and kept `roof_temp` (`8.95`) for aisle heat, hitting `8.13 kWh` test RMSE.
+
+Two pure-noise sensors (`wind_mps`, `baro_hpa`) still snuck through on 42 noisy days at `lambda = 15`: always pick `lambda` with cross-validation instead of guessing by eye.
+
+=== step === tryit
+## Practice: Code Soft-Thresholding
+
+Now rebuild the `soft_thresh()` helper that runs inside `lasso_fit()` on every coordinate update. Complete it so it pulls every element of `z` toward zero by `lam` and sets values within `lam` of zero exactly to `0`.
+
+```r
+# Complete the soft-thresholding helper and apply it to z_vals
+z_vals <- c(-25, -8, 0, 6, 30)
+lam <- 10
+
+soft_thresh <- function(z, lam) {
+  ____
+}
+soft_thresh(z_vals, lam)
+```
+
+::check {"regex": "^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(soft_thresh)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*soft_thresh[ \\t]*(?:<-|=)[ \\t]*function\\s*[(]\\s*z\\s*,\\s*lam(?:\\s*=\\s*(?:[0-9]+(?:\\.[0-9]+)?|lam))?\\s*[)]\\s*(?:\\{[ \\t]*(?:(?:#[^\\n]*)?\\n(?:[ \\t]*(?:#[^\\n]*)?\\n)*[ \\t]*)?(?:return\\s*[(]\\s*(?:(?:sign\\s*[(]\\s*z\\s*[)]\\s*\\*\\s*pmax\\s*[(]\\s*(?:abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*,\\s*0(?:\\.0+)?|0(?:\\.0+)?\\s*,\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam)\\s*[)]|pmax\\s*[(]\\s*(?:abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*,\\s*0(?:\\.0+)?|0(?:\\.0+)?\\s*,\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam)\\s*[)]\\s*\\*\\s*sign\\s*[(]\\s*z\\s*[)])|ifelse\\s*[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*<=?\\s*lam\\s*,\\s*0(?:\\.0+)?\\s*,\\s*(?:sign\\s*[(]\\s*z\\s*[)]\\s*\\*\\s*[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*[)]|[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*[)]\\s*\\*\\s*sign\\s*[(]\\s*z\\s*[)])\\s*[)]|ifelse\\s*[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*>=?\\s*lam\\s*,\\s*(?:sign\\s*[(]\\s*z\\s*[)]\\s*\\*\\s*[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*[)]|[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*[)]\\s*\\*\\s*sign\\s*[(]\\s*z\\s*[)])\\s*,\\s*0(?:\\.0+)?\\s*[)]|ifelse\\s*[(]\\s*z\\s*>=?\\s*lam\\s*,\\s*z\\s*-\\s*lam\\s*,\\s*ifelse\\s*[(]\\s*z\\s*<=?\\s*-\\s*lam\\s*,\\s*z\\s*\\+\\s*lam\\s*,\\s*0(?:\\.0+)?\\s*[)]\\s*[)]|ifelse\\s*[(]\\s*z\\s*<=?\\s*-\\s*lam\\s*,\\s*z\\s*\\+\\s*lam\\s*,\\s*ifelse\\s*[(]\\s*z\\s*>=?\\s*lam\\s*,\\s*z\\s*-\\s*lam\\s*,\\s*0(?:\\.0+)?\\s*[)]\\s*[)])\\s*[)]|(?:(?:sign\\s*[(]\\s*z\\s*[)]\\s*\\*\\s*pmax\\s*[(]\\s*(?:abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*,\\s*0(?:\\.0+)?|0(?:\\.0+)?\\s*,\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam)\\s*[)]|pmax\\s*[(]\\s*(?:abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*,\\s*0(?:\\.0+)?|0(?:\\.0+)?\\s*,\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam)\\s*[)]\\s*\\*\\s*sign\\s*[(]\\s*z\\s*[)])|ifelse\\s*[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*<=?\\s*lam\\s*,\\s*0(?:\\.0+)?\\s*,\\s*(?:sign\\s*[(]\\s*z\\s*[)]\\s*\\*\\s*[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*[)]|[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*[)]\\s*\\*\\s*sign\\s*[(]\\s*z\\s*[)])\\s*[)]|ifelse\\s*[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*>=?\\s*lam\\s*,\\s*(?:sign\\s*[(]\\s*z\\s*[)]\\s*\\*\\s*[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*[)]|[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*[)]\\s*\\*\\s*sign\\s*[(]\\s*z\\s*[)])\\s*,\\s*0(?:\\.0+)?\\s*[)]|ifelse\\s*[(]\\s*z\\s*>=?\\s*lam\\s*,\\s*z\\s*-\\s*lam\\s*,\\s*ifelse\\s*[(]\\s*z\\s*<=?\\s*-\\s*lam\\s*,\\s*z\\s*\\+\\s*lam\\s*,\\s*0(?:\\.0+)?\\s*[)]\\s*[)]|ifelse\\s*[(]\\s*z\\s*<=?\\s*-\\s*lam\\s*,\\s*z\\s*\\+\\s*lam\\s*,\\s*ifelse\\s*[(]\\s*z\\s*>=?\\s*lam\\s*,\\s*z\\s*-\\s*lam\\s*,\\s*0(?:\\.0+)?\\s*[)]\\s*[)]))[ \\t]*(?:;[ \\t]*)?(?:(?:#[^\\n]*)?\\n(?:[ \\t]*(?:#[^\\n]*)?\\n)*[ \\t]*)?\\}|(?:return\\s*[(]\\s*(?:(?:sign\\s*[(]\\s*z\\s*[)]\\s*\\*\\s*pmax\\s*[(]\\s*(?:abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*,\\s*0(?:\\.0+)?|0(?:\\.0+)?\\s*,\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam)\\s*[)]|pmax\\s*[(]\\s*(?:abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*,\\s*0(?:\\.0+)?|0(?:\\.0+)?\\s*,\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam)\\s*[)]\\s*\\*\\s*sign\\s*[(]\\s*z\\s*[)])|ifelse\\s*[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*<=?\\s*lam\\s*,\\s*0(?:\\.0+)?\\s*,\\s*(?:sign\\s*[(]\\s*z\\s*[)]\\s*\\*\\s*[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*[)]|[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*[)]\\s*\\*\\s*sign\\s*[(]\\s*z\\s*[)])\\s*[)]|ifelse\\s*[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*>=?\\s*lam\\s*,\\s*(?:sign\\s*[(]\\s*z\\s*[)]\\s*\\*\\s*[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*[)]|[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*[)]\\s*\\*\\s*sign\\s*[(]\\s*z\\s*[)])\\s*,\\s*0(?:\\.0+)?\\s*[)]|ifelse\\s*[(]\\s*z\\s*>=?\\s*lam\\s*,\\s*z\\s*-\\s*lam\\s*,\\s*ifelse\\s*[(]\\s*z\\s*<=?\\s*-\\s*lam\\s*,\\s*z\\s*\\+\\s*lam\\s*,\\s*0(?:\\.0+)?\\s*[)]\\s*[)]|ifelse\\s*[(]\\s*z\\s*<=?\\s*-\\s*lam\\s*,\\s*z\\s*\\+\\s*lam\\s*,\\s*ifelse\\s*[(]\\s*z\\s*>=?\\s*lam\\s*,\\s*z\\s*-\\s*lam\\s*,\\s*0(?:\\.0+)?\\s*[)]\\s*[)])\\s*[)]|(?:(?:sign\\s*[(]\\s*z\\s*[)]\\s*\\*\\s*pmax\\s*[(]\\s*(?:abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*,\\s*0(?:\\.0+)?|0(?:\\.0+)?\\s*,\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam)\\s*[)]|pmax\\s*[(]\\s*(?:abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*,\\s*0(?:\\.0+)?|0(?:\\.0+)?\\s*,\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam)\\s*[)]\\s*\\*\\s*sign\\s*[(]\\s*z\\s*[)])|ifelse\\s*[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*<=?\\s*lam\\s*,\\s*0(?:\\.0+)?\\s*,\\s*(?:sign\\s*[(]\\s*z\\s*[)]\\s*\\*\\s*[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*[)]|[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*[)]\\s*\\*\\s*sign\\s*[(]\\s*z\\s*[)])\\s*[)]|ifelse\\s*[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*>=?\\s*lam\\s*,\\s*(?:sign\\s*[(]\\s*z\\s*[)]\\s*\\*\\s*[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*[)]|[(]\\s*abs\\s*[(]\\s*z\\s*[)]\\s*-\\s*lam\\s*[)]\\s*\\*\\s*sign\\s*[(]\\s*z\\s*[)])\\s*,\\s*0(?:\\.0+)?\\s*[)]|ifelse\\s*[(]\\s*z\\s*>=?\\s*lam\\s*,\\s*z\\s*-\\s*lam\\s*,\\s*ifelse\\s*[(]\\s*z\\s*<=?\\s*-\\s*lam\\s*,\\s*z\\s*\\+\\s*lam\\s*,\\s*0(?:\\.0+)?\\s*[)]\\s*[)]|ifelse\\s*[(]\\s*z\\s*<=?\\s*-\\s*lam\\s*,\\s*z\\s*\\+\\s*lam\\s*,\\s*ifelse\\s*[(]\\s*z\\s*>=?\\s*lam\\s*,\\s*z\\s*-\\s*lam\\s*,\\s*0(?:\\.0+)?\\s*[)]\\s*[)])))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate": true, "ok": "Great work: sign(z) preserves direction while pmax(abs(z) - lam, 0) pulls small entries to exactly zero.", "no": "Combine sign(z) for direction with pmax(abs(z) - lam, 0) to shrink magnitude and clamp at zero."}
+::hint Start with the shrunk size: pmax(abs(z) - lam, 0).
+::hint Multiply that clamped size by sign(z) so negative values stay negative.
+::solution
+```r
+# Complete the soft-thresholding helper and apply it to z_vals
+z_vals <- c(-25, -8, 0, 6, 30)
+lam <- 10
+
+soft_thresh <- function(z, lam) {
+  sign(z) * pmax(abs(z) - lam, 0)
+}
+soft_thresh(z_vals, lam)
+#> [1] -15   0   0   0  20
+```
+
+=== step === concept
+## Watching the Whole Shrinkage Path
+
+Plotting every slope across increasing values of $\lambda$ makes the difference between ridge and lasso unmistakable on our cold-storage sensors.
+
+<img src="www/lesson-diagrams/Paying-a-Penalty-to-Get-a-Better-Model/ridge-vs-lasso-paths.svg" alt="Two-panel plot of exact ridge and lasso coefficient paths across increasing penalty lambda for all 14 cold-storage sensors" class="lesson-diagram">
+
+On the left (ridge), `zone_a_temp` (green) and `zone_b_temp` (amber) stop fighting almost immediately, meet near `+2`, and glide smoothly toward zero without ever touching it. On the right (lasso), slopes hit the zero line one by one and stay **flat at zero**.
+
+Notice the two horizontal axes use different scales: ridge penalizes squared slopes while lasso penalizes absolute slopes beside a `1/2` factor on SSE, so `lambda = 10` in ridge is not the same penalty strength as `lambda = 10` in lasso.
+
+=== step === quiz
+## Check: Reading the Shrinkage Paths
+
+Select every statement that is **true** about the ridge and lasso paths from the previous step.
+
+::multi-select {"correct":[1,2,3], "gate":true, "ok":"Correct: both shrink slopes as lambda rises, ridge shares credit smoothly without zeroing, and lasso snaps weak slopes to exact zero on its own penalty scale.", "no":"Check the horizontal axes of both panels: ridge and lasso use different penalty formulas, so identical lambda values mean different strengths."}
+- As lambda rises, both ridge and lasso reduce slope sizes overall.
+- In ridge, twin sensors split credit smoothly and stay nonzero.
+- In lasso, a weak sensor reaches exact zero and stays flat at zero.
+- A ridge lambda of 10 applies the exact same penalty strength as a lasso lambda of 10.
+::hint Remember ridge sums squared slopes while lasso sums absolute slopes with a 1/2 factor on SSE.
+
+=== step === widget
+## How K-Fold Cross-Validation Picks Lambda
+
+We never pick $\lambda$ using training error, because training error always prefers $\lambda = 0$ (ordinary least squares). And we must not peek at our final test set to tune $\lambda$, either.
+
+Instead, **K-fold cross-validation** splits only the training days into `K` slices and lets each slice take one turn as the validation fold. Switch between 4, 5, and 10 folds below and step through them to watch how every observation (every warehouse day) is scored out-of-sample once.
+
+::widget cv-folds {"k":5}
+
+=== step === concept
+## Standardize Inside Every Fold
+
+There is one subtle leakage trap in penalized cross-validation. If you call `scale(X_tr)` *once* before splitting into folds, every validation fold leaks its own mean and SD into the training step.
+
+Do the scaling inside the fold loop instead:
+
+1. Split the 42 training days into 5 folds (`tr` holds 4 folds, `va` holds 1 fold).
+2. Compute `mx <- colMeans(X_tr[tr, ])`, `sx <- apply(X_tr[tr, ], 2, sd)`, and `yb <- mean(y_tr[tr])` using **training rows only**.
+3. Apply `mx`, `sx`, and `yb` to scale and score the held-out validation fold `va`.
+
+=== step === quiz
+## Check: Preventing Fold Leakage
+
+Why do we compute column means and standard deviations inside each cross-validation fold instead of calling `scale(X_tr)` once before splitting?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Yes: scaling before splitting lets each validation fold influence the training mean and SD, leaking held-out information.", "no":"Think about what summary numbers scale(X_tr) reads when it runs on all 42 rows before the loop begins."}
+- Calling scale(X_tr) once causes an R syntax error inside a for loop.
+- Scaling once before splitting lets validation folds leak their mean and SD into training.
+- Ridge regression requires negative predictor values in every validation fold.
+::hint Ask yourself which rows contribute to the mean and SD if you standardize before holding out fold f.
+
+=== step === concept
+## Picking Ridge Lambda with 5-Fold CV in R
+
+The loop below runs leak-free 5-fold cross-validation across 10 ridge penalties, picks the lowest CV error (`lambda = 5`), refits on all 42 training days, and checks the 200 unseen test days.
+
+Here `sample(rep(1:k, length.out = nrow(X_tr)))` deals balanced fold labels `1` to `5` across 42 rows and shuffles them; each `mse_f[f]` stores one fold's **MSE (mean squared error)**.
+
+```r
+# Run leak-free 5-fold CV to choose ridge lambda on the 42 training days
+set.seed(29); n <- 242
+heat <- rnorm(n); door <- rnorm(n); humid <- rnorm(n)
+X <- cbind(
+  zone_a_temp = 18 + 2.2 * heat + rnorm(n, 0, 0.14), zone_b_temp = 18 + 2.2 * heat + rnorm(n, 0, 0.14), roof_temp = 28 + 5.0 * heat + rnorm(n, 0, 0.5), shade_temp = 22 + 3.5 * heat + rnorm(n, 0, 0.4), evap_in_temp = -12 + 1.8 * heat + rnorm(n, 0, 0.35),
+  door_open_sec = 420 + 110 * door + rnorm(n, 0, 14), bay_air_temp = 11 + 2.0 * door + 0.5 * heat + rnorm(n, 0, 0.3), pallet_moves = 95 + 22 * door + rnorm(n, 0, 5),
+  rel_humidity = 64 + 9.0 * humid + rnorm(n, 0, 1.4), dew_point = 14 + 2.8 * humid + 0.6 * heat + rnorm(n, 0, 0.3), coil_frost_mm = 3.2 + 0.8 * humid + rnorm(n, 0, 0.2),
+  fan_rpm = 1450 + 40 * heat + rnorm(n, 0, 16), wind_mps = 4.5 + rnorm(n, 0, 1.5), baro_hpa = 1013 + rnorm(n, 0, 6)
+)
+y <- 310 + 14 * heat + 10 * door + 6 * humid + rnorm(n, 0, 6.5)
+X_tr <- X[1:42, ]; y_tr <- y[1:42]; X_te <- X[43:n, ]; y_te <- y[43:n]
+ridge_fit <- function(Xm, ym, lam) as.numeric(solve(crossprod(Xm) + lam * diag(ncol(Xm)), crossprod(Xm, ym)))
+set.seed(12); k <- 5; fold <- sample(rep(1:k, length.out = nrow(X_tr)))
+r_grid <- c(0, 0.5, 1, 2, 5, 10, 20, 40, 80, 160)
+cv_rmse <- sapply(r_grid, function(lam) {
+  mse_f <- numeric(k)
+  for (f in 1:k) {
+    tr <- fold != f; va <- fold == f
+    mx <- colMeans(X_tr[tr, ]); sx <- apply(X_tr[tr, ], 2, sd)
+    Xt <- scale(X_tr[tr, ], center = mx, scale = sx); Xv <- scale(X_tr[va, ], center = mx, scale = sx)
+    yb <- mean(y_tr[tr]); bf <- ridge_fit(Xt, y_tr[tr] - yb, lam)
+    mse_f[f] <- mean((y_tr[va] - (yb + Xv %*% bf))^2)
+  }
+  sqrt(mean(mse_f))
+})
+data.frame(lambda = r_grid, cv_rmse = round(cv_rmse, 2))
+best_lam <- r_grid[which.min(cv_rmse)]
+mx_all <- colMeans(X_tr); sx_all <- apply(X_tr, 2, sd)
+b_best <- ridge_fit(scale(X_tr, mx_all, sx_all), y_tr - mean(y_tr), best_lam)
+c(best_lam = best_lam, test_rmse = round(sqrt(mean((y_te - (mean(y_tr) + scale(X_te, mx_all, sx_all) %*% b_best))^2)), 2))
+#>    lambda cv_rmse
+#> 1     0.0    8.86
+#> 2     0.5    7.81
+#> 3     1.0    7.55
+#> 4     2.0    7.34
+#> 5     5.0    7.16
+#> 6    10.0    7.18
+#> 7    20.0    7.49
+#> 8    40.0    8.33
+#> 9    80.0    9.93
+#> 10  160.0   12.15
+#>  best_lam test_rmse 
+#>      5.00      8.09 
+```
+
+Validation error starts at `8.86 kWh` with no penalty (`lambda = 0`), drops to a minimum of `7.16 kWh` at `lambda = 5`, then climbs to `12.15 kWh` at `lambda = 160` as heavy shrinkage washes out real signal. Refitting on all 42 training days at `best_lam = 5` gives `8.09 kWh` test RMSE.
+
+We take `sqrt(mean(mse_f))` because squared errors combine additively across folds before taking the square root, whereas square roots do not. Running the same loop with `lasso_fit()` over `0, 5, 15, 30, 50, 80, 120, 180, 260, 380` picks `lambda = 15` (`CV RMSE = 7.69 kWh`), which kept `8` active sensors and reached `8.13 kWh` test RMSE.
+
+=== step === concept
+## Reading the CV Error Curve
+
+Plotting those 10 ridge CV scores reveals the classic U-shaped bias-variance curve.
+
+<img src="www/lesson-diagrams/Paying-a-Penalty-to-Get-a-Better-Model/cv-lambda-curve.svg" alt="U-shaped 5-fold cross-validation RMSE curve for ridge regression falling from 8.86 at OLS to 7.16 at lambda equal to 5, then climbing to 12.15 at lambda equal to 160" class="lesson-diagram">
+
+- Far left (`lambda = 0`): unpenalized OLS chases noise (`8.86 kWh`, high variance).
+- Bottom (`lambda = 5`): the sweet spot balances stability and signal (`7.16 kWh`).
+- Far right (`lambda = 160`): over-shrunk slopes ignore real heat, door load, and humidity (`12.15 kWh`, high bias).
+
+In everyday production projects, `glmnet::cv.glmnet()` wraps this same standardization, coordinate-descent path, and K-fold cross-validation into one fast call.
+
+=== step === quiz
+## Check: Order the Leak-Free CV Workflow
+
+::reorder {"gate":true, "prompt":"Drag the five steps into the right order for leak-free penalized cross-validation.", "ok":"Exact order: standardize inside each fold loop, score every lambda, and refit once on all training days using the winner.", "no":"Remember to split into folds before scaling, and only refit on all training days after CV picks the winning lambda."}
+- Split the training days into K folds.
+- Standardize predictors using only the K minus 1 training folds.
+- Fit ridge or lasso at each candidate lambda on those training folds.
+- Predict the held-out fold and average validation error across folds.
+- Refit on all training days using the lambda with the lowest CV error.
+::hint Standardizing happens inside each fold, strictly after splitting and strictly before fitting.
+
+=== step === quiz
+## Check: Read the Ridge CV Sweet Spot
+
+Our 5-fold ridge CV scores gave `8.86 kWh` at `lambda = 0`, `7.16 kWh` at `lambda = 5`, `7.18 kWh` at `lambda = 10`, and `7.49 kWh` at `lambda = 20`.
+
+::slider-guess {"gate":true, "min":6, "max":10, "step":0.01, "start":8.5, "answer":7.16, "tol":0.25, "label":"Slide to the lowest 5-fold CV RMSE achieved by ridge:", "unit":" kWh", "ok":"Yes: lambda = 5 sits at the bottom of the U-curve with a 5-fold CV RMSE of 7.16 kWh.", "no":"Look at the lowest number among the four candidate scores listed above."}
+::hint Compare 8.86, 7.16, 7.18, and 7.49 kWh to find the bottom of the U-curve.
+
+=== step === concept
+## Ridge vs Lasso in Practice
+
+Both methods beat OLS (`10.03 kWh` test error) on the 42-day cold-storage dataset by nearly `2 kWh`:
+
+| Method | Penalty | Twin sensors | Weak sensors | Active sensors | Test RMSE (kWh) |
+|---|---|---|---|---|---|
+| OLS ($\lambda = 0$) | None | Wild (`+16.6`, `-24.9`) | Kept noisy | 14 of 14 | `10.03` |
+| Ridge ($\lambda = 5$) | $\lambda \sum \beta_j^2$ (L2) | Shared (`+2.24`, `+1.84`) | Shrunk, nonzero | 14 of 14 | `8.09` |
+| Lasso ($\lambda = 15$) | $\lambda \sum \lvert \beta_j \rvert$ (L1) | Zeroed both, kept `roof_temp` | Often zeroed (some noise can survive at a moderate lambda, like wind/baro at 15) | 8 of 14 | `8.13` |
+
+Pick **ridge** when correlated predictors share real signal and you want the steadiest predictions. Pick **lasso** when you expect only a subset of predictors to matter and want a leaner, simpler model. Next in Lesson 5, you will measure optimism across your full modeling workflow using the bootstrap.
 
 === step === concept
 ## References
 
-- [Ridge Regression: Biased Estimation for Nonorthogonal Problems](https://doi.org/10.1080/00401706.1970.10488634) - Hoerl, A. and Kennard, R. (1970), Technometrics 12(1), 55-67. The paper that introduced the L2 penalty.
-- [Regression Shrinkage and Selection via the Lasso](https://www.jstor.org/stable/2346178) - Tibshirani, R. (1996), Journal of the Royal Statistical Society, Series B, 58(1), 267-288. The paper that introduced the L1 penalty and its exact-zero property.
-- [Regularization Paths for Generalized Linear Models via Coordinate Descent](https://doi.org/10.18637/jss.v033.i01) - Friedman, J., Hastie, T. and Tibshirani, R. (2010), Journal of Statistical Software 33(1). The paper behind the `glmnet` package used in this lesson.
-- [An Introduction to Statistical Learning](https://www.statlearning.com/) - James, G., Witten, D., Hastie, T. and Tibshirani, R., the chapter on linear model selection and regularization.
-- [The Elements of Statistical Learning](https://hastie.su.domains/ElemStatLearn/) - Hastie, T., Tibshirani, R. and Friedman, J., the chapter on shrinkage methods.
+::prose-only the sources are text, not a visual
+
+- Hoerl, A. E., and Kennard, R. W. (1970). [Ridge Regression: Biased Estimation for Nonorthogonal Problems](https://doi.org/10.1080/00401706.1970.10488634). *Technometrics*, 12(1), 55-67.
+- Tibshirani, R. (1996). [Regression Shrinkage and Selection via the Lasso](https://doi.org/10.1111/j.2517-6161.1996.tb02080.x). *Journal of the Royal Statistical Society: Series B*, 58(1), 267-288.
+- James, G., Witten, D., Hastie, T., and Tibshirani, R. (2021). [An Introduction to Statistical Learning (2nd ed.), Chapter 6](https://www.statlearning.com/). Springer.
+- Friedman, J., Hastie, T., and Tibshirani, R. (2010). [Regularization Paths for Generalized Linear Models via Coordinate Descent](https://doi.org/10.18637/jss.v033.i01). *Journal of Statistical Software*, 33(1), 1-22.
 
 === step === complete
-## Where ridge and lasso leave you, and what to read next
+## Lesson Complete
 
-Here is the whole arc in one place. OLS minimizes RSS alone, and with 12 features and only 50 apartments, some of its coefficients end up fitting noise instead of price. Ridge and lasso add a penalty to that objective, lambda times the sum of squared coefficients for ridge, lambda times the sum of absolute coefficients for lasso, so the fit trades a little bias for a large cut in variance.
+You saw why correlated sensors make ordinary least squares throw wild, cancelling slopes that fail on unseen days, and why standardizing with `scale()` inside each fold keeps the penalty fair and leak-free. You also built closed-form ridge regression and soft-thresholding coordinate descent for lasso in base R, using 5-fold cross-validation to pick `lambda` along the bias-variance U-curve.
 
-Lasso's penalty region has corners, so it can set a weak coefficient to exactly 0; ridge's smooth, round region cannot, so it shrinks every coefficient without ever removing one. Lambda itself is chosen by cross-validation, scoring prediction error on held-out folds, never by eye.
-
-And the one caution to carry forward: once a coefficient has been shrunk or selected by a penalty, it is no longer an ordinary unbiased estimate, so its standard errors and p-values should not be read the way an OLS coefficient's are. Report cross-validated prediction error instead.
-
-Next, the same honesty gets pointed at the model's own fit statistics: by how much the R-squared you compute on your training data is too optimistic.
+Ridge keeps correlated sensors sharing credit smoothly; lasso uses sharp L1 corners to snap weak slopes straight to zero.
