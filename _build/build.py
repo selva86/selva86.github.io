@@ -1413,26 +1413,36 @@ def get_post_dates():
     if not (os.environ.get('CF_PAGES') or os.environ.get('CI')):
         today = datetime.date.today().isoformat()
         changed = False
-        for fn in sorted(os.listdir(POSTS_DIR)):
-            if not fn.endswith('.html'):
+        # BOTH fragment trees, not only _posts/. Lessons were missing from this
+        # loop until 2026-12-29, so no lesson slug was ever in the ledger,
+        # build_post() fell through to the fragment's mtime, and a git checkout
+        # rewrites every mtime: each full build re-dated all 620 lesson pages to
+        # the build date. 288 of them were live claiming one single build day.
+        # Slugs are unique across the two trees (checked: 1569 + 620, 0 overlap),
+        # so one flat ledger namespace is safe.
+        for src_dir in (POSTS_DIR, LESSONS_DIR):
+            if not os.path.isdir(src_dir):
                 continue
-            try:
-                with open(os.path.join(POSTS_DIR, fn), encoding='utf-8') as f:
-                    txt = f.read()
-            except Exception:
-                continue
-            slug = fn[:-5]
-            h = _normalized_fragment_hash(txt)
-            e = ledger.get(slug)
-            if e is None:
-                m = re.search(r'^date:\s*"?(\d{4}-\d{2}-\d{2})"?', txt, re.M)
-                ledger[slug] = {'published': (m.group(1) if m else today),
-                                'updated': None, 'h': h}
-                changed = True
-            elif e.get('h') != h:
-                e['updated'] = today
-                e['h'] = h
-                changed = True
+            for fn in sorted(os.listdir(src_dir)):
+                if not fn.endswith('.html'):
+                    continue
+                try:
+                    with open(os.path.join(src_dir, fn), encoding='utf-8') as f:
+                        txt = f.read()
+                except Exception:
+                    continue
+                slug = fn[:-5]
+                h = _normalized_fragment_hash(txt)
+                e = ledger.get(slug)
+                if e is None:
+                    m = re.search(r'^date:\s*"?(\d{4}-\d{2}-\d{2})"?', txt, re.M)
+                    ledger[slug] = {'published': (m.group(1) if m else today),
+                                    'updated': None, 'h': h}
+                    changed = True
+                elif e.get('h') != h:
+                    e['updated'] = today
+                    e['h'] = h
+                    changed = True
         if changed:
             with open(POST_DATES_PATH, 'w', encoding='utf-8', newline='\n') as f:
                 json.dump(ledger, f, indent=1, ensure_ascii=False)
@@ -1925,11 +1935,21 @@ def build_post(
     force_og = '--force-og' in sys.argv
     generate_og_image(title, slug_no_ext, force=force_og)
 
-    # Date handling — the committed ledger is the only source of truth.
-    # File mtimes are meaningless (sweeps + fresh CI clones reset them all).
+    # Date handling. The committed ledger is the only source of truth, and as
+    # of 2026-12-29 the code below finally agrees with that sentence: until
+    # then the third fallback three lines down was the file's own mtime, which
+    # sweeps and fresh CI clones reset, so the claim was aspirational.
     _led = get_post_dates().get(slug_no_ext) or {}
-    file_mtime = datetime.date.fromtimestamp(os.path.getmtime(post_path)).isoformat()
-    date_published = _led.get('published') or meta.get('date', file_mtime)
+    date_published = _led.get('published') or meta.get('date')
+    if not date_published:
+        # NEVER fall back to os.path.getmtime(post_path). That was the old third
+        # fallback and it is how this broke silently: a git checkout rewrites
+        # every mtime, so a page the ledger did not cover was re-dated on every
+        # build with nothing to show for it in any log. Today is no more correct,
+        # but reaching here at all is a pipeline bug, so say so out loud.
+        date_published = datetime.date.today().isoformat()
+        print(f"  WARNING undated: {slug_no_ext} is in neither the dates ledger "
+              f"nor its own frontmatter; stamping today")
     date_modified = _led.get('updated') or date_published
 
     # Determine sidebar section for breadcrumbs
