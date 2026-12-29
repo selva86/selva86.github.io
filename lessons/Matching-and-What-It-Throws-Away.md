@@ -1,265 +1,558 @@
 ---
 title: "Causal Inference from Data Lesson 4: Matching Methods for Causal Inference"
-catalog_blurb: "What a matched estimate gains over a naive comparison, and what it leaves out."
-description: "A reminder goes to Fernview's less-engaged users, so a direct comparison is unfair. See how pairing each user with its closest match fixes it, and the cost."
-keywords: "nearest-neighbour matching, caliper matching, matching with replacement, confounding, covariate balance, standardized mean difference, causal inference, R"
+description: "Build nearest-neighbor and caliper matches in base R, check covariate balance with standardized mean differences, and diagnose how dropped controls and treated units affect variance and the ATT."
+keywords: "matching methods, nearest-neighbor matching, caliper matching, standardized mean difference, common support, causal inference in R"
+difficulty: "intermediate"
 post_type: "LESSON"
 curriculum_id: "4.130.4"
 webr: true
-mathjax: false
+mathjax: true
 lesson_access: "pro"
 course_id: "res-causal"
 course_title: "Causal Inference from Data"
 course_lesson: "4"
 course_total: "8"
 course_landing: "Causal-Inference-from-Data-Course.html"
-course_next: "Difference-in-Differences-and-Its-One-Assumption"
 course_prev: "Propensity-Scores-and-Inverse-Probability-Weights"
+course_next: "Difference-in-Differences-and-Its-One-Assumption"
+catalog_blurb: "Build matched groups, check balance, and spot dropped units."
+target_minutes: "13"
 ---
 
 === step === cover
 ## Matching Methods for Causal Inference
 
-Today let's look at what happens when you compare two groups by pairing each one up with its closest match, instead of fitting a model over everyone, and see exactly what that pairing leaves out.
+<img src="www/lesson-scenes/Matching-and-What-It-Throws-Away.webp" alt="Compact stepped shelf with emerald green notebooks resting on the lower steps, kraft tan notebooks on the higher steps, a middle pair joined by an amber clasp, and unpaired notebooks left on each end" class="lesson-scene-img">
 
-Fernview runs a free tier with 200 users. In each user's first week, Fernview recorded how many times they opened the app: that's sessions_week1. Then, leaning toward the users who had fewer sessions in week 1, Fernview sent some of them a re-engagement reminder. Three weeks later, Fernview recorded sessions_week4: how many times that same user opened the app in week 4.
+At Oakridge Community College, students took a week-2 diagnostic math quiz before advisors invited struggling students to an extra tutoring workshop. At the end of the term, the dean checked final exam scores and got a shock: tutored students averaged 66.8 while untutored students averaged 71.9.
 
-Here are 7 of those 200 users, chosen to span the full range of week-1 sessions.
+The workshop looked about 5 points worse, as if tutoring hurt students. The catch is how seats were offered: advisors steered lower-scoring students into tutoring, so the two groups started the term in very different places.
 
-::widget styled-table {"cols": ["user", "sessions_week1", "reminder", "sessions_week4"], "rows": [[24, 1, 1, 9.57], [35, 2, 0, 8.39], [3, 2, 1, 5.49], [44, 3, 1, 10.34], [2, 9, 0, 10.04], [42, 10, 1, 12.82], [116, 13, 0, 13.20]], "title": "Fernview: who got the reminder", "note": "7 of the 200 Fernview users, spanning the range of week-1 sessions."}
+Before judging the workshop, you need to compare students who started at similar scores. Yet once you try to pair them up, some students will not have a close twin.
 
-Look at sessions_week1 next to reminder. Users 24 and 3, who had only 1 and 2 sessions in week 1, both got the reminder. User 116, who already had 13 sessions, did not. But it is not a strict rule: user 42 had 10 sessions in week 1, well above average, and still got the reminder.
-
-So before the reminder ever landed, were these users already different from each other, just based on how much they were already using the app?
+How do you build a fair comparison group from observational records, and what do you lose when unmatched students get left out?
 
 === step === concept
-## Why comparing reminder users to everyone else is unfair
+## Meet Nine Students by Hand
 
-The 7 spotlight users hinted at something: users with fewer sessions in week 1 were also more likely to get the reminder. That same sessions_week1 also affects sessions_week4 on its own, since a user who already opens the app a lot in week 1 tends to keep opening it, reminder or not. A variable like this, one that affects both who receives a treatment and the outcome you are trying to measure, is called a confounder. Comparing reminder users to non-reminder users directly mixes the reminder's real effect together with this confounder's effect, and there is no way to tell how much of the gap is which.
+Start small with nine students and their week-2 diagnostic `quiz` scores (out of 100). Four attended the tutoring workshop (`T1` through `T4`), and five did not (`C1` through `C5`).
 
-This is simulated data, so the real effect of the reminder on sessions_week4 is known by construction: 2 sessions. A real dataset would never hand you that number. Matching is one way to recover it as closely as possible, without knowing it in advance.
+| Group | Student scores (`quiz`) | Average |
+|---|---|---|
+| Tutored (`T1` to `T4`) | 48, 56, 62, 70 | 59.0 |
+| Untutored (`C1` to `C5`) | 57, 61, 69, 78, 86 | 70.2 |
 
-Let's build the full 200-user dataset and compute the naive gap for real.
+The untutored group started 11.2 quiz points ahead. **Nearest-neighbor matching** pairs each tutored student with the untutored student whose starting score is closest, measured by the absolute distance `abs(control - treated)`.
 
-```r
-# Build Fernview's 200 free-tier users and compute the naive before/after gap
-set.seed(43)
-n <- 200
-sessions_week1 <- pmin(rpois(n, 6), 16)
-reminder <- rbinom(n, 1, plogis(3.2 - 0.7 * sessions_week1))
-sessions_week4 <- round(5 + 2 * reminder + 0.5 * sessions_week1 + rnorm(n, 0, 1.5), 2)
-users <- data.frame(user = 1:n, sessions_week1, reminder, sessions_week4)
+Match **without replacement** from `T1` to `T4`, removing each chosen control so it cannot be reused:
 
-table(users$reminder)
-#> 
-#>   0   1 
-#> 127  73 
+- `T1` (48) pairs with `C1` (57), gap 9.
+- `T2` (56) wants `C1` (57), which is taken, so it settles for `C2` (61), gap 5.
+- `T3` (62) takes `C3` (69), gap 7.
+- `T4` (70) takes `C4` (78), gap 8.
 
-naive_gap <- mean(users$sessions_week4[users$reminder == 1]) -
-  mean(users$sessions_week4[users$reminder == 0])
-round(naive_gap, 2)
-#> [1] 0.53
-```
+Control `C5` (86) is left unused. The matched control average drops from 70.2 to 66.25, yet it still sits 7.25 points above the tutored average of 59.0.
 
-`pmin(rpois(n, 6), 16)` draws a session count for each user from a Poisson distribution centred on 6, capped at 16 so no single user runs away with an implausible count. `plogis()` turns the expression inside it into a probability between 0 and 1, so reminder is a coin flip whose odds shift with sessions_week1: a user with fewer sessions in week 1 gets a higher chance of the reminder. `table(users$reminder)` confirms the split: 127 users with no reminder, 73 with one.
-
-The naive gap, the plain difference in sessions_week4 between the 73 reminder users and the 127 non-reminder users, comes out to 0.53. That badly understates the true effect of 2. sessions_week1 pulls in two directions at once here: it lowers the chance a user gets the reminder, since Fernview already targets the less-engaged users, but it raises sessions_week4 on its own, since an engaged user in week 1 tends to stay engaged. Part of the real +2 effect gets cancelled out by the groups' pre-existing difference in sessions_week1.
-
-=== step === concept
-## Matching: comparing by construction instead of by model
-
-One way to fix a comparison like this is to fit a model of who is more likely to get the reminder, based on sessions_week1, and use that model to reweight every user. That is exactly what a propensity score does. Matching takes a more direct route instead: it pairs each reminder user with the non-reminder user whose sessions_week1 is closest to its own, and compares the two users' sessions_week4 only within that pair. A single non-reminder user can be the nearest match for more than one reminder user; this is called matching with replacement.
-
-Let's hand-match four of the spotlight reminder users to their nearest non-reminder user.
-
-```r
-# Hand-match each spotlight reminder user to its nearest non-reminder user by sessions_week1
-treated <- users[users$reminder == 1, ]
-control <- users[users$reminder == 0, ]
-
-spotlight_ids <- c(3, 44, 42, 24)
-for (id in spotlight_ids) {
-  u <- users[users$user == id, ]
-  dist <- abs(control$sessions_week1 - u$sessions_week1)
-  nearest <- which.min(dist)
-  cat(sprintf("user %d | sessions_week1 %d | nearest control sessions_week1 %d | distance %d\n",
-              id, u$sessions_week1, control$sessions_week1[nearest], dist[nearest]))
-}
-#> user 3 | sessions_week1 2 | nearest control sessions_week1 2 | distance 0
-#> user 44 | sessions_week1 3 | nearest control sessions_week1 3 | distance 0
-#> user 42 | sessions_week1 10 | nearest control sessions_week1 10 | distance 0
-#> user 24 | sessions_week1 1 | nearest control sessions_week1 2 | distance 1
-```
-
-`treated` holds the 73 reminder users, and `control` holds the 127 non-reminder users. For each spotlight user, `abs(control$sessions_week1 - u$sessions_week1)` measures how far every non-reminder user sits from this one on sessions_week1, and `which.min()` picks the closest.
-
-Three of the four spotlight users, 3, 44, and 42, land an exact match: a non-reminder user with the identical sessions_week1. User 24 does not. Its sessions_week1 is 1, and the nearest non-reminder user available sits at sessions_week1 2, a distance of 1.
-
-=== step === concept
-## Nearest-neighbour matching across all 73 reminder users
-
-Pairing users one at a time works for a small spotlight, but Fernview has 73 reminder users in total. The same rule, pair each reminder user with its nearest non-reminder user by sessions_week1, and compare their sessions_week4 within the pair, runs the same way across all 73. Average the 73 paired gaps together, and that average is the matched estimate for the whole dataset.
-
-Let's run that match across every reminder user and compute the result.
-
-```r
-# Match every reminder user to their nearest non-reminder user, and average the paired gaps
-match_idx <- sapply(treated$sessions_week1, function(x) which.min(abs(control$sessions_week1 - x)))
-match_dist <- sapply(treated$sessions_week1, function(x) min(abs(control$sessions_week1 - x)))
-
-paired_estimate <- mean(treated$sessions_week4 - control$sessions_week4[match_idx])
-round(paired_estimate, 2)
-#> [1] 1.88
-```
-
-`match_idx` holds, for each of the 73 reminder users, the row position of its nearest non-reminder match in `control`. `match_dist` holds how far away that nearest match actually is, for each of the 73 pairs. `control$sessions_week4[match_idx]` lines up each reminder user's matched partner's sessions_week4, so `treated$sessions_week4 - control$sessions_week4[match_idx]` is 73 paired differences, one per reminder user.
-
-The matched estimate is 1.88. That is already much closer to the true effect of 2 than the naive gap of 0.53 was. Matching, by comparing each reminder user only to a non-reminder user with a similar sessions_week1, removes most of the confounding that sessions_week1 was causing. But 1.88 is not exactly 2 either, and some of the 73 pairs, like user 24's, are built from a worse match than others.
-
-=== step === concept
-## The caliper: refusing a bad match, and what gets dropped
-
-Some of those 73 pairs are good matches, like user 3's, matched at distance 0. Some are not, like user 24's, matched at distance 1. A caliper sets a maximum allowed distance for any match: pairs farther apart than the caliper get excluded instead of counted.
-
-A common rule of thumb sets the caliper at 0.2 standard deviations of the matching variable, here sessions_week1.
-
-Let's compute it and see which pairs it removes.
-
-```r
-# Set the caliper at 0.2 standard deviations of sessions_week1, and see what it discards
-caliper <- 0.2 * sd(users$sessions_week1)
-round(caliper, 2)
-#> [1] 0.52
-
-within_caliper <- match_dist <= caliper
-discarded <- treated[!within_caliper, c("user", "sessions_week1", "sessions_week4")]
-discarded$nearest_distance <- match_dist[!within_caliper]
-discarded
-#>     user sessions_week1 sessions_week4 nearest_distance
-#> 24    24              1           9.57                1
-#> 164  164              1           6.52                1
-#> 186  186              1           6.08                1
-
-calipered_estimate <- mean(treated$sessions_week4[within_caliper] -
-                              control$sessions_week4[match_idx[within_caliper]])
-round(calipered_estimate, 2)
-#> [1] 2.01
-```
-
-The caliper here is 0.52. Of the 73 reminder users, exactly 3 fall outside it: users 24, 164, and 186, every one of them with sessions_week1 of 1. For each of these three, the nearest non-reminder user available sits at sessions_week1 2, a distance of 1, which is farther than the 0.52 caliper allows. There simply is no non-reminder user at sessions_week1 1 anywhere in this dataset, so these three reminder users have no acceptable match and are discarded.
-
-Recomputing the matched estimate on the remaining 70 pairs gives 2.01. That is closer to the true effect of 2 than the 1.88 from keeping all 73. The three discarded pairs were exactly the worst matches in the whole dataset, each one a reminder user compared to a non-reminder user who was not really like them. Dropping them removed exactly the noise that was pulling the estimate away from 2.
+Notice order matters too. If `T2` (56) had gone first, it would have grabbed `C1` (57) at a gap of 1, pushing `T1` (48) out to `C2` (61) at a gap of 13.
 
 === step === quiz
-## Quick check: why discarding helped here
+## Quick Check: Matching Without Replacement
 
-::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
-- Discarding the 3 users made no real difference; the estimate only changed because of rounding. ::no
-- The 3 discarded users were the worst-matched pairs in the dataset, so removing them moved the estimate from 1.88 to 2.01, closer to the true effect of 2. ::ok Exactly right. The caliper did not just shrink the sample. It removed the specific pairs that were pulling the estimate away from the truth.
-- Discarding units from a matched comparison always makes the resulting estimate more accurate. ::no
-- The caliper's only purpose is to make the matched sample smaller. ::no A caliper is not just a sample-size knob. It excludes any match beyond a set distance, and here it excluded the 3 reminder users whose nearest non-reminder match was genuinely far away on sessions_week1. That is why the estimate moved from 1.88 to 2.01, closer to the true effect of 2, and not simply because fewer units were left.
+Using the same scores (`T1=48, T2=56, T3=62, T4=70` and `C1=57, C2=61, C3=69, C4=78, C5=86`), suppose you match **without replacement** starting with `T1` first. Who does `T2` (56) get paired with?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Correct. Because T1 already took C1 (57), the closest remaining untutored student for T2 (56) is C2 (61), a gap of 5 points.", "no":"Remember that without replacement removes each chosen control right away. Check which controls are still free after T1 claims C1."}
+- `C1` (57), because it is only 1 point away
+- `C2` (61), because `C1` is already taken by `T1`
+- `C3` (69), because `C2` is kept for `T3`
+::hint Without replacement means each control student can only be matched once.
+::hint `T1` (48) goes first and claims `C1` (57). Which remaining control is closest to 56?
+
+=== step === concept
+## Reusing Controls vs Setting a Limit
+
+Compare all three rules on the same nine students below.
+
+<img src="www/lesson-diagrams/Matching-and-What-It-Throws-Away/toy-matching-compare.svg" alt="Number-line diagram comparing without replacement, with replacement, and a 3-point caliper across the four tutored and five untutored Oakridge students" class="lesson-diagram">
+
+In row 2, **matching with replacement** lets controls be reused: `T1 -> C1` (9), `T2 -> C1` (1), `T3 -> C2` (1), and `T4 -> C3` (1). Controls `C4` and `C5` sit unused.
+
+Those four gaps (`9, 1, 1, 1`) average **3.00 points**, down from `7.25`. That is distinct from the signed group-mean difference of **-2.00** (`59.0 - 61.0`).
+
+In row 3, **caliper matching** caps the gap at 3 points. `T1` (48) sits 9 points from `C1` (57), so it is dropped as outside **common support**, where both groups overlap.
+
+Kept pairs (`T2 -> C1`, `T3 -> C2`, `T4 -> C3`) each have gap `1` (**1.00 pt** mean absolute gap), averaging `62.67` vs `62.33` (`+0.33` signed). The cost: `T1` vanished from the matched treated group.
+
+=== step === quiz
+## Check: Match Each Rule to Its Trade-Off
+
+Connect each matching rule to the main trade-off shown in the nine-student diagram.
+
+::match {"gate":true, "prompt":"Pair each rule with its direct consequence.", "pairs":[["Without replacement","Each control is used once, so early pairs can force bad later matches"],["With replacement","Closer matches are found, but reused controls carry extra weight"],["Caliper limit","Poor pairs are dropped, shrinking which treated units remain"]],"ok":"Yes. Every matching rule trades match closeness against how controls are weighted or which treated units stay in the study.", "no":"Look back at the three rows: row 1 blocks reuse, row 2 reuses C1 twice, and row 3 crosses out T1."}
+::hint Ask what happens to `C1` in row 2 and to `T1` in row 3.
+
+=== step === concept
+## Measuring Balance with SMD
+
+Saying two groups are "2 quiz points apart" depends on the test's scale. On a 10-point quiz, 2 points is huge; on a 1,000-point exam, 2 points is tiny.
+
+To put balance on one universal ruler, analysts divide the difference in group averages by the **pooled standard deviation** (a typical spread combining both groups). That number is the **standardized mean difference** (SMD):
+
+$$SMD = \frac{\bar{x}_{\text{treated}} - \bar{x}_{\text{control}}}{\sqrt{(s_{\text{treated}}^2 + s_{\text{control}}^2)/2}}$$
+
+Check the nine-student example under each stage:
+
+- **Before matching:** `(59.0 - 70.2) / 10.71 = -1.05` (far apart, negative because tutored students scored lower).
+- **With replacement (4 pairs):** `(59.0 - 61.0) / 7.70 = -0.26` (closer, yet still too far apart).
+- **After caliper 3 (3 pairs):** `(62.67 - 62.33) / 6.58 = 0.05` (tiny gap relative to the spread).
+
+In practice, analysts check that `|SMD| < 0.1` (meaning between `-0.1` and `+0.1`) on every observed confounder. Notice the absolute value bars: both `-0.26` and `+0.26` fail the balance check.
+
+=== step === quiz
+## Check: Spot Balanced Groups
+
+Which of these reported SMD values pass the standard `|SMD| < 0.1` balance threshold? Select all that apply.
+
+::multi-select {"correct":[1,2], "gate":true, "ok":"Right. Balance depends on distance from zero, so both -0.06 and 0.04 are inside the 0.1 threshold, while -0.26 and 0.18 exceed it.", "no":"Check the absolute value of each number, ignoring the minus sign. Only values strictly smaller than 0.1 in magnitude pass."}
+- `-0.06`
+- `0.04`
+- `-0.26`
+- `0.18`
+::hint Drop the sign first: is `|-0.06|` smaller than `0.1`? What about `|-0.26|`?
+
+=== step === concept
+## The Full Oakridge Cohort in R
+
+Now scale up from 9 students to a simulated 300-student cohort at Oakridge. The code uses `pmin()` and `pmax()` to keep quiz scores inside 28 to 96, `plogis()` to turn scores into tutoring probabilities, and `which()` to list the row positions of tutored (`trt`) and untutored (`ctrl`) students.
+
+Because this is a simulation, we also store each student's true tutoring boost `tau`, which helps lower-scoring students more than high-scoring ones. In real data, `tau` is never observed, so having it here lets us grade each matching method against the true full **ATT** (average treatment effect on the treated).
+
+```r
+# Simulate 300 Oakridge students and compute the raw gap and SMD
+set.seed(42)
+quiz <- round(pmin(96, pmax(28, rnorm(300, mean = 65, sd = 14))))
+tutored <- rbinom(300, 1, plogis(-0.12 * (quiz - 54)))
+tau <- pmax(2, 8 + 0.35 * (60 - quiz))
+final <- round(pmin(100, pmax(0, 12 + 0.85 * quiz + tau * tutored + rnorm(300, 0, 4))))
+trt <- which(tutored == 1); ctrl <- which(tutored == 0)
+
+smd <- function(a, b) (mean(a) - mean(b)) / sqrt((var(a) + var(b)) / 2)
+round(c(
+  n_trt = length(trt), n_ctrl = length(ctrl),
+  mean_trt = mean(final[trt]), mean_ctrl = mean(final[ctrl]),
+  naive = mean(final[trt]) - mean(final[ctrl]),
+  raw_smd = smd(quiz[trt], quiz[ctrl]), true_att = mean(tau[trt])
+), 2)
+#>     n_trt    n_ctrl  mean_trt mean_ctrl     naive   raw_smd  true_att
+#>    101.00    199.00     66.81     71.88     -5.07     -1.56     10.33
+```
+
+There are 101 tutored students and 199 untutored students. Tutored students scored 66.81 on the final exam while untutored students scored 71.88, producing a misleading naive gap of **-5.07 points**.
+
+Yet the raw `quiz` SMD is **-1.56** (more than 15 times the 0.1 limit!), and the true full ATT across all 101 tutored students is actually **+10.33 points**.
+
+=== step === concept
+## Nearest-Neighbor Without Replacement in R
+
+Let us run **greedy** nearest-neighbor matching **without replacement** (picking the closest available control for one student at a time without revisiting earlier pairs) on all 101 tutored students. Five base-R tools do the work:
+
+- `integer()` creates an empty slot vector, and `seq_along()` counts `1` through `101`.
+- `abs()` measures quiz distance, and `which.min()` returns the position of the smallest gap.
+- `pool[-j]` deletes the chosen control so it cannot be picked again.
+
+Note that `pool[j]` maps that position inside the shrinking pool back to the student's original row number.
+
+```r
+# Greedy nearest-neighbor matching without replacement on quiz score
+set.seed(42)
+quiz <- round(pmin(96, pmax(28, rnorm(300, mean = 65, sd = 14))))
+tutored <- rbinom(300, 1, plogis(-0.12 * (quiz - 54)))
+tau <- pmax(2, 8 + 0.35 * (60 - quiz))
+final <- round(pmin(100, pmax(0, 12 + 0.85 * quiz + tau * tutored + rnorm(300, 0, 4))))
+trt <- which(tutored == 1); ctrl <- which(tutored == 0)
+smd <- function(a, b) (mean(a) - mean(b)) / sqrt((var(a) + var(b)) / 2)
+
+pool <- ctrl; m_wor <- integer(length(trt))
+for (k in seq_along(trt)) {
+  j <- which.min(abs(quiz[pool] - quiz[trt[k]]))
+  m_wor[k] <- pool[j]
+  pool <- pool[-j]
+}
+round(c(
+  est = mean(final[trt] - final[m_wor]),
+  smd = smd(quiz[trt], quiz[m_wor]),
+  max_gap = max(abs(quiz[trt] - quiz[m_wor])),
+  unused_ctrl = length(pool)
+), 2)
+#>         est         smd     max_gap unused_ctrl
+#>        2.33       -0.95       39.00       98.00
+```
+
+Matching without replacement flips the sign from `-5.07` to **+2.33**, but it misses the true +10.33 ATT by 8 points. Its SMD is still **-0.95**, and its worst pair matches two students **39 quiz points apart** while leaving **98 untutored students unused**.
+
+Why did it struggle so hard? Because the pool ran out of low-scoring controls quickly, forcing later tutored students to pair with much higher-scoring untutored students.
+
+=== step === quiz
+## Predict One Tiny Matching Call
+
+Before writing your own matching loop, predict what this single line of R returns.
+
+::predict {"correct":2, "gate":true, "code":"pool <- c(57, 61, 69); pool[which.min(abs(pool - 56))]", "ok":"Right. The absolute distances are 1, 5, and 13, so which.min() returns position 1, and pool[1] is 57.", "no":"Compute abs(pool - 56) for all three scores first: 1, 5, and 13. Then remember which.min() returns the position of the smallest value, and pool[...] pulls that score."}
+- `1`
+- `57`
+- `61`
+::hint `abs(c(57, 61, 69) - 56)` evaluates to `c(1, 5, 13)`.
+::hint `which.min(c(1, 5, 13))` returns `1`, and then `pool[1]` extracts the score at position 1.
+
+=== step === tryit
+## Try It: Match With Replacement
+
+To allow controls to be reused, search the full `ctrl` vector on every step instead of shrinking `pool`. Fill in the blank inside `which.min()` so each tutored student `trt[k]` picks the closest `quiz` score in `ctrl` (using `abs()`).
+
+```r
+# Match each tutored student to the closest untutored quiz score (with replacement)
+set.seed(42)
+n <- 300
+quiz <- round(pmin(96, pmax(28, rnorm(n, mean = 65, sd = 14))))
+tutored <- rbinom(n, 1, plogis(-0.12 * (quiz - 54)))
+tau <- pmax(2, 8 + 0.35 * (60 - quiz))
+final <- round(pmin(100, pmax(0, 12 + 0.85 * quiz + tau * tutored + rnorm(n, 0, 4))))
+trt <- which(tutored == 1)
+ctrl <- which(tutored == 0)
+
+m_wr <- integer(length(trt))
+for (k in seq_along(trt)) {
+  j <- which.min(____)
+  m_wr[k] <- ctrl[j]
+}
+round(mean(final[trt] - final[m_wr]), 2)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)[^#\\n]*\\bctrl[ \\t]*(?:<-|=)(?![=])[^#\\n;]*\\x5B[ \\t]*-)(?![\\s\\S]*(?:^|\\n)[^#\\n]*\\b(j|ctrl|m_wr)[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*[;{][^#\\n]*|[^\\n]*\\n(?:[\\s\\S]*\\n)?[^#\\n]*)\\b\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)[^#\\n]*\\bm_wr\\x5B[^\\x5D\\n]*\\x5D[ \\t]*(?:<-|=)(?![=])(?:[^#\\n]*[;{][^#\\n]*|[^\\n]*\\n(?:[\\s\\S]*\\n)?[^#\\n]*)\\bm_wr(?:\\x5B[^\\x5D\\n]*\\x5D)?[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)[^#\\n]*\\bm_wr\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*(?:<-|=)(?![=])[^#\\n;]*\\bctrl\\x5B[ \\t]*j[ \\t]*\\x5D(?:[^#\\n]*[;{][^#\\n]*|[^\\n]*\\n(?:[\\s\\S]*\\n)?[^#\\n]*)\\bj[ \\t]*(?:<-|=)(?![=]))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*[;{]|(?:[^#\\n]*[;{])?[ \\t]*for[ \\t]*[(](?:[^()#\\n]|[(][^()#\\n]*[)])*[)][ \\t]*(?:[{][ \\t]*)?)?[ \\t]*j[ \\t]*(?:<-|=)[ \\t]*which\\.min[ \\t]*[(]\\s*abs[ \\t]*[(]\\s*(?:[(]\\s*(?:(?:[(]\\s*quiz\\x5B[ \\t]*ctrl[ \\t]*\\x5D\\s*[)]|quiz\\x5B[ \\t]*ctrl[ \\t]*\\x5D)\\s*-\\s*(?:[(]\\s*quiz\\x5B[ \\t]*trt\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*\\x5D\\s*[)]|quiz\\x5B[ \\t]*trt\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*\\x5D)|(?:[(]\\s*quiz\\x5B[ \\t]*trt\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*\\x5D\\s*[)]|quiz\\x5B[ \\t]*trt\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*\\x5D)\\s*-\\s*(?:[(]\\s*quiz\\x5B[ \\t]*ctrl[ \\t]*\\x5D\\s*[)]|quiz\\x5B[ \\t]*ctrl[ \\t]*\\x5D))\\s*[)]|(?:(?:[(]\\s*quiz\\x5B[ \\t]*ctrl[ \\t]*\\x5D\\s*[)]|quiz\\x5B[ \\t]*ctrl[ \\t]*\\x5D)\\s*-\\s*(?:[(]\\s*quiz\\x5B[ \\t]*trt\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*\\x5D\\s*[)]|quiz\\x5B[ \\t]*trt\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*\\x5D)|(?:[(]\\s*quiz\\x5B[ \\t]*trt\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*\\x5D\\s*[)]|quiz\\x5B[ \\t]*trt\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*\\x5D)\\s*-\\s*(?:[(]\\s*quiz\\x5B[ \\t]*ctrl[ \\t]*\\x5D\\s*[)]|quiz\\x5B[ \\t]*ctrl[ \\t]*\\x5D)))\\s*[)]\\s*[)][ \\t]*(?:[}][ \\t]*)?(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*[;{]|(?:[^#\\n]*[;{])?[ \\t]*for[ \\t]*[(](?:[^()#\\n]|[(][^()#\\n]*[)])*[)][ \\t]*(?:[{][ \\t]*)?)?[ \\t]*m_wr\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*(?:<-|=)[ \\t]*ctrl\\x5B[ \\t]*j[ \\t]*\\x5D[ \\t]*(?:[}][ \\t]*)?(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*[;{]|(?:[^#\\n]*[;{])?[ \\t]*for[ \\t]*[(](?:[^()#\\n]|[(][^()#\\n]*[)])*[)][ \\t]*(?:[{][ \\t]*)?)?[ \\t]*m_wr\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*(?:<-|=)[ \\t]*ctrl\\x5B[ \\t]*which\\.min[ \\t]*[(]\\s*abs[ \\t]*[(]\\s*(?:[(]\\s*(?:(?:[(]\\s*quiz\\x5B[ \\t]*ctrl[ \\t]*\\x5D\\s*[)]|quiz\\x5B[ \\t]*ctrl[ \\t]*\\x5D)\\s*-\\s*(?:[(]\\s*quiz\\x5B[ \\t]*trt\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*\\x5D\\s*[)]|quiz\\x5B[ \\t]*trt\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*\\x5D)|(?:[(]\\s*quiz\\x5B[ \\t]*trt\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*\\x5D\\s*[)]|quiz\\x5B[ \\t]*trt\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*\\x5D)\\s*-\\s*(?:[(]\\s*quiz\\x5B[ \\t]*ctrl[ \\t]*\\x5D\\s*[)]|quiz\\x5B[ \\t]*ctrl[ \\t]*\\x5D))\\s*[)]|(?:(?:[(]\\s*quiz\\x5B[ \\t]*ctrl[ \\t]*\\x5D\\s*[)]|quiz\\x5B[ \\t]*ctrl[ \\t]*\\x5D)\\s*-\\s*(?:[(]\\s*quiz\\x5B[ \\t]*trt\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*\\x5D\\s*[)]|quiz\\x5B[ \\t]*trt\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*\\x5D)|(?:[(]\\s*quiz\\x5B[ \\t]*trt\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*\\x5D\\s*[)]|quiz\\x5B[ \\t]*trt\\x5B[ \\t]*k[ \\t]*\\x5D[ \\t]*\\x5D)\\s*-\\s*(?:[(]\\s*quiz\\x5B[ \\t]*ctrl[ \\t]*\\x5D\\s*[)]|quiz\\x5B[ \\t]*ctrl[ \\t]*\\x5D)))\\s*[)]\\s*[)][ \\t]*\\x5D[ \\t]*(?:[}][ \\t]*)?(?:;|(?:#[^\\n]*)?(?:$|\\n))))[\\s\\S]*$", "gate":true, "ok":"Nice work. Allowing reuse jumped the estimate from 2.33 to 8.56, far closer to the true full ATT of 10.33.", "no":"Measure the absolute distance between all control quiz scores quiz[ctrl] and the current treated quiz score quiz[trt[k]] inside abs()."}
+::hint Subtract `quiz[trt[k]]` from `quiz[ctrl]` (either order works).
+::hint Wrap the subtraction in `abs(...)` so negative gaps do not trick `which.min()`.
+::solution
+```r
+# Match each tutored student to the closest untutored quiz score (with replacement)
+set.seed(42)
+n <- 300
+quiz <- round(pmin(96, pmax(28, rnorm(n, mean = 65, sd = 14))))
+tutored <- rbinom(n, 1, plogis(-0.12 * (quiz - 54)))
+tau <- pmax(2, 8 + 0.35 * (60 - quiz))
+final <- round(pmin(100, pmax(0, 12 + 0.85 * quiz + tau * tutored + rnorm(n, 0, 4))))
+trt <- which(tutored == 1)
+ctrl <- which(tutored == 0)
+
+m_wr <- integer(length(trt))
+for (k in seq_along(trt)) {
+  j <- which.min(abs(quiz[ctrl] - quiz[trt[k]]))
+  m_wr[k] <- ctrl[j]
+}
+round(mean(final[trt] - final[m_wr]), 2)
+```
+
+=== step === concept
+## What Matching With Replacement Throws Away
+
+Matching with replacement moved the estimate to `8.56`, close to the true `10.33`. Before celebrating, inspect what happened to the 199 untutored students using `unique()` (distinct controls chosen), `table()` (how often each control was reused), and `sort(..., decreasing = TRUE)`.
+
+```r
+# Check balance, discarded controls, and reuse counts after matching with replacement
+set.seed(42)
+quiz <- round(pmin(96, pmax(28, rnorm(300, mean = 65, sd = 14))))
+tutored <- rbinom(300, 1, plogis(-0.12 * (quiz - 54)))
+tau <- pmax(2, 8 + 0.35 * (60 - quiz))
+final <- round(pmin(100, pmax(0, 12 + 0.85 * quiz + tau * tutored + rnorm(300, 0, 4))))
+trt <- which(tutored == 1); ctrl <- which(tutored == 0)
+smd <- function(a, b) (mean(a) - mean(b)) / sqrt((var(a) + var(b)) / 2)
+
+m_wr <- integer(length(trt))
+for (k in seq_along(trt)) m_wr[k] <- ctrl[which.min(abs(quiz[ctrl] - quiz[trt[k]]))]
+
+round(c(
+  smd = smd(quiz[trt], quiz[m_wr]), max_gap = max(abs(quiz[trt] - quiz[m_wr])),
+  unique_ctrl = length(unique(m_wr)), unused_ctrl = length(ctrl) - length(unique(m_wr)),
+  max_reuse = max(table(m_wr))
+), 2)
+#>         smd     max_gap unique_ctrl unused_ctrl   max_reuse
+#>       -0.06        9.00       24.00      175.00       17.00
+sort(table(m_wr), decreasing = TRUE)[1:3]
+#> m_wr
+#>  98 162 201
+#>  17  17  10
+```
+
+Balance finally passed! The SMD fell to **-0.06** (well inside `|SMD| < 0.1`), and the worst pair shrunk from 39 points to **9 points**.
+
+Yet look at what got thrown away: out of 199 untutored students, only **24 unique controls** were used, discarding **175 controls (88%)**. Two controls (student row IDs `98` and `162`, scoring `45` and `50` on the quiz) were each reused **17 times**, and just three supplied **44 of the 101 matches**.
+
+Relying heavily on a few repeated controls **raises variance and lowers precision**: one unusually lucky or unlucky exam score gets amplified 17 times.
+
+=== step === quiz
+## Check: How Much Can One Reused Control Move the Estimate?
+
+Suppose untutored student `98` is matched to 17 of the 101 tutored students. If that single student happened to score 10 points lower on the final exam because of a bad day, how many points higher would the matched estimate jump?
+
+::slider-guess {"gate":true, "min":0, "max":5, "step":0.1, "start":0.5, "answer":1.7, "tol":0.2, "label":"Jump in matched estimate (final exam points)", "unit":" pts", "ok":"Spot on. With 17 copies inside a 101-student average, a 10-point swing moves the estimate by 17 times 10 divided by 101, which is 1.68 points.", "no":"Multiply the 10-point change by how many times student 98 appears (17), then divide by the total number of matched pairs (101)."}
+::hint Because student 98 is reused 17 times, their exam score enters the 101-pair average 17 times.
+::hint Compute 17 times 10 divided by 101.
+
+=== step === concept
+## Common Support and Varying Gains
+
+Even with replacement, the worst gap was still 9 quiz points because 6 tutored students scored below 37, the lowest score among all 199 untutored students. **Common support** is the overlapping score range where both groups actually have students to compare.
+
+<img src="www/lesson-diagrams/Matching-and-What-It-Throws-Away/common-support-estimand.svg" alt="Two stacked charts over week-2 quiz scores showing 6 tutored students below 37 with no controls, 54 unused controls above 77, and a true tutoring boost that falls from +19.2 to +2.05" class="lesson-diagram">
+
+Of the 6 tutored students below 37, five (scores 28 or 31) sit 6 to 9 points below the lowest control (`37`), while one (score 35) passes a 3-point caliper. Two more at score 41 sit 4 points from `45`, so `5 + 2 = 7` miss the caliper.
+
+Look at panel B: tutoring helps struggling students far more (`+19.2` at quiz 28 vs `+2.05` at quiz 77). Because the gain varies with starting score, dropping low-scoring treated students silently changes your **estimand** (the exact group average your estimator actually targets).
+
+=== step === concept
+## 3-Point vs 1-Point Caliper in R
+
+Compare a **3-point caliper** (`cal3`) against a tighter **1-point caliper** (`cal1`). Below, `rbind()` stacks the two summary vectors as rows, and nested indexing like `final[trt[cal3]]` or `quiz[m_wr[cal3]]` pulls scores only for pairs where `cal3` is `TRUE`.
+
+Column `true_sub` is the mean true gain among kept tutored students; `true_drop` is the mean true gain among dropped ones.
+
+```r
+# Compare a 3-point caliper and a tight 1-point caliper on the Oakridge cohort
+set.seed(42)
+quiz <- round(pmin(96, pmax(28, rnorm(300, mean = 65, sd = 14))))
+tutored <- rbinom(300, 1, plogis(-0.12 * (quiz - 54)))
+tau <- pmax(2, 8 + 0.35 * (60 - quiz))
+final <- round(pmin(100, pmax(0, 12 + 0.85 * quiz + tau * tutored + rnorm(300, 0, 4))))
+trt <- which(tutored == 1); ctrl <- which(tutored == 0)
+smd <- function(a, b) (mean(a) - mean(b)) / sqrt((var(a) + var(b)) / 2)
+
+m_wr <- integer(length(trt))
+for (k in seq_along(trt)) m_wr[k] <- ctrl[which.min(abs(quiz[ctrl] - quiz[trt[k]]))]
+gap <- abs(quiz[trt] - quiz[m_wr])
+cal3 <- gap <= 3; cal1 <- gap <= 1
+round(rbind(
+  cal3 = c(
+    kept = sum(cal3), drop = sum(!cal3),
+    est = mean(final[trt[cal3]] - final[m_wr[cal3]]),
+    true_sub = mean(tau[trt[cal3]]), true_drop = mean(tau[trt[!cal3]]),
+    smd = smd(quiz[trt[cal3]], quiz[m_wr[cal3]])
+  ),
+  cal1 = c(
+    kept = sum(cal1), drop = sum(!cal1),
+    est = mean(final[trt[cal1]] - final[m_wr[cal1]]),
+    true_sub = mean(tau[trt[cal1]]), true_drop = mean(tau[trt[!cal1]]),
+    smd = smd(quiz[trt[cal1]], quiz[m_wr[cal1]])
+  )
+), 2)
+#>      kept drop  est true_sub true_drop   smd
+#> cal3   94    7 8.65     9.78     17.60 -0.02
+#> cal1   76   25 7.86     8.90     14.66  0.00
+```
+
+- **3-point caliper** (`cal3`): Keeps `94` tutored students and drops `7` (average true gain **+17.60**). Balance improves to `smd = -0.02`, and the estimate **8.65** tracks a shifted target of **+9.78**.
+- **1-point caliper** (`cal1`): Hits a spotless **smd = 0.00**, yet drops **25 students (25%)** whose true gain averaged **+14.66**. The estimate **7.86** now targets the **matched-subset ATT** (**+8.90**), shifted **1.43 points** below the full ATT (**+10.33**).
+
+=== step === tryit
+## Try It: Apply a 2-Point Caliper
+
+Test a middle ground on the same Oakridge matches: keep only pairs with a `gap` of at most 2 quiz points (including ties at exactly 2), then compute the matched estimate on the kept subset.
+
+```r
+# Keep only pairs within 2 quiz points and compute the matched estimate
+set.seed(42)
+n <- 300
+quiz <- round(pmin(96, pmax(28, rnorm(n, mean = 65, sd = 14))))
+tutored <- rbinom(n, 1, plogis(-0.12 * (quiz - 54)))
+tau <- pmax(2, 8 + 0.35 * (60 - quiz))
+final <- round(pmin(100, pmax(0, 12 + 0.85 * quiz + tau * tutored + rnorm(n, 0, 4))))
+trt <- which(tutored == 1)
+ctrl <- which(tutored == 0)
+m_wr <- integer(length(trt))
+for (k in seq_along(trt)) {
+  m_wr[k] <- ctrl[which.min(abs(quiz[ctrl] - quiz[trt[k]]))]
+}
+gap <- abs(quiz[trt] - quiz[m_wr])
+
+keep <- ____
+cal_est <- mean(final[trt[keep]] - final[m_wr[keep]])
+c(kept = sum(keep), dropped = sum(!keep), est = round(cal_est, 2))
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(keep|cal_est)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*cal_est[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bkeep\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*keep[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*keep[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:gap|abs[ \\t]*[(]\\s*(?:quiz\\x5B[ \\t]*trt[ \\t]*\\x5D\\s*-\\s*quiz\\x5B[ \\t]*m_wr[ \\t]*\\x5D|quiz\\x5B[ \\t]*m_wr[ \\t]*\\x5D\\s*-\\s*quiz\\x5B[ \\t]*trt[ \\t]*\\x5D)\\s*[)])\\s*<=\\s*2(?:\\.0+)?|2(?:\\.0+)?\\s*>=\\s*(?:gap|abs[ \\t]*[(]\\s*(?:quiz\\x5B[ \\t]*trt[ \\t]*\\x5D\\s*-\\s*quiz\\x5B[ \\t]*m_wr[ \\t]*\\x5D|quiz\\x5B[ \\t]*m_wr[ \\t]*\\x5D\\s*-\\s*quiz\\x5B[ \\t]*trt[ \\t]*\\x5D)\\s*[)]))\\s*[)]|(?:(?:gap|abs[ \\t]*[(]\\s*(?:quiz\\x5B[ \\t]*trt[ \\t]*\\x5D\\s*-\\s*quiz\\x5B[ \\t]*m_wr[ \\t]*\\x5D|quiz\\x5B[ \\t]*m_wr[ \\t]*\\x5D\\s*-\\s*quiz\\x5B[ \\t]*trt[ \\t]*\\x5D)\\s*[)])\\s*<=\\s*2(?:\\.0+)?|2(?:\\.0+)?\\s*>=\\s*(?:gap|abs[ \\t]*[(]\\s*(?:quiz\\x5B[ \\t]*trt[ \\t]*\\x5D\\s*-\\s*quiz\\x5B[ \\t]*m_wr[ \\t]*\\x5D|quiz\\x5B[ \\t]*m_wr[ \\t]*\\x5D\\s*-\\s*quiz\\x5B[ \\t]*trt[ \\t]*\\x5D)\\s*[)])))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*cal_est[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:mean[ \\t]*[(]\\s*(?:final\\x5B[ \\t]*trt\\x5B[ \\t]*keep[ \\t]*\\x5D[ \\t]*\\x5D\\s*-\\s*final\\x5B[ \\t]*m_wr\\x5B[ \\t]*keep[ \\t]*\\x5D[ \\t]*\\x5D|[(]\\s*final\\x5B[ \\t]*trt[ \\t]*\\x5D\\s*-\\s*final\\x5B[ \\t]*m_wr[ \\t]*\\x5D\\s*[)]\\x5B[ \\t]*keep[ \\t]*\\x5D)(?:\\s*,\\s*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?\\s*[)]|mean[ \\t]*[(]\\s*final\\x5B[ \\t]*trt\\x5B[ \\t]*keep[ \\t]*\\x5D[ \\t]*\\x5D(?:\\s*,\\s*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?\\s*[)]\\s*-\\s*mean[ \\t]*[(]\\s*final\\x5B[ \\t]*m_wr\\x5B[ \\t]*keep[ \\t]*\\x5D[ \\t]*\\x5D(?:\\s*,\\s*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?\\s*[)])\\s*[)]|(?:mean[ \\t]*[(]\\s*(?:final\\x5B[ \\t]*trt\\x5B[ \\t]*keep[ \\t]*\\x5D[ \\t]*\\x5D\\s*-\\s*final\\x5B[ \\t]*m_wr\\x5B[ \\t]*keep[ \\t]*\\x5D[ \\t]*\\x5D|[(]\\s*final\\x5B[ \\t]*trt[ \\t]*\\x5D\\s*-\\s*final\\x5B[ \\t]*m_wr[ \\t]*\\x5D\\s*[)]\\x5B[ \\t]*keep[ \\t]*\\x5D)(?:\\s*,\\s*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?\\s*[)]|mean[ \\t]*[(]\\s*final\\x5B[ \\t]*trt\\x5B[ \\t]*keep[ \\t]*\\x5D[ \\t]*\\x5D(?:\\s*,\\s*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?\\s*[)]\\s*-\\s*mean[ \\t]*[(]\\s*final\\x5B[ \\t]*m_wr\\x5B[ \\t]*keep[ \\t]*\\x5D[ \\t]*\\x5D(?:\\s*,\\s*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?\\s*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Correct. A 2-point caliper keeps 89 tutored students, drops 12, and estimates 8.52 (right between the 3-point and 1-point calipers).", "no":"Use the inclusive comparison operator less-than-or-equal-to with gap and 2 so pairs at distance 2 stay in."}
+::hint "At most 2" includes 2 itself, so write a logical test comparing `gap` to `2`.
+::hint Use `gap <= 2` on the right-hand side of `keep <-`.
+::solution
+```r
+# Keep only pairs within 2 quiz points and compute the matched estimate
+set.seed(42)
+n <- 300
+quiz <- round(pmin(96, pmax(28, rnorm(n, mean = 65, sd = 14))))
+tutored <- rbinom(n, 1, plogis(-0.12 * (quiz - 54)))
+tau <- pmax(2, 8 + 0.35 * (60 - quiz))
+final <- round(pmin(100, pmax(0, 12 + 0.85 * quiz + tau * tutored + rnorm(n, 0, 4))))
+trt <- which(tutored == 1)
+ctrl <- which(tutored == 0)
+m_wr <- integer(length(trt))
+for (k in seq_along(trt)) {
+  m_wr[k] <- ctrl[which.min(abs(quiz[ctrl] - quiz[trt[k]]))]
+}
+gap <- abs(quiz[trt] - quiz[m_wr])
+
+keep <- gap <= 2
+cal_est <- mean(final[trt[keep]] - final[m_wr[keep]])
+c(kept = sum(keep), dropped = sum(!keep), est = round(cal_est, 2))
+```
+
+=== step === quiz
+## Check: What Changed When the Caliper Tightened?
+
+Fill in the three blanks to summarize what a tight caliper actually does.
+
+::fill-blank {"gate":true, "prompt":"Tightening a caliper improves covariate ___ by dropping poor pairs, but discarding treated units shifts the estimand away from the full ___ to only the ___ subset.", "blanks":["balance","ATT","matched"], "bank":["balance","ATT","matched","variance","ATE","control"], "ok":"Exactly right. Smaller calipers polish covariate balance at the risk of changing who your causal estimate actually describes.", "no":"Think about the three shifts from cal3 to cal1: SMD went to 0.00 (balance), and dropping 25 tutored students moved the target off the full ATT onto the matched subset."}
+::hint The first word is what SMD measures.
+::hint Matching each treated student to a control originally targets the average effect on the treated.
+
+=== step === concept
+## Propensity-Score Matching and the Hidden Trap
+
+So far we matched on one column (`quiz`). Now consider a new 2-covariate simulation (`tut2`) that adds missed homework assignments (`missed_hw`), yielding **94 tutored students** and **206 untutored students** (rather than 101 and 199).
+
+<img src="www/lesson-diagrams/Matching-and-What-It-Throws-Away/same-score-different-mix.webp" alt="Two level stacks of hardcover notebooks side by side on a shelf, thick-bottom and thin-top in emerald green, thin-bottom and thick-top in kraft tan, linked by a flat amber clasp" data-caption="Matching on one combined height (amber clasp) pairs opposite layer mixes, leaving individual covariates unbalanced between treated (green) and control (tan)." class="lesson-intuition-img">
+
+Fit a logistic model with `glm(..., family = binomial)` to predict tutoring from both variables, and pull each student's predicted probability with `fitted()`. Matching on that single **propensity score** (`ps2`) uses the exact same loop.
+
+```r
+# Match on a 2-covariate propensity score (94 tutored) and check raw vs ps_wr balance
+set.seed(42)
+quiz2 <- round(pmin(96, pmax(28, rnorm(300, mean = 65, sd = 14))))
+missed_hw <- pmax(0, round(rnorm(300, mean = 2.5 - 0.03 * (quiz2 - 65), sd = 1.2)))
+tut2 <- rbinom(300, 1, plogis(-0.10 * (quiz2 - 55) + 0.45 * (missed_hw - 2.5)))
+trt2 <- which(tut2 == 1); ctrl2 <- which(tut2 == 0)
+smd <- function(a, b) (mean(a) - mean(b)) / sqrt((var(a) + var(b)) / 2)
+
+ps2 <- fitted(glm(tut2 ~ quiz2 + missed_hw, family = binomial))
+m_ps2 <- integer(length(trt2))
+for (k in seq_along(trt2)) m_ps2[k] <- ctrl2[which.min(abs(ps2[ctrl2] - ps2[trt2[k]]))]
+
+round(rbind(
+  raw = c(quiz = smd(quiz2[trt2], quiz2[ctrl2]), hw = smd(missed_hw[trt2], missed_hw[ctrl2]), ps = smd(ps2[trt2], ps2[ctrl2])),
+  ps_wr = c(quiz = smd(quiz2[trt2], quiz2[m_ps2]), hw = smd(missed_hw[trt2], missed_hw[m_ps2]), ps = smd(ps2[trt2], ps2[m_ps2]))
+), 2)
+#>        quiz   hw   ps
+#> raw   -1.43 0.80 1.59
+#> ps_wr -0.07 0.11 0.04
+```
+
+Before matching (`raw`), all three SMDs fail badly: `quiz = -1.43`, `hw = 0.80`, and `ps = 1.59`. After matching on `ps2` with replacement (`ps_wr`), `ps` (`0.04`) and `quiz` (`-0.07`) pass `< 0.1`, yet `missed_hw` is still **0.11**.
+
+Why? Different mixes of `quiz2` and `missed_hw` can share the same combined propensity score, so matching on `ps2` can leave an individual covariate slightly off-balance. Always check SMD on **every original covariate**, never only on `ps2`.
+
+=== step === concept
+## Adding a 0.05 Propensity-Score Caliper
+
+Now add a **0.05 caliper** on `ps2`. Because propensity scores are probabilities on `[0, 1]`, `0.05` means pairs must sit within **5 percentage points** of predicted tutoring probability.
+
+```r
+# Apply a 0.05 probability caliper to the 94-treated propensity-score match
+set.seed(42)
+quiz2 <- round(pmin(96, pmax(28, rnorm(300, mean = 65, sd = 14))))
+missed_hw <- pmax(0, round(rnorm(300, mean = 2.5 - 0.03 * (quiz2 - 65), sd = 1.2)))
+tut2 <- rbinom(300, 1, plogis(-0.10 * (quiz2 - 55) + 0.45 * (missed_hw - 2.5)))
+tau2 <- pmax(2, 8 + 0.35 * (60 - quiz2))
+final2 <- round(pmin(100, pmax(0, 12 + 0.85 * quiz2 - 1.5 * missed_hw + tau2 * tut2 + rnorm(300, 0, 4))))
+trt2 <- which(tut2 == 1); ctrl2 <- which(tut2 == 0)
+smd <- function(a, b) (mean(a) - mean(b)) / sqrt((var(a) + var(b)) / 2)
+
+ps2 <- fitted(glm(tut2 ~ quiz2 + missed_hw, family = binomial))
+m_ps2 <- integer(length(trt2))
+for (k in seq_along(trt2)) m_ps2[k] <- ctrl2[which.min(abs(ps2[ctrl2] - ps2[trt2[k]]))]
+kp2 <- abs(ps2[trt2] - ps2[m_ps2]) <= 0.05
+
+round(c(
+  quiz = smd(quiz2[trt2[kp2]], quiz2[m_ps2[kp2]]),
+  hw = smd(missed_hw[trt2[kp2]], missed_hw[m_ps2[kp2]]),
+  ps = smd(ps2[trt2[kp2]], ps2[m_ps2[kp2]])
+), 2)
+#> quiz   hw   ps
+#> 0.01 0.06 0.01
+round(c(
+  kept = sum(kp2),
+  dropped = sum(!kp2),
+  est = mean(final2[trt2[kp2]] - final2[m_ps2[kp2]]),
+  true_sub = mean(tau2[trt2[kp2]]),
+  full_att = mean(tau2[trt2])
+), 2)
+#>     kept  dropped      est true_sub full_att
+#>    84.00    10.00     8.33     9.54    10.36
+```
+
+Every balance metric drops well under `0.1`: `quiz = 0.01`, `hw = 0.06`, and `ps = 0.01`. The same trade-off returns: out of all `94` tutored students, `kept = 84` remain and `dropped = 10` are cut (`84 + 10 = 94`).
+
+The matched estimate **est = 8.33** now targets **true_sub = 9.54** rather than **full_att = 10.36** across all 94 tutored students.
 
 === step === widget
-## The balance table that justifies the match
+## Explore Propensity-Score Overlap
 
-A matched comparison is only trustworthy if the matching actually balanced the variable it was matched on. The standard way to check that is the standardized mean difference, or SMD: the gap between the two groups' average sessions_week1, measured in units of their combined standard deviation. An SMD near 0 means the two groups look alike on that variable. An SMD far from 0 means they do not.
-
-Here is that check run on Fernview's own match.
-
-::widget styled-table {"cols": ["stage", "mean_sessions_week1_reminder", "mean_sessions_week1_control", "smd"], "rows": [["Before matching", 4.4, 6.94, -1.14], ["After matching", 4.54, 4.54, 0]], "title": "Checking balance on sessions_week1", "note": "SMD: the gap in average sessions_week1 between the reminder and non-reminder groups, in units of the combined standard deviation."}
-
-Before matching, the 73 reminder users average 4.4 sessions in week 1, against 6.94 for all 127 non-reminder users: an SMD of -1.14, a large imbalance. After matching, the 70 matched reminder users average 4.54, and so do their 70 matched non-reminder partners: an SMD of 0.00. The match landed on exactly 0 here because sessions_week1 is a small integer count, so most of the 70 matched pairs share the identical value rather than merely a close one.
-
-=== step === widget
-## Seeing the same balance shift on a different population
-
-The shift from an SMD of -1.14 to 0.00 was not a coincidence specific to Fernview's 200 users. The same pattern shows up whenever matching succeeds: a confounded comparison starts out unbalanced, and nearest-neighbour matching brings the matched groups back into balance.
-
-The widget below builds its own 600 simulated units, independent of Fernview's data, fits a propensity model, and nearest-neighbour matches them by that score. Its treated units map onto Fernview's reminder users, and its control units map onto the non-reminder users.
-
-Here is that same before and after shift, built fresh on its own 600 units.
+To see how propensity-score matching reshapes overlap across a larger population, toggle between **Before matching** and **After matching** in this separate 600-unit example (the R block below uses `set.seed(1)`) and watch the mirrored histograms line up as the SMD drops below 0.1.
 
 ::widget matching-overlap {}
 
-Toggle between before and after matching. Before, the treated and control histograms sit apart, piled up at different propensity scores, the same kind of imbalance the -1.14 SMD captured for sessions_week1. After matching, the two histograms line up, and the widget's own printed SMD drops toward 0, the same shift just measured for Fernview above.
-
-=== step === concept
-## What the matched estimate describes, and what it still depends on
-
-The 2.01 estimate was computed from 70 of the original 73 reminder users. The 3 users with sessions_week1 of 1, the lowest week-1 engagement among anyone who got the reminder, are left out of it entirely. If Fernview asked specifically how the reminder affects its very-lowest-engagement users, the 2.01 estimate does not answer that question, because none of those users are in it.
-
-Let's confirm that split in numbers.
-
-```r
-# Confirm the 2.01 estimate comes from 70 of the original 73 reminder users
-n_discarded <- sum(!within_caliper)
-n_matched <- sum(within_caliper)
-c(discarded = n_discarded, matched = n_matched, total_reminder_users = nrow(treated))
-#>            discarded              matched total_reminder_users 
-#>                    3                   70                   73 
-round(calipered_estimate, 2)
-#> [1] 2.01
-```
-
-There is a second limit, separate from the dropped users. Matching on sessions_week1 only guarantees that sessions_week1 is balanced between the matched groups, which is what the SMD of 0.00 showed. It gives no information at all about any other variable that might also affect both who gets the reminder and sessions_week4. Choosing sessions_week1 as the variable to match on was a judgment about what confounds this comparison, made before matching ever ran, and matching itself never checks whether that judgment was right.
+Notice the R block below the chart verifies balance on `x`, the observed confounder. Balancing observed variables never rules out hidden confounders you did not measure.
 
 === step === quiz
-## Quick check: does a balanced SMD mean matching found all the confounding
+## Check: Order the Matching Workflow
 
-::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
-- An SMD of 0.00 proves the matched comparison has no confounding left at all. ::no
-- The matched estimate is unconfounded because it compares real matched pairs instead of a fitted model's predictions. ::no
-- An SMD of 0.00 on sessions_week1 shows the matched groups are balanced on that one variable. It says nothing about balance on any other variable that was never matched on. ::ok Exactly. Balance is always balance on a specific variable, not a certificate that every confounder has been handled.
-- Since sessions_week1 was the only confounder in this dataset, an SMD of 0.00 does mean the comparison is unconfounded. ::no Balance on sessions_week1 is balance on sessions_week1, nothing more. An SMD of 0.00 does not prove there is no confounding left, and it does not make a matched comparison inherently more trustworthy than a modelled one just because it used real pairs. If any other variable affects both who gets the reminder and sessions_week4, matching on sessions_week1 alone never checks for it, let alone fixes it.
+Put these four steps of a sound matching analysis in the order you should run them.
 
-=== step === tryit
-## Your turn: match a new user and compute their own paired estimate
+::reorder {"gate":true, "prompt":"Drag the four steps into the right sequence from start to finish.", "ok":"Clean workflow. Diagnosing imbalance first, matching second, checking every covariate third, and reporting what got thrown away last keeps the estimate honest.", "no":"Start by measuring the raw imbalance before pairing anyone, and finish by reporting discarded units and the exact estimand you actually estimated."}
+- Check raw SMDs and overlap before matching
+- Match each treated unit to the closest control
+- Verify SMD under 0.1 on every original covariate
+- Report dropped units, reused controls, and the matched estimand
+::hint Before you pair anyone, you need to know how far apart the groups started.
+::hint You can only report which treated units were dropped after matching and balance checks are done.
 
-A 201st Fernview user, not part of the original 200, had sessions_week1 of 9. This user got the reminder and later logged sessions_week4 of 11.5.
+=== step === concept
+## Summary and What Matching Cannot Fix
 
-```r
-# A new user outside the original 200: find their nearest match and the paired estimate
-new_sessions_week1 <- 9
-new_reminder <- 1
-new_sessions_week4 <- 11.5
+Every matching choice trades balance, sample size, and which population the estimate describes. Here is the full Oakridge scorecard side by side:
 
-# control already holds the 127 non-reminder users, with their own sessions_week1
-# and sessions_week4 columns
+| Method | Kept treated | Dropped treated | Key SMD | Estimate | True target |
+|---|---|---|---|---|---|
+| Naive (unmatched) | 101 | 0 | -1.56 (`quiz`) | -5.07 | 10.33 (full ATT) |
+| Nearest-neighbor without replacement | 101 | 0 | -0.95 (`quiz`) | +2.33 | 10.33 (full ATT) |
+| Nearest-neighbor with replacement | 101 | 0 | -0.06 (`quiz`) | +8.56 | 10.33 (full ATT) |
+| Caliper 1 pt (`quiz`) | 76 | 25 | 0.00 (`quiz`) | +7.86 | 8.90 (subset) |
+| 2-cov. PS caliper 0.05 (94-treated cohort) | 84 | 10 | 0.01 (`quiz`), 0.06 (`hw`) | +8.33 | 9.54 (subset of 10.36 full ATT) |
 
-# Your turn: find the nearest non-reminder user by absolute distance on sessions_week1,
-# confirm that distance is within the caliper, then compute the paired difference
-# in sessions_week4. Three lines. Press Check when you have them.
-```
-::check {"regex": "abs\\s*[(][^)]*sessions_week1[^)]*[)][\\s\\S]*(caliper|0\\.52|0\\.2\\s*\\*\\s*sd)[\\s\\S]*new_sessions_week4\\s*-\\s*control\\$sessions_week4", "gate": true, "difficulty": "intermediate", "ok": "Right: the nearest non-reminder user shares sessions_week1 of 9, so the distance is 0, well inside the 0.52 caliper. This one pair's own matched estimate is 11.5 minus 10.04, 1.46.", "no": "Reuse the caliper logic from earlier in this lesson: compute abs(control$sessions_week1 - new_sessions_week1), find the smallest one with which.min(), check that smallest distance against caliper, then subtract that matched user's sessions_week4 from new_sessions_week4."}
-::solution
-```r
-# Match the new user by hand and compute their paired estimate
-distance_to_controls <- abs(control$sessions_week1 - new_sessions_week1)
-nearest <- which.min(distance_to_controls)
-nearest_distance <- distance_to_controls[nearest]
-nearest_distance
-#> [1] 0
-nearest_distance <= caliper
-#> [1] TRUE
-paired_difference <- new_sessions_week4 - control$sessions_week4[nearest]
-round(paired_difference, 2)
-#> [1] 1.46
-```
+Rows 1 to 4 come from the 101-treated `quiz`-only cohort (full ATT `10.33`); row 5 comes from the separate 94-treated two-covariate cohort (`84 + 10 = 94`, full ATT `10.36`).
 
-Unlike the 3 discarded users whose sessions_week1 was 1, this new user's nearest match is an exact one, well inside the 0.52 caliper. So this user is matched, not discarded, and this one pair's own paired difference is 1.46.
+One hard limit remains across every row: matching **only balances observed confounders** that you put into the match. If tutored students were also more motivated than untutored students (an unobserved confounder), matching on `quiz` and `missed_hw` leaves that hidden bias completely untouched.
+
+In production R workflows, practitioners often wrap these matching algorithms in the `MatchIt` package and automate covariate balance tables and plots with `cobalt`.
+
+=== step === quiz
+## Final Check: Diagnosing a Balanced Match
+
+A colleague hands you caliper-matched results where the SMD is `0.02` on every measured column, but 35% of the lowest-scoring treated students were dropped for lacking a match. Which conclusion is sound?
+
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Well reasoned. Dropping over a third of treated units changes the target from the full ATT to the matched subset, and hidden confounders remain outside what SMD can check.", "no":"Low SMD only tells you the kept pairs look similar on observed columns. Check what happened to the dropped 35% and remember unmeasured variables."}
+- The estimate describes only the matched subset (not the full ATT), and unobserved confounders could still bias it
+- An SMD of 0.02 proves the estimate equals the full ATT with zero bias
+- Dropping the hard-to-match treated units guarantees higher precision than using the full dataset
+::hint Ask two questions: who is no longer represented in the average, and what variables were never measured?
 
 === step === concept
 ## References
+
 ::prose-only the sources are text, not a visual
 
-- [Constructing a Control Group Using Multivariate Matched Sampling Methods That Incorporate the Propensity Score](https://doi.org/10.1080/00031305.1985.10479383) - Rosenbaum, P.R., Rubin, D.B. (1985), The American Statistician, 39(1), 33-38. The paper that introduced caliper matching on the propensity score.
-- [Matching Methods for Causal Inference: A Review and a Look Forward](https://doi.org/10.1214/09-STS313) - Stuart, E.A. (2010), Statistical Science, 25(1), 1-21. A survey of nearest-neighbour and caliper matching, and how to check balance after matching.
-- [Matching as Nonparametric Preprocessing for Reducing Model Dependence in Parametric Causal Inference](https://doi.org/10.1093/pan/mpl013) - Ho, D.E., Imai, K., King, G., Stuart, E.A. (2007), Political Analysis, 15(3), 199-236. The paper behind treating matching as a preprocessing step before any model is fit.
-- [Why Propensity Scores Should Not Be Used for Matching](https://doi.org/10.1017/pan.2019.11) - King, G., Nielsen, R. (2019), Political Analysis, 27(4), 435-454. A case for matching directly on the confounders instead of on a fitted propensity score.
+- Stuart, E. A. (2010). [Matching Methods for Causal Inference: A Review and a Look Forward](https://pmc.ncbi.nlm.nih.gov/articles/PMC2943670/). *Statistical Science*, 25(1), 1-21.
+- Rosenbaum, P. R., & Rubin, D. B. (1983). [The Central Role of the Propensity Score in Observational Studies for Causal Effects](https://doi.org/10.1093/biomet/70.1.41). *Biometrika*, 70(1), 41-55.
+- Ho, D. E., Imai, K., King, G., Stuart, E. A., & Greifer, N. [MatchIt: Nonparametric Preprocessing for Parametric Causal Inference](https://cran.r-project.org/web/packages/MatchIt/vignettes/MatchIt.html). CRAN Vignette.
+- Greifer, N. [cobalt: Covariate Balance Tables and Plots](https://cran.r-project.org/web/packages/cobalt/vignettes/cobalt.html). CRAN Vignette.
 
 === step === complete
-## What you can now ask of any matched estimate
+## Lesson Complete
 
-Fernview's honest answer is this: the reminder raises sessions_week4 by about 2.01 sessions, not the naive 0.53, once reminder users are compared only to the non-reminder user closest to them on sessions_week1. That number held up only after checking which users the matching had to drop, 3 of the original 73, and why: their nearest available match was farther away than the caliper allowed.
+You ran nearest-neighbor matching (without and with replacement), built with-replacement and caliper matches in R, and checked balance on every original covariate with standardized mean differences.
 
-You can ask the same three questions of any matched estimate you come across from here on. What variable was it matched on? How many units did matching discard, and what did those units look like? And did the balance check, the SMD, actually improve after matching, or is the estimate just assumed to be fair because it came from real pairs instead of a model?
+You also diagnosed what matching throws away: unused controls and heavy control reuse raise variance, while a tight caliper that drops treated units outside common support shifts the estimand away from the full ATT. Keep asking both questions (who got dropped, and what stayed unobserved) whenever you read a matched comparison.
