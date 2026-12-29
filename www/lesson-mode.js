@@ -2022,7 +2022,10 @@
     var clarityToast = app.querySelector('.lm-clarity-toast');
     var clarityMain = app.querySelector('.lm-main');
     var CLARITY_TYPES = { cover: 1, concept: 1, widget: 1 };
-    var CLARITY_REASONS = [['too_dense', 'Too dense'], ['missing_step', 'Missing step'], ['unclear_code', 'Code unclear']];
+    /* The reader can only report what they felt, never diagnose the defect:
+       'Missing step' asked them to name a step they never saw. Owner call
+       2026-12-29: density reads as volume, the gap reads as thin teaching. */
+    var CLARITY_REASONS = [['too_dense', 'Too much at once'], ['needs_detail', 'Needs more detail'], ['unclear_code', 'Code unclear']];
     var clarityFlags = {};         /* step idx -> true, this session */
     var clarityReason = {};        /* step idx -> reason slug */
     var clarityBacktrack = {};     /* step idx -> immediate-Back count */

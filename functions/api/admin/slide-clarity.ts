@@ -29,7 +29,7 @@ type Row = {
   quiz_misses: number;
   partial: number;
   too_dense: number;
-  missing_step: number;
+  needs_detail: number;
   unclear_code: number;
   dwell_med: number | null;
 };
@@ -80,7 +80,7 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
             SUM(quiz_miss_next)       AS quiz_misses,
             SUM(partial_beats)        AS partial,
             SUM(CASE WHEN reason = 'too_dense'    THEN 1 ELSE 0 END) AS too_dense,
-            SUM(CASE WHEN reason = 'missing_step' THEN 1 ELSE 0 END) AS missing_step,
+            SUM(CASE WHEN reason = 'needs_detail' THEN 1 ELSE 0 END) AS needs_detail,
             SUM(CASE WHEN reason = 'unclear_code' THEN 1 ELSE 0 END) AS unclear_code,
             CAST(AVG(dwell_ms) AS INTEGER) AS dwell_med
        FROM slide_clarity_events
@@ -133,7 +133,7 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
     const newest = latestCount.get(r.slug) || 0;
     const reasons = [
       { reason: "too_dense", n: Number(r.too_dense || 0) },
-      { reason: "missing_step", n: Number(r.missing_step || 0) },
+      { reason: "needs_detail", n: Number(r.needs_detail || 0) },
       { reason: "unclear_code", n: Number(r.unclear_code || 0) },
     ].filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
 

@@ -661,7 +661,7 @@ CREATE TABLE IF NOT EXISTS slide_clarity_events (
   step_heading    TEXT,
   step_count      INTEGER,                     -- total slides at the time of writing
   unclear         INTEGER NOT NULL DEFAULT 0,  -- 0/1
-  reason          TEXT,                        -- too_dense | missing_step | unclear_code | NULL
+  reason          TEXT,                        -- too_dense | needs_detail | unclear_code | NULL
   undone          INTEGER NOT NULL DEFAULT 0,  -- 0/1, learner pressed Undo
   backtrack_count INTEGER NOT NULL DEFAULT 0,  -- immediate Back presses INTO this slide
   quiz_miss_next  INTEGER NOT NULL DEFAULT 0,  -- 0/1, next check was missed first try

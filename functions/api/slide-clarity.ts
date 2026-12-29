@@ -33,7 +33,7 @@
 
 import type { Env, RequestData } from "../_middleware";
 
-const REASONS = new Set(["too_dense", "missing_step", "unclear_code"]);
+const REASONS = new Set(["too_dense", "needs_detail", "unclear_code"]);
 
 /* Per-IP cap. Generous on purpose: a learner moving briskly through a long
    lesson can legitimately emit a dozen events, and the cost of dropping a real
