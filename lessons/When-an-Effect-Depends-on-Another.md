@@ -1,381 +1,582 @@
 ---
 title: "ANOVA and Multiple Comparisons Lesson 3: Interaction Effects in ANOVA"
-catalog_blurb: "Why a factor's effect can be positive for one group and negative for another."
-description: "Two tests on the same sign-up banner: one where both visitor groups respond alike, one where the effect reverses, and why one coefficient alone hides which."
-keywords: "interaction effect, two-way ANOVA, simple effect, main effect, reference level, interaction.plot, dummy coding, moderator variable, R regression coefficients, crossed interaction"
+description: "Learn when one factor changes the effect of another, read dummy-coded interaction models in R, and test interactions with an F-test."
+catalog_blurb: "Read, visualize, and formally test interaction effects between two factors."
 post_type: "LESSON"
 curriculum_id: "4.50.3"
 webr: true
-mathjax: false
+mathjax: true
 lesson_access: "pro"
 course_id: "res-anova"
 course_title: "ANOVA and Multiple Comparisons"
 course_lesson: "3"
 course_total: "8"
 course_landing: "ANOVA-and-Multiple-Comparisons-Course.html"
-course_next: "Fixed-or-Random-Which-Factor-Is-Which.html"
 course_prev: "Two-Factors-and-Their-Combined-Effect.html"
+course_next: "Fixed-or-Random-Which-Factor-Is-Which.html"
+target_minutes: "12"
 ---
 
 === step === cover
 ## Interaction Effects in ANOVA
 
-Today let's understand what happens when one factor's effect on an outcome is not the same size for every level of another factor.
+<img src="www/lesson-scenes/When-an-Effect-Depends-on-Another.webp" alt="A nearly flat solar panel under a high overhead sun and a steeply tilted solar panel facing a low sun, linked by a curved pivot arrow" class="lesson-scene-img">
 
-An online course platform wants more visitors to sign up for a free account. So it tests a banner on its landing page: either a plain "Sign up" banner, or one that mentions a discount on the first paid course. It shows this banner to two kinds of visitors, New visitors who have never been to the site before, and Returning visitors who have been there before. Over twelve days, it ran each of the four combinations of visitor group and banner for three separate days, and recorded each day's sign-up rate as a percent of visitors who signed up.
+A rooftop solar installer tested two mounting tilts, flat and steep, across both summer and winter days. When all test days were pooled into a single yearly summary, both tilts averaged roughly 4.5 kWh per day.
 
-Here are all twelve days, plotted together first, then split into one small chart per visitor group.
+Looking at that tie, a colleague suggested locking every roof bracket flat to cut installation cost. Yet when the installer separated the log by season, flat panels clearly beat steep ones in summer, while steep panels clearly beat flat ones in winter.
 
-::widget facet-grid {"data":[{"x":"Plain","y":3.1,"facet":"New"},{"x":"Plain","y":4.7,"facet":"New"},{"x":"Plain","y":4.0,"facet":"New"},{"x":"Discount","y":5.0,"facet":"New"},{"x":"Discount","y":6.8,"facet":"New"},{"x":"Discount","y":6.0,"facet":"New"},{"x":"Plain","y":6.0,"facet":"Returning"},{"x":"Plain","y":8.3,"facet":"Returning"},{"x":"Plain","y":7.0,"facet":"Returning"},{"x":"Discount","y":8.0,"facet":"Returning"},{"x":"Discount","y":10.3,"facet":"Returning"},{"x":"Discount","y":9.0,"facet":"Returning"}],"geom":"bar","x":"banner","y":"sign-up rate (percent)","facetVar":"group"}
-
-Flip the toggle. In the combined chart, Discount's bars sit a little ahead of Plain's throughout. Once each visitor group gets its own small chart, that gap looks the same size in New's panel and in Returning's panel.
+How can a mounting choice look completely useless on average when it clearly wins in one season and clearly loses in the other?
 
 === step === concept
-## Two simple effects, one for each group
+## When One Average Hides Two Opposite Stories
 
-Let's put real numbers on what that chart showed, and give that gap its proper name.
+Start with a clean four-cell summary of daily output in kilowatt-hours (kWh), before adding day-to-day weather noise:
 
-Build the twelve days into a data frame, then get each of the four group-banner combinations' average sign-up rate.
+| Season | Flat tilt | Steep tilt | Steep minus Flat |
+| --- | ---: | ---: | ---: |
+| Summer | 6.2 | 4.6 | -1.6 |
+| Winter | 2.8 | 4.4 | +1.6 |
+| Overall average | 4.5 | 4.5 | 0.0 |
 
-```r
-# Build the first test's 12 real daily sign-up rates, one row per day
-banner_parallel <- data.frame(
-  group = rep(c("New", "Returning"), each = 6),
-  banner = rep(rep(c("Plain", "Discount"), each = 3), 2),
-  signup = c(3.1, 4.7, 4.0, 5.0, 6.8, 6.0, 6.0, 8.3, 7.0, 8.0, 10.3, 9.0)
-)
-banner_parallel$group <- factor(banner_parallel$group, levels = c("New", "Returning"))
-banner_parallel$banner <- factor(banner_parallel$banner, levels = c("Plain", "Discount"))
+Inside summer, switching from flat to steep costs 1.6 kWh per day. Inside winter, the exact same switch gains 1.6 kWh per day. Averaged together, -1.6 and +1.6 cancel to 0.0.
 
-cell_means <- tapply(banner_parallel$signup, list(banner_parallel$group, banner_parallel$banner), mean)
-print(cell_means)
-#>              Plain Discount
-#> New       3.933333 5.933333
-#> Returning 7.100000 9.100000
-```
+That cancellation gives names to three core ideas:
 
-`group` and `banner` are stored as factors, R's name for a categorical variable with a fixed set of levels. R would order them alphabetically by default, which would put Discount before Plain. The levels are set explicitly here instead, Plain first and Discount second, so that choice is deliberate rather than left to chance, and it will matter later. `tapply()` then splits `signup` by `group` and `banner` together and averages each of the four resulting cells.
-
-Now ask the same question within each visitor group separately: how much higher is the Discount banner's average sign-up rate than Plain's?
-
-```r
-# The banner's lift, computed separately within each visitor group
-lift_new <- cell_means["New", "Discount"] - cell_means["New", "Plain"]
-lift_returning <- cell_means["Returning", "Discount"] - cell_means["Returning", "Plain"]
-print(lift_new)
-#> [1] 2
-print(lift_returning)
-#> [1] 2
-```
-
-Both come out to 2.000 percentage points. The banner's effect measured within one specific level of the other factor, here within New or within Returning, is called its **simple effect**. New's simple effect of the banner is +2.000, and Returning's simple effect is also +2.000: the same number, computed completely separately from two different sets of six days.
-
-That will not always happen.
-
-=== step === concept
-## What parallel lines in an interaction plot mean
-
-There is a standard picture for comparing two simple effects like these at a glance, called an interaction plot.
-
-Put the two visitor groups on the horizontal axis, and connect each banner's two cell means with its own line.
-
-```r
-# Plot each banner's mean sign-up rate across the two visitor groups
-interaction.plot(banner_parallel$group, banner_parallel$banner, banner_parallel$signup,
-                  xlab = "visitor group", ylab = "sign-up rate (percent)",
-                  trace.label = "banner")
-```
-
-Plain's line runs from 3.933 at New to 7.100 at Returning. Discount's line runs from 5.933 at New to 9.100 at Returning. Both lines climb by exactly 3.167 points, because Returning visitors convert higher than New visitors on either banner, a separate fact from what we are after here.
-
-What matters is the gap between the two lines: 2.000 at New, and 2.000 again at Returning. Since that gap never changes, the two lines sit exactly parallel, the same vertical distance apart everywhere.
-
-Parallel lines are exactly what it looks like when one factor's effect does not depend on the other factor. When it does depend, when a factor's effect changes size or direction across the other factor's levels, statisticians call that an **interaction** between the two factors. This first test shows no interaction at all: the banner's effect stayed at +2.000 regardless of which visitor group you look at.
-
-=== step === widget
-## A second test: the same banner, reversed for Returning
-
-Now imagine the platform runs a second, completely independent test, with the same setup over twelve new days. New visitors' six days come out unchanged, still a +2.000 lift. But by chance, Returning's two banner conditions land the other way around this time: the three days that would have been Plain now read 8.0, 10.3 and 9.0, and the three that would have been Discount now read 6.0, 8.3 and 7.0.
-
-Here are those twelve new days, same chart as before.
-
-::widget facet-grid {"data":[{"x":"Plain","y":3.1,"facet":"New"},{"x":"Plain","y":4.7,"facet":"New"},{"x":"Plain","y":4.0,"facet":"New"},{"x":"Discount","y":5.0,"facet":"New"},{"x":"Discount","y":6.8,"facet":"New"},{"x":"Discount","y":6.0,"facet":"New"},{"x":"Plain","y":8.0,"facet":"Returning"},{"x":"Plain","y":10.3,"facet":"Returning"},{"x":"Plain","y":9.0,"facet":"Returning"},{"x":"Discount","y":6.0,"facet":"Returning"},{"x":"Discount","y":8.3,"facet":"Returning"},{"x":"Discount","y":7.0,"facet":"Returning"}],"geom":"bar","x":"banner","y":"sign-up rate (percent)","facetVar":"group"}
-
-Flip the toggle again. New's panel looks exactly like before, Discount still sits above Plain by about 2 points. But in Returning's panel, the order has flipped: Plain's bars are now the taller ones.
-
-=== step === concept
-## Crossed lines, set against the parallel case
-
-Build this second test into its own data frame, and draw the same interaction plot, right next to the first one.
-
-```r
-# Build the second test, then plot its interaction alongside the first test's for comparison
-banner_crossed <- data.frame(
-  group = rep(c("New", "Returning"), each = 6),
-  banner = rep(rep(c("Plain", "Discount"), each = 3), 2),
-  signup = c(3.1, 4.7, 4.0, 5.0, 6.8, 6.0, 8.0, 10.3, 9.0, 6.0, 8.3, 7.0)
-)
-banner_crossed$group <- factor(banner_crossed$group, levels = c("New", "Returning"))
-banner_crossed$banner <- factor(banner_crossed$banner, levels = c("Plain", "Discount"))
-
-# Compare the parallel lines from the first test against the crossed lines from the second
-par(mfrow = c(1, 2))
-interaction.plot(banner_parallel$group, banner_parallel$banner, banner_parallel$signup,
-                  xlab = "visitor group", ylab = "sign-up rate (percent)",
-                  trace.label = "banner", main = "First test")
-interaction.plot(banner_crossed$group, banner_crossed$banner, banner_crossed$signup,
-                  xlab = "visitor group", ylab = "sign-up rate (percent)",
-                  trace.label = "banner", main = "Second test")
-par(mfrow = c(1, 1))
-```
-
-Look at the second panel next to the first. At New, Discount's line still sits 2.000 points above Plain's, 3.933 against 5.933, same as before.
-
-But by Returning, Discount has dropped to 7.100 while Plain has climbed all the way to 9.100, so now Plain sits 2.000 points above Discount. Both lines do rise from New to Returning, since Returning visitors convert higher than New visitors on either banner, but Discount's line rises far less steeply than Plain's.
-
-The gap between the two lines starts at +2.000 in Discount's favor at New, and ends at -2.000 in Plain's favor at Returning. Somewhere between the two, the lines have to cross.
-
-That crossing is exactly what an interaction looks like on this plot. The banner's simple effect reverses direction: +2.000 for New, -2.000 for Returning, depending entirely on which visitor group you look at.
-
-=== step === concept
-## The ANOVA table's interaction row confirms the plot
-
-A plot is useful for the eye, but a two-way ANOVA puts a number on what it shows, through the interaction term's own row in the table.
-
-Fit the same model, `signup` explained by `group`, `banner`, and their interaction, on both tests, and read the table each one produces.
-
-```r
-# Fit a two-way ANOVA with an interaction term on both tests
-aov_parallel <- aov(signup ~ group * banner, data = banner_parallel)
-aov_crossed  <- aov(signup ~ group * banner, data = banner_crossed)
-
-summary(aov_parallel)
-#>              Df Sum Sq Mean Sq F value   Pr(>F)    
-#> group         1 30.083  30.083   29.23 0.000641 ***
-#> banner        1 12.000  12.000   11.66 0.009160 ** 
-#> group:banner  1  0.000   0.000    0.00 1.000000    
-#> Residuals     8  8.233   1.029                     
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-
-summary(aov_crossed)
-#>              Df Sum Sq Mean Sq F value   Pr(>F)    
-#> group         1 30.083  30.083   29.23 0.000641 ***
-#> banner        1  0.000   0.000    0.00 1.000000    
-#> group:banner  1 12.000  12.000   11.66 0.009160 ** 
-#> Residuals     8  8.233   1.029                     
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-```
-
-The formula `group * banner` expands to three rows: `group`, `banner`, and `group:banner`, the interaction row. On the first test, `group:banner` reads F = 0.00, p = 1.000000, as plain as a statistic gets: no interaction, matching the parallel lines exactly. On the second, `group:banner` reads F = 11.66, p = 0.009160, a real, detectable interaction, matching the crossed lines.
-
-That table holds two more things worth noticing.
-
-`group`'s own row reads identically in both tests, F = 29.23, p = 0.000641. Swapping which banner pairs with which day inside Returning never changes Returning's own six totals, so Returning's overall average against New's stays the same either way.
-
-But `banner`'s own row flips: F = 11.66, p = 0.009160 on the first test, and F = 0.00, p = 1.000000 on the second. The banner did not stop mattering on the second test, it mattered just as much as before. What changed is that it helped New and hurt Returning by the same 2.000 points, and averaged together, those two effects cancel out exactly.
-
-That cancellation is where the next trap lives.
-
-=== step === concept
-## The trap: a coefficient's effect at one reference level only
-
-That vanishing act in `banner`'s own row is exactly why it is easy to misread a regression coefficient once an interaction term is in the model.
-
-Fit the same model with `lm()` instead of `aov()`, and read the `bannerDiscount` row specifically, on both tests.
-
-```r
-# Fit the same two-way model with lm() and read the bannerDiscount row on both tests
-fit_parallel <- lm(signup ~ group * banner, data = banner_parallel)
-fit_crossed  <- lm(signup ~ group * banner, data = banner_crossed)
-
-coef(summary(fit_parallel))["bannerDiscount", ]
-#>   Estimate Std. Error    t value   Pr(>|t|) 
-#> 2.00000000 0.82831824 2.41453091 0.04220873 
-coef(summary(fit_crossed))["bannerDiscount", ]
-#>   Estimate Std. Error    t value   Pr(>|t|) 
-#> 2.00000000 0.82831824 2.41453091 0.04220873 
-```
-
-Identical. Both report `bannerDiscount` = 2.0000, the same standard error, the same t value, the same p = 0.0422. Reading only that one line, you would conclude the banner's effect is 2.000 points on both tests. That conclusion is right for the first test and wrong for the second.
-
-Compare it against the banner's actual overall effect, averaged across both visitor groups.
-
-```r
-# Compare the banner's marginal mean, averaged across both visitor groups, on each test
-tapply(banner_parallel$signup, banner_parallel$banner, mean)
-#>    Plain Discount 
-#> 5.516667 7.516667 
-tapply(banner_crossed$signup, banner_crossed$banner, mean)
-#>    Plain Discount 
-#> 6.516667 6.516667 
-```
-
-On the first test, Plain averages 5.517 and Discount averages 7.517, a real overall gap of 2.000, matching `bannerDiscount`. On the second, Plain averages 6.517 and Discount also averages 6.517 to four decimal places, a gap of 0.000. The banner's true overall effect is 2.000 on the first test and 0.000 on the second. Yet `bannerDiscount` read 2.0000 on both.
-
-Here is why. Look at the full table for the second test.
-
-```r
-# Look at the full coefficient table for the second test, interaction row included
-summary(fit_crossed)
-#>
-#> Call:
-#> lm(formula = signup ~ group * banner, data = banner_crossed)
-#>
-#> Residuals:
-#>      Min       1Q   Median       3Q      Max 
-#> -1.10000 -0.85833 -0.01667  0.79167  1.20000 
-#>
-#> Coefficients:
-#>                               Estimate Std. Error t value Pr(>|t|)    
-#> (Intercept)                     3.9333     0.5857   6.716 0.000150 ***
-#> groupReturning                  5.1667     0.8283   6.238 0.000249 ***
-#> bannerDiscount                  2.0000     0.8283   2.415 0.042209 *  
-#> groupReturning:bannerDiscount  -4.0000     1.1714  -3.415 0.009160 ** 
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-#>
-#> Residual standard error: 1.014 on 8 degrees of freedom
-#> Multiple R-squared:  0.8364,	Adjusted R-squared:  0.775 
-#> F-statistic: 13.63 on 3 and 8 DF,  p-value: 0.001645
-```
-
-R picked New as `group`'s reference level, because it was listed first, and Plain as `banner`'s reference level, for the same reason. `bannerDiscount` answers one specific question: moving from Plain to Discount while `group` stays at its reference level, New, how much does `signup` change?
-
-That is all it has ever measured. It looked like an overall average on the first test only because New's and Returning's simple effects happened to be identical there, so the one-level number and the overall-average number coincided by chance.
-
-The moment the interaction term, `groupReturning:bannerDiscount`, starts doing real work, -4.0000 here, that coincidence breaks. `bannerDiscount` keeps reporting New's simple effect alone, and that simple effect has stopped matching the overall picture.
-
-[KEY INSIGHT]
-Once a model includes an interaction term, a factor's own coefficient is never an average effect. It is that factor's simple effect at exactly one reference level of the other factor, the level R happened to list first.
+- **Main effect:** the average shift for one factor pooled across all levels of the other factor (here, 4.5 minus 4.5 equals 0.0 kWh for tilt).
+- **Simple effect:** the shift for one factor inside one specific level of the other (here, -1.6 kWh in summer and +1.6 kWh in winter).
+- **Interaction:** a pattern where the effect of one factor depends on the level of the other factor.
 
 === step === quiz
-## Quick check: reading the banner's coefficient correctly
+## Quick Check: Read the Simple Effect
 
-On `banner_crossed`, `bannerDiscount` read 2.0000, yet the banner's true overall effect was 0.000. What does `bannerDiscount` actually measure here?
+Use the same four-cell summary (daily output in kWh):
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- The banner's overall average effect, since `summary()` prints only one row named `banner`. ::no
-- The banner's simple effect at New, the reference level that `group` defaults to in this model. ::ok Exactly. `bannerDiscount` never reports an average, it reports Discount's advantage over Plain while `group` sits at New. On the first test, New's and Returning's simple effects both happened to be 2.000, so that single number looked like an overall effect. On the second, they pulled apart to +2.000 and -2.000, and `bannerDiscount` kept reporting only New's own simple effect.
-- Nothing. Once an interaction term is significant, every main-effect coefficient in the model becomes meaningless. ::no
-- The gap between Plain's and Discount's marginal means, averaged across both visitor groups. ::no None of those is what `bannerDiscount` reports. It is not an average across both groups, a real interaction does not void every main-effect coefficient, and it is not the gap between the two marginal banner means either. It is the banner's simple effect at exactly one level of `group`, New, the reference level R picked because it was listed first. Read at Returning instead, and the banner's simple effect reverses completely.
+| Season | Flat tilt | Steep tilt |
+| --- | ---: | ---: |
+| Summer | 6.2 | 4.6 |
+| Winter | 2.8 | 4.4 |
 
-=== step === widget
-## The honest simple effect at Returning, two ways
+::slider-guess {"gate":true, "min":-4, "max":4, "step":0.1, "start":0, "answer":1.6, "tol":0.2, "label":"In Winter only, what is the simple effect of switching from Flat to Steep (Steep minus Flat)?", "unit":" kWh", "ok":"Right: 4.4 minus 2.8 is +1.6 kWh. In Winter, Steep beats Flat even though the yearly tilt average is 0.0.", "no":"Focus only on the Winter row and subtract Flat (2.8) from Steep (4.4)."}
+::hint Ignore the Summer row completely.
+::hint Compute Steep minus Flat: 4.4 minus 2.8.
 
-So if `bannerDiscount` only reports New's simple effect, how do you get Returning's honest number?
+=== step === concept
+## Three Shapes a Two-Factor Pattern Can Take
 
-One way is by hand: add the reference-level coefficient to the interaction coefficient.
+Interactions do not all cancel to zero. Compare three clean solar summaries side by side, each showing daily output in kWh:
 
-```r
-# Add the reference coefficient and the interaction coefficient to get Returning's simple effect
-coef(fit_crossed)["bannerDiscount"] + coef(fit_crossed)["groupReturning:bannerDiscount"]
-#> bannerDiscount 
-#>             -2 
-```
+| Pattern | Summer shift | Winter shift | Direction |
+| --- | ---: | ---: | --- |
+| Base vs Upgraded rack | 6.0 to 6.8 (+0.8) | 3.0 to 3.8 (+0.8) | Same size, same sign |
+| Standard vs Anti-glare glass | 6.0 to 7.4 (+1.4) | 3.0 to 3.4 (+0.4) | Different size, same sign |
+| Flat vs Steep tilt | 6.2 to 4.6 (-1.6) | 2.8 to 4.4 (+1.6) | Opposite signs |
 
-2.0000 plus -4.0000 is -2.0000. The interaction coefficient is literally the difference between the two groups' simple effects: it says Returning's simple effect of the banner is 4.000 points lower than New's. New's is +2.000, so Returning's is +2.000 - 4.000 = -2.000.
+<img src="www/lesson-diagrams/When-an-Effect-Depends-on-Another/interaction-patterns.svg" alt="Three side-by-side line plots comparing parallel additive lines (+0.8 in both seasons), ordinal fanning lines (+1.4 in summer and +0.4 in winter), and crossover reversing lines (-1.6 in summer and +1.6 in winter)" class="lesson-diagram">
 
-The other way is to make Returning the reference level instead, and refit the exact same model.
+- **Parallel (additive, no interaction):** both lines move by the exact same gap (+0.8 kWh) in both seasons. One pooled main effect summarizes the upgrade honestly.
+- **Ordinal (fanning interaction):** the direction matches in both seasons, so anti-glare always helps, yet the size shifts from +1.4 to +0.4 kWh. One pooled average hides how much bigger the gain is in summer.
+- **Crossover (reversing interaction):** the effect flips sign from -1.6 to +1.6 kWh, so the lines cross. Here, reporting the pooled main effect alone is actively misleading.
 
-```r
-# Make Returning the reference level for group, then refit so bannerDiscount reads Returning's simple effect directly
-banner_crossed_releveled <- banner_crossed
-banner_crossed_releveled$group <- relevel(banner_crossed_releveled$group, ref = "Returning")
-
-fit_releveled <- lm(signup ~ group * banner, data = banner_crossed_releveled)
-coef(summary(fit_releveled))["bannerDiscount", ]
-#>    Estimate  Std. Error     t value    Pr(>|t|) 
-#> -2.00000000  0.82831824 -2.41453091  0.04220873 
-```
-
-Now `bannerDiscount` reads -2.0000 directly, with the same standard error, the same size of t value, and the same p = 0.0422 as the New-level version, just the opposite sign. Both routes agree.
-
-See that -2.000 slope recovered visually. Here are just the six Returning days, with Plain recoded as 0 and Discount recoded as 1.
-
-::widget ols-fit {"points":[{"x":0,"y":8.0},{"x":0,"y":10.3},{"x":0,"y":9.0},{"x":1,"y":6.0},{"x":1,"y":8.3},{"x":1,"y":7.0}]}
-
-Snap to least squares, and the line's slope lands on -2.000, with an intercept of 9.100, Plain's own average at Returning. The decision this leads to is concrete: show Discount to New visitors and Plain to Returning visitors, not the same banner to everyone, because the banner genuinely helps one group and genuinely hurts the other.
+Whenever an interaction is real, report the simple effects inside each season rather than the pooled main effect alone.
 
 === step === quiz
-## Quick check: what a crossed interaction row confirms
+## Match Each Pattern to Its Meaning
 
-`banner_crossed`'s `group:banner` row read F = 11.66, p = 0.009160, and its interaction plot crossed between New and Returning. What does that combination actually confirm?
+Pair each visual line shape with what it tells you about reporting main effects versus simple effects.
 
-::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
-- It means the banner affects neither visitor group, since a significant interaction says nothing about either group on its own. ::no
-- The banner's main effect must also be significant, since a real interaction drags the main-effect test down with it. ::no
-- The banner's effect on sign-ups genuinely reverses direction between the two visitor groups, matching the crossing lines. ::ok Right. A significant `group:banner` row backed by crossing lines is two independent pieces of evidence for the same fact: the banner genuinely helps New visitors and genuinely hurts Returning visitors, by about 2.000 points each way.
-- The result is untrustworthy, since an interaction term inflates p-values beyond what the data actually supports. ::no None of those follows from a significant interaction. It says nothing about whether the main effect is itself significant, which here actually read p = 1.000000; it does not inflate anything, it is testing a real pattern in the data; and it does not mean neither group is affected. Both groups show a real banner effect, just in opposite directions, which is exactly what the crossing lines and F = 11.66 are telling you together.
+::match {"gate":true, "prompt":"Match each cell-mean line pattern to its correct interpretation.", "pairs":[["Parallel lines","Additive: same effect size in every season"],["Fanning lines (same sign)","Ordinal interaction: direction holds, size changes"],["Crossing lines (opposite signs)","Crossover interaction: pooled average can cancel near zero"]], "ok":"Exact match. Only parallel lines let one pooled main effect represent both seasons without hiding a shift.", "no":"Look at whether the vertical gap stays constant, changes size without flipping sign, or flips sign so the lines cross."}
+::hint Ask two questions: do the vertical gaps match, and does the winning group swap between seasons?
+
+=== step === concept
+## Measuring an Interaction: Difference of Differences
+
+To turn those line shapes into one number, subtract one season's simple effect from the other's. Analysts call that gap the **difference of differences**.
+
+Using the clean four-cell solar tilt means:
+
+- Summer simple effect (Steep minus Flat): \(4.6 - 6.2 = -1.6\) kWh.
+- Winter simple effect (Steep minus Flat): \(4.4 - 2.8 = +1.6\) kWh.
+
+\[
+(\bar{y}_{\text{Steep,Winter}} - \bar{y}_{\text{Flat,Winter}}) - (\bar{y}_{\text{Steep,Summer}} - \bar{y}_{\text{Flat,Summer}}) = 1.6 - (-1.6) = +3.2\text{ kWh}
+\]
+
+Check the other two shapes with the exact same subtraction:
+
+- Parallel rack upgrade: \(0.8 - 0.8 = 0.0\) kWh (zero interaction).
+- Ordinal anti-glare glass: \(0.4 - 1.4 = -1.0\) kWh (a real shift in effect size).
+
+When the difference of differences equals zero, the lines are parallel. The farther it moves from zero, the stronger the interaction.
+
+=== step === concept
+## Building the 48-Day Solar Log in R
+
+Now move from the clean planning table to a 48-day solar log (12 days per combination) where daily clouds add realistic variation around those averages.
+
+Six base R helpers build the table:
+
+- `set.seed(104)`: locks the random weather draw so everyone gets the same numbers.
+- `expand.grid()`: creates all 48 day-by-tilt-by-season rows.
+- `factor()`: stores `tilt` and `season` as category labels.
+- `interaction(solar$tilt, solar$season)`: maps each pair into positions `1` to `4` of `mu_s` in order `Flat.Summer = 6.2`, `Steep.Summer = 4.6`, `Flat.Winter = 2.8`, `Steep.Winter = 4.4`, varying the first factor (`tilt`) fastest.
+- `rnorm(48, 0, 0.55)`: adds weather noise with mean `0` and SD `0.55` kWh.
+- `round(..., 2)`: trims each daily reading to two decimal places.
+
+```r
+# Build the 48-day solar tilt log and preview the first four rows
+set.seed(104)
+solar <- expand.grid(
+  day = 1:12,
+  tilt = factor(c("Flat", "Steep")),
+  season = factor(c("Summer", "Winter"))
+)
+mu_s <- c(6.2, 4.6, 2.8, 4.4)
+solar$kwh <- round(mu_s[interaction(solar$tilt, solar$season)] + rnorm(48, 0, 0.55), 2)
+head(solar, 4)
+#>   day tilt season  kwh
+#> 1   1 Flat Summer 6.01
+#> 2   2 Flat Summer 6.55
+#> 3   3 Flat Summer 6.55
+#> 4   4 Flat Summer 6.03
+```
+
+Each row now holds one simulated day's output (`kwh`) for a specific `tilt` and `season`, ready to summarize by cell and across seasons.
+
+=== step === concept
+## Summarizing Cell Means vs Pooled Averages
+
+Next, `tapply()` computes the mean `kwh` inside each tilt-by-season cell and then across each tilt pooled over both seasons.
+
+```r
+# Summarize cell means and pooled tilt means from the 48-day solar log
+set.seed(104)
+solar <- expand.grid(
+  day = 1:12,
+  tilt = factor(c("Flat", "Steep")),
+  season = factor(c("Summer", "Winter"))
+)
+mu_s <- c(6.2, 4.6, 2.8, 4.4)
+solar$kwh <- round(mu_s[interaction(solar$tilt, solar$season)] + rnorm(48, 0, 0.55), 2)
+
+cells <- tapply(solar$kwh, list(solar$tilt, solar$season), mean)
+round(cells, 2)
+#>       Summer Winter
+#> Flat    6.39   2.72
+#> Steep   4.37   4.40
+
+round(tapply(solar$kwh, solar$tilt, mean), 2)
+#>  Flat Steep 
+#>  4.55  4.38
+```
+
+Read both tables together:
+
+- Inside `cells`, the Summer shift (Steep minus Flat) is \(4.37 - 6.39 = -2.02\) kWh, while the Winter shift is \(4.40 - 2.72 = +1.68\) kWh.
+- The pooled tilt means (`Flat` 4.55 vs `Steep` 4.38) differ by only -0.17 kWh, hiding the massive reversal across seasons.
+
+Notice the alphabetical level order inside `tilt` (`"Flat"` then `"Steep"`) and `season` (`"Summer"` then `"Winter"`). R uses the first level of each factor as its reference category by default.
+
+=== step === quiz
+## Predict What the Additive Model Forces
+
+Before fitting the model, predict what R's additive formula forces the four predicted cell means to look like.
+
+::predict {"correct":2, "gate":true, "code":"lm(kwh ~ tilt + season, data = solar)", "ok":"Right. Using + gives tilt one single shift across both seasons, so the predicted lines must stay strictly parallel.", "no":"Look at the + operator: it has no term that allows the tilt gap to change between Summer and Winter."}
+- It estimates four free cell means that can cross freely.
+- It forces the Steep-minus-Flat gap to be identical in Summer and Winter (parallel lines).
+- It drops Winter days and fits only Summer.
+::hint Remember how additive two-way ANOVA combines a tilt shift and a season shift without letting them modify each other.
+
+=== step === concept
+## Additive (+) vs Interaction (*) Formulas
+
+In an R formula, `+` keeps two factors strictly additive, while `*` allows an interaction. Writing `tilt * season` is shorthand for `tilt + season + tilt:season`, where `:` names the **interaction term** that lets the tilt gap differ by season.
+
+Compare both models on `solar` with `lm()` and `coef()`:
+
+```r
+# Fit additive and interaction models and compare their coefficients
+set.seed(104)
+solar <- expand.grid(
+  day = 1:12,
+  tilt = factor(c("Flat", "Steep")),
+  season = factor(c("Summer", "Winter"))
+)
+mu_s <- c(6.2, 4.6, 2.8, 4.4)
+solar$kwh <- round(mu_s[interaction(solar$tilt, solar$season)] + rnorm(48, 0, 0.55), 2)
+
+fit_add <- lm(kwh ~ tilt + season, data = solar)
+fit_int <- lm(kwh ~ tilt * season, data = solar)
+round(coef(fit_add), 2)
+#>  (Intercept)    tiltSteep seasonWinter 
+#>         5.46        -0.17        -1.82
+round(coef(fit_int), 2)
+#>            (Intercept)              tiltSteep           seasonWinter 
+#>                   6.39                  -2.02                  -3.67 
+#> tiltSteep:seasonWinter 
+#>                   3.70
+```
+
+Look closely at `fit_add` first:
+
+- `(Intercept)` = `5.46`: predicted Flat in Summer, pulled down from Flat Summer's sample mean of `6.39` to compromise across both seasons.
+- `tiltSteep` = `-0.17`: nearly zero, echoing the pooled tie; without an interaction term, `fit_add` predicts Steep is `0.17` kWh worse in **both** seasons.
+- `seasonWinter` = `-1.82`: predicted output is `1.82` kWh lower in Winter than in Summer across both tilts.
+
+Now look at `fit_int`: `tiltSteep` jumped from `-0.17` to **-2.02**, `seasonWinter` shifted from `-1.82` to **-3.67**, and a fourth coefficient, `tiltSteep:seasonWinter = 3.70`, appeared. The next step maps all four coefficients onto the cell means.
+
+=== step === concept
+## Reading All Four Coefficients of an Interaction Model
+
+R uses **treatment coding** (0/1 indicators from the first alphabetical level): `tiltSteep` is 1 for Steep, and `seasonWinter` is 1 for Winter.
+
+`predicted kWh = 6.39 - 2.02 * tiltSteep - 3.67 * seasonWinter + 3.70 * (tiltSteep * seasonWinter)`
+
+The product `tiltSteep * seasonWinter` equals `1` only for Steep in Winter (`0` elsewhere).
+
+<img src="www/lesson-diagrams/When-an-Effect-Depends-on-Another/dummy-coefficients.svg" alt="Chart mapping all four coefficients of lm(kwh ~ tilt * season) onto the solar cell means: Intercept 6.39 at Flat Summer, tiltSteep -2.02 down to Steep Summer 4.37, seasonWinter -3.67 down to Flat Winter 2.72, dashed parallel prediction 0.70, and tiltSteep:seasonWinter +3.70 lifting Steep Winter up to 4.40" class="lesson-diagram">
+
+Read each term:
+
+1. `(Intercept)` = 6.39: `Flat` `Summer` mean (both dummies 0).
+2. `tiltSteep` = -2.02: **Summer simple effect** (Steep 4.37 - Flat 6.39).
+3. `seasonWinter` = -3.67: **Flat Winter effect** (Winter 2.72 - Summer 6.39).
+4. `tiltSteep:seasonWinter` = +3.70: **difference of differences** (Winter +1.68 [4.40-2.72] - Summer -2.02); lifts 0.70 to 4.40.
+
+Common mistake: with an interaction term present, `tiltSteep` describes `Summer` only, never both seasons averaged.
+
+=== step === quiz
+## Check: Name What Each Coefficient Measures
+
+Fill in the three blanks so the sentence reads `coef(fit_int)` accurately under R's default treatment coding.
+
+::fill-blank {"gate":true, "prompt":"With Flat and Summer as reference levels, (Intercept) equals the mean of ___, tiltSteep is the simple effect of Steep in ___ only, and tiltSteep:seasonWinter is the ___.", "blanks":["Flat in Summer","Summer","difference of differences"], "bank":["Flat in Summer","Summer","difference of differences","both seasons averaged","Winter"], "ok":"Spot on. The Intercept is the reference cell, tiltSteep applies only when seasonWinter equals 0 (Summer), and the colon term adjusts the shift in Winter.", "no":"Plug in 0 and 1 for the dummy indicators: when both are 0, you are at Flat in Summer; when only tiltSteep is 1, season is still Summer."}
+::hint Setting both dummy variables to zero selects the reference cell.
+::hint Setting tiltSteep to 1 while leaving seasonWinter at 0 keeps you in Summer.
+
+=== step === concept
+## Rebuilding Every Cell Mean in R
+
+You can verify that those four coefficients reproduce all four cell means exactly. `expand.grid()` builds a tidy four-row lookup table of every combination, and `predict()` plugs each row into `fit_int`.
+
+```r
+# Rebuild all four cell means by hand from coef() and check with predict()
+set.seed(104)
+solar <- expand.grid(
+  day = 1:12,
+  tilt = factor(c("Flat", "Steep")),
+  season = factor(c("Summer", "Winter"))
+)
+mu_s <- c(6.2, 4.6, 2.8, 4.4)
+solar$kwh <- round(mu_s[interaction(solar$tilt, solar$season)] + rnorm(48, 0, 0.55), 2)
+
+fit_int <- lm(kwh ~ tilt * season, data = solar)
+b <- coef(fit_int)
+grid <- expand.grid(tilt = c("Flat", "Steep"), season = c("Summer", "Winter"))
+grid$hand <- round(c(b[1], b[1] + b[2], b[1] + b[3], b[1] + b[2] + b[3] + b[4]), 2)
+grid$pred <- round(predict(fit_int, newdata = grid), 2)
+grid
+#>    tilt season hand pred
+#> 1  Flat Summer 6.39 6.39
+#> 2 Steep Summer 4.37 4.37
+#> 3  Flat Winter 2.72 2.72
+#> 4 Steep Winter 4.40 4.40
+```
+
+Every row matches `hand` and `pred` to the hundredth:
+
+- Row 1 (`Flat`, `Summer`): only `b[1]` (`(Intercept)`, 6.39).
+- Row 2 (`Steep`, `Summer`): `b[1] + b[2]` (`(Intercept)` + `tiltSteep`, 4.37).
+- Row 3 (`Flat`, `Winter`): `b[1] + b[3]` (`(Intercept)` + `seasonWinter`, 2.72).
+- Row 4 (`Steep`, `Winter`): `b[1] + b[2] + b[3] + b[4]` (`(Intercept)` + `tiltSteep` + `seasonWinter` + `tiltSteep:seasonWinter`, 4.40).
 
 === step === tryit
-## Your turn: find the honest effect on a new dataset
+## Try It: Rebuild a Cell Mean and a Simple Effect
 
-A different, independent scenario: a support team is testing two reply templates for tickets, Standard and Detailed, crossed with the ticket's priority, Low or High. Three tickets per combination, twelve tickets total, hours to resolve recorded for each.
+The interaction model `fit_int` and its coefficient vector `b` are already computed below. Fill in the two blanks using `b` (by name such as `b["tiltSteep"]` or by position such as `b[2]`, rather than typing rounded numbers):
 
-The code below builds that data, fits the same kind of two-way interaction model, and prints its coefficients.
+- `steep_winter`: the predicted mean for Steep panels in Winter (sum all four terms of `b`).
+- `winter_tilt_effect`: the simple effect of Steep vs Flat inside Winter (tilt shift plus the interaction adjustment).
+
+In the last line, `unname()` strips the old label for clean printing.
 
 ```r
-# Build the support team's ticket data and fit the two-way interaction model
-ticket_hours <- data.frame(
-  priority = rep(c("Low", "High"), each = 6),
-  template = rep(rep(c("Standard", "Detailed"), each = 3), 2),
-  hours = c(1.8, 2.3, 2.0, 2.9, 3.4, 2.8, 6.3, 5.7, 6.1, 3.9, 4.3, 3.9)
+# Rebuild the Steep-Winter mean and the Winter tilt effect from b
+set.seed(104)
+solar <- expand.grid(
+  day = 1:12,
+  tilt = factor(c("Flat", "Steep")),
+  season = factor(c("Summer", "Winter"))
 )
-ticket_hours$priority <- factor(ticket_hours$priority, levels = c("Low", "High"))
-ticket_hours$template <- factor(ticket_hours$template, levels = c("Standard", "Detailed"))
+mu_s <- c(6.2, 4.6, 2.8, 4.4)
+solar$kwh <- round(mu_s[interaction(solar$tilt, solar$season)] + rnorm(48, 0, 0.55), 2)
+fit_int <- lm(kwh ~ tilt * season, data = solar)
+b <- coef(fit_int)
 
-fit <- lm(hours ~ priority * template, data = ticket_hours)
-print(coef(fit))
-#>                   (Intercept)                  priorityHigh 
-#>                      2.033333                      4.000000 
-#>              templateDetailed priorityHigh:templateDetailed 
-#>                      1.000000                     -3.000000 
-
-template_effect <- coef(fit)["templateDetailed"]
-interaction_effect <- coef(fit)["priorityHigh:templateDetailed"]
+steep_winter <- ____
+winter_tilt_effect <- ____
+c(steep_winter = unname(steep_winter), winter_tilt_effect = unname(winter_tilt_effect))
 ```
 
-`templateDetailed` is Detailed's simple effect at Low priority, `priority`'s reference level, the same kind of number `bannerDiscount` was for New. `template_effect` and `interaction_effect` above hold exactly those two coefficients.
-
-```r
-# template_effect and interaction_effect are already computed above.
-# Add them to get Detailed's simple effect specifically at High priority,
-# the same move used for Returning's banner effect earlier.
-# One line. Press Check when you have it.
-```
-::check {"regex": "template_effect\\s*[+]\\s*interaction_effect|interaction_effect\\s*[+]\\s*template_effect", "gate": true, "difficulty": "intermediate", "ok": "Right: -2.0000. At High-priority tickets specifically, Detailed resolves tickets 2 hours faster than Standard, the opposite of what templateDetailed alone (+1.0000) suggests.", "no": "Add the two coefficients already pulled out above: template_effect + interaction_effect, in either order."}
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(solar|mu_s|fit_int|b|steep_winter|winter_tilt_effect)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:steep_winter[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bb\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*b[ \\t]*(?:<-|=)(?![=])|winter_tilt_effect[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bb\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*b[ \\t]*(?:<-|=)(?![=])|b[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bfit_int\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit_int[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_int[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?lm *[(] *kwh *~ *(?:tilt *\\* *season|season *\\* *tilt) *, *(?:data *= *)?solar *[)])\\s*[)]|(?:(?:stats::)?lm *[(] *kwh *~ *(?:tilt *\\* *season|season *\\* *tilt) *, *(?:data *= *)?solar *[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*b[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?coef *[(] *fit_int *[)])\\s*[)]|(?:(?:stats::)?coef *[(] *fit_int *[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*steep_winter[ \\t]*(?:<-|=)(?![=])(?=(?:[^()\"'#;\\n]|\"[^\"#;\\n]*\"|'[^'#;\\n]*')*(?:[(](?:[^()\"'#;\\n]|\"[^\"#;\\n]*\"|'[^'#;\\n]*')*(?:[(](?:[^()\"'#;\\n]|\"[^\"#;\\n]*\"|'[^'#;\\n]*')*(?:[(](?:[^()\"'#;\\n]|\"[^\"#;\\n]*\"|'[^'#;\\n]*')*(?:[(](?:[^()\"'#;\\n]|\"[^\"#;\\n]*\"|'[^'#;\\n]*')*[)](?:[^()\"'#;\\n]|\"[^\"#;\\n]*\"|'[^'#;\\n]*')*)*[)](?:[^()\"'#;\\n]|\"[^\"#;\\n]*\"|'[^'#;\\n]*')*)*[)](?:[^()\"'#;\\n]|\"[^\"#;\\n]*\"|'[^'#;\\n]*')*)*[)](?:[^()\"'#;\\n]|\"[^\"#;\\n]*\"|'[^'#;\\n]*')*)*(?:;|(?:#[^\\n]*)?(?:$|\\n))) *(?:(?:base::)?(?:unname|as\\.numeric) *[(] *|[(] *){0,2}(?:(?:base::)?sum *[(] *b(?:\\x5B *1 *: *4 *\\x5D)? *[)]|(?=[^\\n#;]*\\bc *[(][^)#;]*\\b1\\b)(?=[^\\n#;]*\\bc *[(][^)#;]*\\b2\\b)(?=[^\\n#;]*\\bc *[(][^)#;]*\\b3\\b)(?=[^\\n#;]*\\bc *[(][^)#;]*\\b4\\b)(?:base::)?sum *[(] *b\\x5B *c *[(] *[1-4](?: *, *[1-4]){3} *[)] *\\x5D *[)]|(?=[^\\n#;]*\\bc *[(](?:[^()#;]|[(]Intercept[)])*[\"'][(]Intercept[)][\"'])(?=[^\\n#;]*\\bc *[(](?:[^()#;]|[(]Intercept[)])*[\"']tiltSteep[\"'])(?=[^\\n#;]*\\bc *[(](?:[^()#;]|[(]Intercept[)])*[\"']seasonWinter[\"'])(?=[^\\n#;]*\\bc *[(](?:[^()#;]|[(]Intercept[)])*[\"']tiltSteep:seasonWinter[\"'])(?:base::)?sum *[(] *b\\x5B *c *[(] *[\"'](?:[(]Intercept[)]|tiltSteep|seasonWinter|tiltSteep:seasonWinter)[\"'](?: *, *[\"'](?:[(]Intercept[)]|tiltSteep|seasonWinter|tiltSteep:seasonWinter)[\"']){3} *[)] *\\x5D *[)]|(?=[^\\n#;]*(?:\\x5B{1,2} *1 *\\x5D{1,2}|[\"'][(]Intercept[)][\"']))(?=[^\\n#;]*(?:\\x5B{1,2} *2 *\\x5D{1,2}|[\"']tiltSteep[\"']))(?=[^\\n#;]*(?:\\x5B{1,2} *3 *\\x5D{1,2}|[\"']seasonWinter[\"']))(?=[^\\n#;]*(?:\\x5B{1,2} *4 *\\x5D{1,2}|[\"']tiltSteep:seasonWinter[\"']))(?:(?:base::)?sum *[(] *c *[(] *b\\x5B{1,2} *(?:[1-4]|[\"'](?:[(]Intercept[)]|tiltSteep|seasonWinter|tiltSteep:seasonWinter)[\"']) *\\x5D{1,2}(?: *, *b\\x5B{1,2} *(?:[1-4]|[\"'](?:[(]Intercept[)]|tiltSteep|seasonWinter|tiltSteep:seasonWinter)[\"']) *\\x5D{1,2}){3} *[)] *[)]|(?:(?:base::)?unname *[(] *b\\x5B{1,2} *(?:[1-4]|[\"'](?:[(]Intercept[)]|tiltSteep|seasonWinter|tiltSteep:seasonWinter)[\"']) *\\x5D{1,2} *[)]|b\\x5B{1,2} *(?:[1-4]|[\"'](?:[(]Intercept[)]|tiltSteep|seasonWinter|tiltSteep:seasonWinter)[\"']) *\\x5D{1,2})(?: *\\+ *(?:(?:base::)?unname *[(] *b\\x5B{1,2} *(?:[1-4]|[\"'](?:[(]Intercept[)]|tiltSteep|seasonWinter|tiltSteep:seasonWinter)[\"']) *\\x5D{1,2} *[)]|b\\x5B{1,2} *(?:[1-4]|[\"'](?:[(]Intercept[)]|tiltSteep|seasonWinter|tiltSteep:seasonWinter)[\"']) *\\x5D{1,2})){3}))(?: *[)]){0,2}[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*winter_tilt_effect[ \\t]*(?:<-|=)(?![=])(?=(?:[^()\"'#;\\n]|\"[^\"#;\\n]*\"|'[^'#;\\n]*')*(?:[(](?:[^()\"'#;\\n]|\"[^\"#;\\n]*\"|'[^'#;\\n]*')*(?:[(](?:[^()\"'#;\\n]|\"[^\"#;\\n]*\"|'[^'#;\\n]*')*(?:[(](?:[^()\"'#;\\n]|\"[^\"#;\\n]*\"|'[^'#;\\n]*')*(?:[(](?:[^()\"'#;\\n]|\"[^\"#;\\n]*\"|'[^'#;\\n]*')*[)](?:[^()\"'#;\\n]|\"[^\"#;\\n]*\"|'[^'#;\\n]*')*)*[)](?:[^()\"'#;\\n]|\"[^\"#;\\n]*\"|'[^'#;\\n]*')*)*[)](?:[^()\"'#;\\n]|\"[^\"#;\\n]*\"|'[^'#;\\n]*')*)*[)](?:[^()\"'#;\\n]|\"[^\"#;\\n]*\"|'[^'#;\\n]*')*)*(?:;|(?:#[^\\n]*)?(?:$|\\n))) *(?:(?:base::)?(?:unname|as\\.numeric) *[(] *|[(] *){0,2}(?:(?=[^\\n#;]*(?:\\x5B{1,2} *2 *\\x5D{1,2}|[\"']tiltSteep[\"']))(?=[^\\n#;]*(?:\\x5B{1,2} *4 *\\x5D{1,2}|[\"']tiltSteep:seasonWinter[\"']))(?:(?:base::)?sum *[(] *c *[(] *b\\x5B{1,2} *(?:[24]|[\"'](?:tiltSteep|tiltSteep:seasonWinter)[\"']) *\\x5D{1,2} *, *b\\x5B{1,2} *(?:[24]|[\"'](?:tiltSteep|tiltSteep:seasonWinter)[\"']) *\\x5D{1,2} *[)] *[)]|(?:(?:base::)?unname *[(] *b\\x5B{1,2} *(?:[24]|[\"'](?:tiltSteep|tiltSteep:seasonWinter)[\"']) *\\x5D{1,2} *[)]|b\\x5B{1,2} *(?:[24]|[\"'](?:tiltSteep|tiltSteep:seasonWinter)[\"']) *\\x5D{1,2}) *\\+ *(?:(?:base::)?unname *[(] *b\\x5B{1,2} *(?:[24]|[\"'](?:tiltSteep|tiltSteep:seasonWinter)[\"']) *\\x5D{1,2} *[)]|b\\x5B{1,2} *(?:[24]|[\"'](?:tiltSteep|tiltSteep:seasonWinter)[\"']) *\\x5D{1,2}))|(?:base::)?sum *[(] *b\\x5B *c *[(] *(?:2 *, *4|4 *, *2|[\"']tiltSteep[\"'] *, *[\"']tiltSteep:seasonWinter[\"']|[\"']tiltSteep:seasonWinter[\"'] *, *[\"']tiltSteep[\"']) *[)] *\\x5D *[)])(?: *[)]){0,2}[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$","gate":true,"ok":"Nice work! steep_winter equals 4.40 kWh and winter_tilt_effect equals +1.68 kWh, matching the cell-mean table directly.","no":"Add all four entries of b (or sum(b)) for steep_winter, and add the second and fourth entries (tiltSteep plus tiltSteep:seasonWinter) for winter_tilt_effect."}
+::hint steep_winter turns both dummy variables on, so all four elements of b enter the sum.
+::hint In Winter, the Steep shift starts at b["tiltSteep"] and adds the interaction term b["tiltSteep:seasonWinter"].
 ::solution
 ```r
-# Add template_effect and interaction_effect to get the simple effect at High priority
-simple_effect_at_high <- template_effect + interaction_effect
-print(unname(simple_effect_at_high))
-#> [1] -2
+# Rebuild the Steep-Winter mean and the Winter tilt effect from b
+set.seed(104)
+solar <- expand.grid(
+  day = 1:12,
+  tilt = factor(c("Flat", "Steep")),
+  season = factor(c("Summer", "Winter"))
+)
+mu_s <- c(6.2, 4.6, 2.8, 4.4)
+solar$kwh <- round(mu_s[interaction(solar$tilt, solar$season)] + rnorm(48, 0, 0.55), 2)
+fit_int <- lm(kwh ~ tilt * season, data = solar)
+b <- coef(fit_int)
+
+steep_winter <- b["(Intercept)"] + b["tiltSteep"] + b["seasonWinter"] + b["tiltSteep:seasonWinter"]
+winter_tilt_effect <- b["tiltSteep"] + b["tiltSteep:seasonWinter"]
+c(steep_winter = unname(steep_winter), winter_tilt_effect = unname(winter_tilt_effect))
 ```
 
-`templateDetailed` alone, +1.0000, says nothing about High-priority tickets, it is Low priority's simple effect. Adding the interaction coefficient, -3.0000, moves it to High priority: 1.0000 + (-3.0000) = -2.0000. At High priority, Detailed actually resolves tickets two hours faster than Standard, the reverse of what the Low-priority number suggests on its own. Releveling `priority` to High and refitting would hand back this -2.0000 directly as `templateDetailed`, the same move used for Returning's banner effect earlier.
+=== step === concept
+## Flipping the Reference Level to Test Winter Directly
+
+Adding `b[2] + b[4]` gives the Winter simple effect (+1.68 kWh), but it does not automatically print a standard error or p-value for Winter. `relevel()` solves that cleanly by moving `"Winter"` into the reference slot before refitting.
+
+```r
+# Set Winter as the reference season to read its simple effect and p-value directly
+set.seed(104)
+solar <- expand.grid(
+  day = 1:12,
+  tilt = factor(c("Flat", "Steep")),
+  season = factor(c("Summer", "Winter"))
+)
+mu_s <- c(6.2, 4.6, 2.8, 4.4)
+solar$kwh <- round(mu_s[interaction(solar$tilt, solar$season)] + rnorm(48, 0, 0.55), 2)
+
+solar$season_w <- relevel(solar$season, ref = "Winter")
+fit_w <- lm(kwh ~ tilt * season_w, data = solar)
+summary(fit_w)$coefficients
+#>                           Estimate Std. Error    t value     Pr(>|t|)
+#> (Intercept)               2.718333  0.1281257  21.216145 9.741638e-25
+#> tiltSteep                 1.678333  0.1811971   9.262474 6.719327e-12
+#> season_wSummer            3.669167  0.1811971  20.249589 6.289810e-24
+#> tiltSteep:season_wSummer -3.695000  0.2562514 -14.419434 2.790169e-18
+```
+
+Read each column of `summary(fit_w)$coefficients`:
+
+- `Estimate`: the coefficient value. `(Intercept)` is now `2.72` (Flat in Winter), `tiltSteep` is `+1.68` (the Winter simple effect), and `season_wSummer` is `+3.67` (Flat in Summer minus Flat in Winter).
+- `Std. Error`: how noisy that estimate is (`0.18` kWh for the Winter tilt effect).
+- `t value` and `Pr(>|t|)`: the test against zero (`t = 9.26`, `p = 6.72e-12`), confirming Steep beats Flat in Winter.
+
+Notice `tiltSteep:season_wSummer` is `-3.695`: the exact same magnitude as `+3.70` before (unrounded `+3.695`), with its sign flipped because the baseline moved from Summer to Winter.
+
+=== step === concept
+## Testing Whether the Interaction Is Real
+
+In a noisy sample, even truly parallel lines wobble slightly apart. To check whether the interaction is larger than weather noise alone, compare the nested additive and interaction models with `anova(fit_add, fit_int)`.
+
+That test asks whether reducing the residual sum of squares (RSS) with one extra interaction term is worth it. Below it, `summary(aov(...))` prints the classic ANOVA table for the same model.
+
+```r
+# Test the tilt-by-season interaction using anova() and aov()
+set.seed(104)
+solar <- expand.grid(
+  day = 1:12,
+  tilt = factor(c("Flat", "Steep")),
+  season = factor(c("Summer", "Winter"))
+)
+mu_s <- c(6.2, 4.6, 2.8, 4.4)
+solar$kwh <- round(mu_s[interaction(solar$tilt, solar$season)] + rnorm(48, 0, 0.55), 2)
+
+fit_add <- lm(kwh ~ tilt + season, data = solar)
+fit_int <- lm(kwh ~ tilt * season, data = solar)
+anova(fit_add, fit_int)
+#> Analysis of Variance Table
+#> 
+#> Model 1: kwh ~ tilt + season
+#> Model 2: kwh ~ tilt * season
+#>   Res.Df    RSS Df Sum of Sq      F    Pr(>F)    
+#> 1     45 49.627                                  
+#> 2     44  8.668  1    40.959 207.92 < 2.2e-16 ***
+#> ---
+#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+summary(aov(kwh ~ tilt * season, data = solar))
+#>             Df Sum Sq Mean Sq F value Pr(>F)    
+#> tilt         1   0.34    0.34   1.743  0.194    
+#> season       1  39.82   39.82 202.146 <2e-16 ***
+#> tilt:season  1  40.96   40.96 207.920 <2e-16 ***
+#> Residuals   44   8.67    0.20                   
+#> ---
+#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+```
+
+Translate every column of `anova(fit_add, fit_int)`:
+
+- `Res.Df`: remaining degrees of freedom (`45` without the interaction, `44` with it, so `Df = 1` extra parameter).
+- `RSS` and `Sum of Sq`: unexplained squared error drops from `49.627` down to `8.668`, cutting residual sum of squares by `40.959`.
+- `F` and `Pr(>F)`: `F = 207.92` (`p` below `2.2e-16`), overwhelming evidence that tilt depends on season.
+
+In `summary(aov(...))`, `Mean Sq` is `Sum Sq` divided by `Df`, and `F value` divides each row's `Mean Sq` by the residual `Mean Sq` (unrounded `40.95908 / 0.1969943 = 207.920`, slightly above the rounded `40.96 / 0.20 = 204.8`).
+
+The `tilt` row looks insignificant (`F = 1.743`, `p = 0.194`) because it pools opposite seasons together, while `tilt:season` reproduces `F = 207.920` and `p` below `2e-16` identically.
+
+=== step === quiz
+## Check: Read the Interaction Test and Refit
+
+In the output above, `anova(fit_add, fit_int)` gave `F = 207.92` (`p` below `2.2e-16`), `summary(aov(...))` gave `tilt: F = 1.743` (`p = 0.194`), and after `relevel(solar$season, ref = "Winter")`, `tiltSteep` was `+1.68` (`p = 6.72e-12`).
+
+Which conclusion matches those numbers?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Correct. The huge interaction F-test overrides the near-zero pooled tilt row, so Winter should be reported separately (+1.68 kWh for Steep).", "no":"Compare the pooled tilt row (p = 0.194) against the interaction F-test (F = 207.92): when opposite seasons cancel, the pooled row hides a strong effect."}
+- Because the tilt main effect has p = 0.194, panel tilt has no effect in either season.
+- Panel tilt strongly depends on season (F = 207.92), and Steep outperforms Flat in Winter by about 1.68 kWh/day.
+- Releveling to Winter changed the underlying model fit and erased the interaction term.
+::hint Releveling only changes which season is the baseline; it never changes the fitted cell means or the interaction magnitude.
+
+=== step === concept
+## When an Interaction Is Just Noise
+
+Not every tilted pair of lines proves a real interaction. Test a second 48-day log comparing `Base` versus `Upgraded` rack, where the true benefit is the same (+0.8 kWh) in both seasons plus weather noise. Here `mu_r` follows `Base.Summer = 5.0`, `Upgraded.Summer = 5.8`, `Base.Winter = 3.0`, and `Upgraded.Winter = 3.8`.
+
+```r
+# Compare additive and interaction models when the true pattern is parallel
+set.seed(208)
+rack <- expand.grid(
+  day = 1:12,
+  rack = factor(c("Base", "Upgraded")),
+  season = factor(c("Summer", "Winter"))
+)
+mu_r <- c(5.0, 5.8, 3.0, 3.8)
+rack$kwh <- round(mu_r[interaction(rack$rack, rack$season)] + rnorm(48, 0, 0.65), 2)
+
+round(tapply(rack$kwh, list(rack$rack, rack$season), mean), 2)
+#>          Summer Winter
+#> Base       5.22   2.96
+#> Upgraded   5.74   3.99
+
+rack_add <- lm(kwh ~ rack + season, data = rack)
+rack_int <- lm(kwh ~ rack * season, data = rack)
+anova(rack_add, rack_int)
+#> Analysis of Variance Table
+#> 
+#> Model 1: kwh ~ rack + season
+#> Model 2: kwh ~ rack * season
+#>   Res.Df    RSS Df Sum of Sq      F Pr(>F)
+#> 1     45 27.257                           
+#> 2     44 26.456  1   0.80083 1.3319 0.2547
+```
+
+Here, the observed Summer gain is +0.52 kWh (`5.74 - 5.22`) and the Winter gain is +1.03 kWh (`3.99 - 2.96`). The RSS barely moves (`27.257` to `26.456`, `Sum of Sq = 0.80`), giving `F = 1.33` and `p = 0.2547`.
+
+That gap is easily explained by weather noise, so keeping the simpler additive model and reporting one pooled rack effect is reasonable.
+
+=== step === quiz
+## Check: What Does a Real Interaction Tell You?
+
+Select every statement that is true when `anova(fit_add, fit_int)` shows strong evidence of a crossover interaction.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Right. A strong interaction requires reporting simple effects per level, and treatment-coded slope coefficients apply only to the reference level of the other factor.", "no":"Remember two facts: opposite effects cancel in a pooled average, and adding an interaction term does not force a small p-value on parallel data."}
+- Report simple effects inside each season instead of reporting the pooled tilt main effect alone.
+- A near-zero pooled main effect proves panel tilt has no effect in either season.
+- In lm(kwh ~ tilt * season) with Summer as reference, tiltSteep describes only Summer.
+- Adding the interaction term always produces a statistically significant p-value.
+::hint Check the rack-upgrade example for whether adding an interaction always yields a small p-value.
+::hint Remember why Flat and Steep tied near 4.5 kWh when averaged together.
+
+=== step === widget
+## The Same Rule With a Numeric Predictor
+
+So far both factors were two-level categories. Looking at the same interaction idea with a continuous predictor (`x`) and two groups (`g`) shows why the pattern matters visually: omitting `*` forces two parallel slopes and averages two opposite trends to nearly zero.
+
+::widget wrong-family-fit {"mode":"interaction"}
+
+Compare the dashed additive lines (a single flat near-zero slope of `0.01`) with the solid crossing lines (`+0.81` and `-0.76`) in the plot above. Then click **Run** inside **Fit both models in R** to fit a fresh simulated dataset (`set.seed(9)`), see the same slope collapse (`-0.126` vs `0.695` and `-0.764`), and check `anova(add, int)` (`F = 313.75`, `p` below `2.2e-16`).
+
+=== step === tryit
+## Try It: Test an Interaction With an F-Test
+
+Returning to two-factor solar data, a 40-day test (`shade`) compared two solar cell types (`Mono` and `Poly`) across two sun exposures (`Open` and `Partial`). Fill in the blanks to:
+
+1. Fit an additive model `m_add` using `lm()`.
+2. Fit an interaction model `m_int` using `lm()`.
+3. Compare them with `anova()`.
+
+```r
+# Compare additive and interaction models for panel type by sun exposure
+set.seed(315)
+shade <- expand.grid(
+  day = 1:10,
+  panel = factor(c("Mono", "Poly")),
+  exposure = factor(c("Open", "Partial"))
+)
+mu_sh <- c(6.4, 5.9, 3.2, 4.3)
+shade$kwh <- round(mu_sh[interaction(shade$panel, shade$exposure)] + rnorm(40, 0, 0.45), 2)
+
+m_add <- ____
+m_int <- ____
+anova(____, ____)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(shade|mu_sh|m_add|m_int)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:m_add[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bshade\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*shade[ \\t]*(?:<-|=)(?![=])|m_int[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bshade\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*shade[ \\t]*(?:<-|=)(?![=])))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:base::)?print[ \\t]*[(][ \\t]*|[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)?(?:stats::)?anova[ \\t]*[(][ \\t]*(?:m_add[ \\t]*,[ \\t]*m_int|m_int[ \\t]*,[ \\t]*m_add)[ \\t]*[)](?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*(?:m_add|m_int)[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*m_add[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?lm[ \\t]*[(][ \\t]*kwh[ \\t]*~[ \\t]*(?:panel[ \\t]*\\+[ \\t]*exposure|exposure[ \\t]*\\+[ \\t]*panel)[ \\t]*,[ \\t]*(?:data[ \\t]*=[ \\t]*)?shade[ \\t]*[)])\\s*[)]|(?:(?:stats::)?lm[ \\t]*[(][ \\t]*kwh[ \\t]*~[ \\t]*(?:panel[ \\t]*\\+[ \\t]*exposure|exposure[ \\t]*\\+[ \\t]*panel)[ \\t]*,[ \\t]*(?:data[ \\t]*=[ \\t]*)?shade[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*m_int[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?lm[ \\t]*[(][ \\t]*kwh[ \\t]*~[ \\t]*(?:panel[ \\t]*\\*[ \\t]*exposure|exposure[ \\t]*\\*[ \\t]*panel|[(][ \\t]*(?:panel[ \\t]*\\+[ \\t]*exposure|exposure[ \\t]*\\+[ \\t]*panel)[ \\t]*[)][ \\t]*\\^[ \\t]*2|(?:panel[ \\t]*\\+[ \\t]*exposure|exposure[ \\t]*\\+[ \\t]*panel)[ \\t]*\\+[ \\t]*(?:panel[ \\t]*:[ \\t]*exposure|exposure[ \\t]*:[ \\t]*panel)|(?:panel[ \\t]*\\+[ \\t]*(?:panel[ \\t]*:[ \\t]*exposure|exposure[ \\t]*:[ \\t]*panel)[ \\t]*\\+[ \\t]*exposure|exposure[ \\t]*\\+[ \\t]*(?:panel[ \\t]*:[ \\t]*exposure|exposure[ \\t]*:[ \\t]*panel)[ \\t]*\\+[ \\t]*panel)|(?:panel[ \\t]*:[ \\t]*exposure|exposure[ \\t]*:[ \\t]*panel)[ \\t]*\\+[ \\t]*(?:panel[ \\t]*\\+[ \\t]*exposure|exposure[ \\t]*\\+[ \\t]*panel))[ \\t]*,[ \\t]*(?:data[ \\t]*=[ \\t]*)?shade[ \\t]*[)])\\s*[)]|(?:(?:stats::)?lm[ \\t]*[(][ \\t]*kwh[ \\t]*~[ \\t]*(?:panel[ \\t]*\\*[ \\t]*exposure|exposure[ \\t]*\\*[ \\t]*panel|[(][ \\t]*(?:panel[ \\t]*\\+[ \\t]*exposure|exposure[ \\t]*\\+[ \\t]*panel)[ \\t]*[)][ \\t]*\\^[ \\t]*2|(?:panel[ \\t]*\\+[ \\t]*exposure|exposure[ \\t]*\\+[ \\t]*panel)[ \\t]*\\+[ \\t]*(?:panel[ \\t]*:[ \\t]*exposure|exposure[ \\t]*:[ \\t]*panel)|(?:panel[ \\t]*\\+[ \\t]*(?:panel[ \\t]*:[ \\t]*exposure|exposure[ \\t]*:[ \\t]*panel)[ \\t]*\\+[ \\t]*exposure|exposure[ \\t]*\\+[ \\t]*(?:panel[ \\t]*:[ \\t]*exposure|exposure[ \\t]*:[ \\t]*panel)[ \\t]*\\+[ \\t]*panel)|(?:panel[ \\t]*:[ \\t]*exposure|exposure[ \\t]*:[ \\t]*panel)[ \\t]*\\+[ \\t]*(?:panel[ \\t]*\\+[ \\t]*exposure|exposure[ \\t]*\\+[ \\t]*panel))[ \\t]*,[ \\t]*(?:data[ \\t]*=[ \\t]*)?shade[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:base::)?print[ \\t]*[(][ \\t]*(?:stats::)?anova[ \\t]*[(][ \\t]*(?:m_add[ \\t]*,[ \\t]*m_int|m_int[ \\t]*,[ \\t]*m_add)[ \\t]*[)][ \\t]*[)]|(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)?(?:stats::)?anova[ \\t]*[(][ \\t]*(?:m_add[ \\t]*,[ \\t]*m_int|m_int[ \\t]*,[ \\t]*m_add)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$","gate":true,"ok":"Well done! The F-test returns F = 23.61 (p = 2.31e-05), confirming that the best panel type depends on sun exposure.","no":"Use + for the additive model (m_add), the asterisk operator (or + with :) for the interaction model (m_int), and pass both models to anova()."}
+::hint Put kwh ~ panel + exposure inside lm() for m_add, with data = shade.
+::hint Use panel times exposure (the asterisk operator) inside lm() for m_int, then pass m_add and m_int to anova().
+::solution
+```r
+# Compare additive and interaction models for panel type by sun exposure
+set.seed(315)
+shade <- expand.grid(
+  day = 1:10,
+  panel = factor(c("Mono", "Poly")),
+  exposure = factor(c("Open", "Partial"))
+)
+mu_sh <- c(6.4, 5.9, 3.2, 4.3)
+shade$kwh <- round(mu_sh[interaction(shade$panel, shade$exposure)] + rnorm(40, 0, 0.45), 2)
+
+m_add <- lm(kwh ~ panel + exposure, data = shade)
+m_int <- lm(kwh ~ panel * exposure, data = shade)
+anova(m_add, m_int)
+```
+
+=== step === quiz
+## Put the Interaction Workflow in Order
+
+Arrange the four steps from raw two-factor data to a defensible recommendation.
+
+::reorder {"gate":true, "prompt":"Put these analysis steps in order from first to last.", "ok":"Clean workflow. Inspect cell means first, fit both models, test the interaction formally, and only then choose between simple effects and pooled main effects.", "no":"Start by inspecting cell means before fitting models, and run the F-test before deciding what to report."}
+- Compute cell means for every factor combination and check whether the lines look parallel or cross.
+- Fit both the additive model (A + B) and the interaction model (A * B).
+- Run anova(fit_add, fit_int) to test whether the interaction differs from chance noise.
+- If the interaction is supported, report simple effects inside each level instead of the pooled main effect alone.
+::hint You need both fitted models before you can compare them with anova().
+
+=== step === concept
+## Reporting Decision: What to Tell the Installer
+
+Contrast the pooled mistake with a clear simple-effects write-up for the rooftop solar team:
+
+- **Misleading pooled summary:** "Tilt averaged about 4.5 kWh/day for both mounts, so skip adjustable brackets."
+- **Defensible simple-effects summary:** "Panel tilt strongly depends on season (F = 207.92, p below 2.2e-16). In summer, flat panels outproduce steep ones by 2.02 kWh/day (6.39 vs 4.37). In winter, steep panels outproduce flat ones by 1.68 kWh/day (4.40 vs 2.72)."
+- **When a pooled main effect is valid:** when the interaction test is not supported and the observed shifts stay similar in size and direction, as in the rack-upgrade test (F = 1.33, p = 0.2547).
 
 === step === concept
 ## References
 
-- Montgomery, D.C. (2017). "Design and Analysis of Experiments." Wiley. The two-factor interaction term and its sums of squares, the idea behind the `group:banner` row in this lesson.
-- Maxwell, S.E. and Delaney, H.D. (2004). "Designing Experiments and Analyzing Data." Routledge. Why a main-effect coefficient describes one reference level once an interaction term is in the model, the trap at the center of this lesson.
-- Keppel, G. and Wickens, T.D. (2004). "Design and Analysis: A Researcher's Handbook." Pearson. Simple effects as the honest alternative to a misread main effect.
-- Field, A., Miles, J. and Field, Z. (2012). "Discovering Statistics Using R." Sage. Reading `interaction.plot()` output, parallel lines against crossed ones.
-- [R documentation: interaction.plot](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/interaction.plot.html) - R Core Team, the function drawing every interaction plot in this lesson.
-- [R documentation: relevel](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/relevel.html) - R Core Team, the function used to change a factor's reference level and recover Returning's simple effect directly.
-- [R documentation: aov](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/aov.html) - R Core Team, the function fitting every two-way ANOVA table in this lesson.
+::prose-only the sources are text, not a visual
+
+- [R Documentation: Fitting Linear Models (lm)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/lm.html)
+- [R Documentation: Analysis of Variance for Linear Models (anova.lm)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/anova.lm.html)
+- [R Documentation: Reorder Levels of a Factor (relevel)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/relevel.html)
+- [R Documentation: Apply a Function Over a Ragged Array (tapply)](https://stat.ethz.ch/R-manual/R-devel/library/base/html/tapply.html)
 
 === step === complete
-## One sentence before the term, one honest effect after
+## Wrap-Up
 
-::prose-only the step is a one-screen recap in prose; no new visual is needed beyond what earlier steps already showed
+You can now tell parallel, ordinal, and crossover patterns apart from a two-by-two table of cell means and explain why a real interaction breaks pooled main effects.
 
-You have now seen both halves of this.
-
-- An interaction is one factor's effect changing size, or even direction, across the other factor's levels. The banner lifted New's sign-ups by 2.000 points and cut Returning's by 2.000 points, in the very same test.
-- The `group:banner` row's F and p agree with what the interaction plot shows: F = 0.00, p = 1.000000 for parallel lines, F = 11.66, p = 0.009160 for crossed ones.
-- The honest simple effect at a specific level comes from summing coefficients, or from releveling and refitting, never from the main-effect row alone once an interaction is in the model.
-
-Next, the question moves from how two factors combine to a different one entirely: whether a factor in your design counts as fixed, like the two banners here, or random, like a sample of clinics or stores, because that choice changes the arithmetic that follows.
+You can fit `lm(y ~ A * B)` in base R, translate all four treatment-coded coefficients into exact cell means and simple effects, and test the interaction with `anova(fit_add, fit_int)` before deciding what to report.
