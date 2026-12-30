@@ -1,377 +1,619 @@
 ---
 title: "Multivariate Measurement and Missing Data Lesson 2: PCA vs. Exploratory Factor Analysis"
-catalog_blurb: "Why PCA and factor analysis give different numbers on the same correlated survey items."
-description: "PCA and factor analysis both split correlated survey items into groups, but their loadings disagree. See which one to trust when someone claims a real cause."
-keywords: "PCA vs factor analysis, principal component analysis in R, factanal in R, eigenvalues and eigenvectors, factor loadings, communality, uniqueness, Kaiser rule, scree plot, hierarchical clustering dendrogram, exploratory factor analysis"
+description: "See why PCA compresses total variance (1s on the diagonal) while exploratory factor analysis models shared variance plus item noise, using prcomp() and factanal() in base R."
+catalog_blurb: "Contrast total vs shared variance and choose PCA or factor analysis"
 post_type: "LESSON"
 curriculum_id: "4.150.2"
 webr: true
 mathjax: false
 lesson_access: "pro"
+target_minutes: "11"
 course_id: "res-multivariate"
 course_title: "Multivariate Measurement and Missing Data"
 course_lesson: "2"
 course_total: "7"
 course_landing: "Multivariate-Measurement-and-Missing-Data-Course.html"
-course_next: "Does-Your-Scale-Measure-Anything.html"
 course_prev: "Several-Outcomes-at-Once.html"
+course_next: "Does-Your-Scale-Measure-Anything.html"
 ---
 
 === step === cover
 ## PCA vs. Exploratory Factor Analysis
 
-Today let's understand why two of the most commonly confused tools in data science, PCA and factor analysis, actually answer two different questions, using a clinic's six-item survey as the running example.
+<img src="www/lesson-scenes/PCA-and-Factor-Analysis-Are-Not-the-Same-Question.svg" alt="Uneven vintage balance scale contrasting clean shared hotel sleep comfort on the raised left pan with a desk bell surrounded by scattered noise spheres on the lowered right pan" class="lesson-scene-img">
 
-Riverside Clinic asks every patient leaving its program to rate six things about their stay, from 1 to 7: sleep, energy, appetite, mood, calm and social enjoyment. Look at how those six items move together across 60 patients.
+Maya reviews 200 guest surveys at Harborview Inn. Each guest rated 6 parts of a stay from 1 to 10: three questions about sleeping well and three about the front desk (including local dining tips).
 
-::widget correlation-heatmap {"vars": ["sleep", "energy", "appetite", "mood", "calm", "social"], "matrix": [[1,0.74,0.38,0.04,0.08,-0.19],[0.74,1,0.44,0.07,0.18,-0.18],[0.38,0.44,1,0.03,0.16,-0.07],[0.04,0.07,0.03,1,0.33,0.30],[0.08,0.18,0.16,0.33,1,0.22],[-0.19,-0.18,-0.07,0.30,0.22,1]]}
+Maya runs both principal component analysis (PCA) and exploratory factor analysis (EFA) on those same ratings, asking for two summaries. One says two summaries capture roughly three-quarters of the variation and weight local dining tips noticeably. The other says two themes explain about two-thirds and treat tips as mostly noise.
 
-Sleep, energy and appetite move together, correlating .38 to .74 with each other. Mood, calm and social enjoyment also move together, correlating .22 to .33 with each other. But a sleep-energy-appetite item barely moves with a mood-calm-social item at all, from -.19 to .18.
-
-Six numbers have already split themselves into two visible blocks, before either PCA or factor analysis has touched the data. What these two methods disagree about is what to do with that split, and that disagreement is this lesson's whole subject.
+Why do two tools fed the exact same 200 surveys disagree on both how much two dimensions explain and how much weight to give local tips?
 
 === step === concept
-## Six numbers, built from two causes
+## Two Clusters, One Noisy Item
 
-To see how PCA and factor analysis treat this split differently, it helps to build the six items ourselves, from a cause we already know. That way, later in the lesson, we can check each method's answer against the truth instead of just trusting it.
+Start with the data Maya actually holds. We simulate 200 stays so we know the two true hidden scores underneath: overall sleep comfort (`sleep`) and front-desk warmth (`staff`), plus random noise for each question.
 
-Give each of Riverside's 60 patients two things nobody measures directly: a physical-recovery score and an emotional-recovery score. Physical recovery drives sleep, energy and appetite, at loadings of .85, .80 and .65. Emotional recovery drives mood, calm and social enjoyment, at loadings of .75, .70 and .60, and every item also carries its own share of randomness that has nothing to do with either cause.
-
-A loading is just how strongly an item responds to its underlying cause. .85 for sleep means sleep tracks the physical-recovery score closely, while .65 for appetite means appetite tracks it more loosely and carries more of its own noise.
-
-We chose these exact loadings on purpose. No real clinic could ever tell you the true loadings behind its survey, but because we built this one ourselves, we know them, and we can check later which method's answer actually lands closest to them.
-
-Press Run to build the 60 patients and look at four of them.
+In the code below, `pmin(10, pmax(1, ...))` clamps every rating to the 1-to-10 survey scale, `head(hotel, 4)` shows the first 4 stays (each row is one guest's 6 ratings on the 1-to-10 scale), and `round(cor(hotel), 2)` prints the 6-by-6 correlation matrix rounded to 2 decimal places.
 
 ```r
-# Simulate Riverside Clinic's 60 patients, each scored on six survey items from 1 to 7
-set.seed(123)
-n <- 60
-
-physical  <- rnorm(n)   # unmeasured physical-recovery score
-emotional <- rnorm(n)   # unmeasured emotional-recovery score
-
-to_scale <- function(x) 4 + 0.8 * x   # map the simulated score onto the 1-to-7 survey scale
-
-sleep    <- to_scale(0.85 * physical  + sqrt(1 - 0.85^2) * rnorm(n))
-energy   <- to_scale(0.80 * physical  + sqrt(1 - 0.80^2) * rnorm(n))
-appetite <- to_scale(0.65 * physical  + sqrt(1 - 0.65^2) * rnorm(n))
-mood     <- to_scale(0.75 * emotional + sqrt(1 - 0.75^2) * rnorm(n))
-calm     <- to_scale(0.70 * emotional + sqrt(1 - 0.70^2) * rnorm(n))
-social   <- to_scale(0.60 * emotional + sqrt(1 - 0.60^2) * rnorm(n))
-
-survey <- data.frame(sleep, energy, appetite, mood, calm, social)
-print(round(head(survey, 4), 2), row.names = FALSE)
-#>  sleep energy appetite mood calm social
-#>   3.67   3.13     3.23 3.85 4.10   5.32
-#>   3.44   4.46     3.57 3.30 4.09   3.94
-#>   4.85   4.83     5.72 3.30 3.97   3.92
-#>   3.94   3.63     3.35 2.83 4.02   4.33
+# Simulate 200 hotel guest surveys and inspect the correlation matrix
+set.seed(101); n <- 200
+sleep <- rnorm(n); staff <- rnorm(n)
+hotel <- data.frame(
+  bed     = round(pmin(10, pmax(1, 6.8 + 1.35 * sleep + rnorm(n, 0, 0.55))), 1),
+  quiet   = round(pmin(10, pmax(1, 6.5 + 1.25 * sleep + rnorm(n, 0, 0.65))), 1),
+  shades  = round(pmin(10, pmax(1, 6.4 + 1.05 * sleep + rnorm(n, 0, 0.75))), 1),
+  welcome = round(pmin(10, pmax(1, 7.1 + 1.15 * staff + rnorm(n, 0, 0.55))), 1),
+  help    = round(pmin(10, pmax(1, 6.9 + 1.05 * staff + rnorm(n, 0, 0.65))), 1),
+  tips    = round(pmin(10, pmax(1, 6.2 + 0.55 * staff + rnorm(n, 0, 1.25))), 1)
+)
+head(hotel, 4)
+R <- cor(hotel); round(R, 2)
+#>   bed quiet shades welcome help tips
+#> 1 6.2   5.8    5.0     7.2  7.5  5.0
+#> 2 6.4   6.5    7.2     4.4  5.1  7.9
+#> 3 4.9   5.4    5.9     7.5  7.3  7.9
+#> 4 7.3   6.2    6.9     6.7  5.7  3.3
+#>          bed quiet shades welcome help tips
+#> bed     1.00  0.85   0.74    0.02 0.10 0.03
+#> quiet   0.85  1.00   0.74    0.05 0.10 0.10
+#> shades  0.74  0.74   1.00    0.05 0.14 0.08
+#> welcome 0.02  0.05   0.05    1.00 0.74 0.30
+#> help    0.10  0.10   0.14    0.74 1.00 0.28
+#> tips    0.03  0.10   0.08    0.30 0.28 1.00
 ```
 
-Each row is one patient's six scores. Patient 1 scored low on sleep, energy and appetite, all near 3, but high on social enjoyment at 5.32. Patient 3 scored high on sleep, energy and appetite, all near 5, but only middling on mood, calm and social enjoyment. That is the physical-recovery and emotional-recovery scores already showing through in the numbers, exactly as we built them to.
+Read those numbers in blocks. `bed`, `quiet`, and `shades` move tightly together (`0.74` to `0.85`), and `welcome` tracks `help` closely (`0.74`), while links between the two blocks stay near zero (`0.02` to `0.14`).
+
+Now look at `tips` in the bottom row. Its links with `welcome` (`0.30`) and `help` (`0.28`) are weak, because restaurant tastes vary wildly across guests.
 
 === step === concept
-## PCA: a rotation, not a model
+## Look Down the Diagonal
 
-PCA starts from the same correlation matrix shown on the cover and asks one question: what is the smallest number of new variables, each uncorrelated with the rest, that still carries almost all the spread in the original six.
+Compare two front-desk items you just saw in `R`. `welcome` correlates strongly with `help` (`0.74`), so most of its ups and downs are shared with another survey item. `tips` correlates only weakly with `welcome` (`0.30`) and `help` (`0.28`), so most of its variation is private to `tips` alone.
 
-Those new variables are called components, and here is exactly how PCA builds one. Standardize the six items first, so each one has mean 0 and variance 1. Then multiply that standardized data by a set of six numbers, one per item, called an eigenvector.
+Yet in `R`, the diagonal entry for `welcome` is `1.00`, and the diagonal entry for `tips` is still `1.00`. Every standardized variable has a total variance of `1.00`, which splits into two pieces:
 
-The result, for each patient, is their score on that component. A different eigenvector gives a different component, and PCA always picks the first eigenvector to be the one whose resulting scores spread out as much as possible.
+- **Communality:** the share of an item's variance explained by the hidden causes it shares with other items.
+- **Uniqueness:** the leftover share belonging only to that item (specific quirks plus random measurement noise).
 
-Each component also carries an eigenvalue, which is exactly how much of the total variance, fixed at 6 since there are six standardized items, that component captures. The picture below shows this kind of projection on different data: each point is one subject, and several correlated measurements have been projected onto PC1 and PC2, the first two components, chosen because together they carry the most spread. PCA builds the same kind of projection for Riverside's six items, just with two visible blocks of patients instead of three visible species.
+<img src="www/lesson-diagrams/PCA-and-Factor-Analysis-Are-Not-the-Same-Question/variance-split.svg" alt="Stacked horizontal bars showing Harborview Inn exact communalities and uniquenesses splitting total standardized variance of 1.00 for bed and quiet, shades, and tips" class="lesson-diagram">
 
-::widget pca-projection {}
-
-Press Run to compute the eigen decomposition of Riverside's own correlation matrix and see how much variance each of the six components actually carries.
-
-```r
-# Find the correlation matrix's eigenvalues: how much variance each new axis carries
-eig <- eigen(cor(survey))
-eig$vectors <- -eig$vectors   # an eigenvector's sign is arbitrary; flip it so loadings read positive
-
-round(eig$values, 3)
-#> [1] 2.154 1.572 0.727 0.693 0.604 0.250
-
-round(100 * eig$values / sum(eig$values), 1)
-#> [1] 35.9 26.2 12.1 11.6 10.1  4.2
-```
-
-The six eigenvalues sum to 6, exactly the total variance in six standardized items. The first component alone carries 35.9% of it, the second another 26.2%, and the remaining four components share what is left, each carrying less than the one before.
-
-A variable's loading on a component, the number we will compare against factor analysis's loadings later, is that variable's eigenvector entry scaled by the square root of the component's eigenvalue. Scaled this way, a loading is exactly the correlation between the original item and the component score, which is why loadings run from -1 to 1 and are easy to read.
-
-Nowhere in any of this did PCA ask why sleep, energy and appetite move together. It only reorganizes the existing correlation onto new, uncorrelated axes, carrying every bit of the original variance forward. That is what "PCA is a rotation, not a model" means: there is no story about a hidden cause anywhere in the computation, only arithmetic on the correlation matrix.
-
-=== step === concept
-## PCA loses nothing: it is exactly reversible
-
-Carrying every bit of the original variance forward is not just a phrase. If you keep all six components, you can rebuild the original standardized data from them exactly, with no loss at all.
-
-Press Run to standardize the six items, project them onto all six components, then multiply back the other way and compare the result with where we started.
-
-```r
-# Standardize the six items, project them onto all 6 components, then reconstruct and compare
-Z      <- scale(survey)
-V      <- eig$vectors
-scores <- Z %*% V
-recon  <- scores %*% t(V)
-max(abs(recon - Z))
-#> [1] 2.88658e-15
-```
-
-`scores` holds every patient's six component scores. Multiplying those scores back by the transposed eigenvector matrix undoes the projection, and `recon` is what comes out. The biggest difference anywhere between `recon` and the original standardized data `Z` is about 0.000000000000003, which is floating-point rounding and nothing more.
-
-So when every component is kept, PCA has not assumed anything away or compressed anything. It has only rotated the same six numbers onto new axes, and rotating back recovers them exactly.
-
-=== step === concept
-## How many components to keep
-
-Keeping all six components reconstructs the data exactly, but it also defeats the point, since you would still have six numbers instead of fewer. The usual move is to keep only the components whose eigenvalue clears a bar, and drop the rest.
-
-```r
-# Print the eigenvalues again alongside their running share of the total variance
-round(eig$values, 3)
-#> [1] 2.154 1.572 0.727 0.693 0.604 0.250
-
-round(cumsum(eig$values) / sum(eig$values) * 100, 1)
-#> [1]  35.9  62.1  74.2  85.8  95.8 100.0
-
-plot(eig$values, type = "b", xlab = "component", ylab = "eigenvalue", main = "Scree plot")
-abline(h = 1, lty = 2)
-```
-
-Kaiser's rule says keep any component whose eigenvalue exceeds 1, the variance carried by a single original item on its own. Only the first two clear that bar, at 2.154 and 1.572, and the third, at 0.727, falls well short. The scree plot tells the same story a different way: plot the eigenvalues in order and look for the elbow, the point where the line flattens out. It bends sharply after the second point and barely drops after that.
-
-Either rule keeps two components here, which together carry 62.1% of the total variance. That agreement is a little lucky. With a messier sequence of eigenvalues, Kaiser's rule and the scree elbow can disagree, and retention becomes a genuine judgment call rather than something a formula settles for you.
-
-=== step === concept
-## Factor analysis: a model with causes behind it
-
-Factor analysis starts from a different question altogether: is there a small number of real, unmeasured causes, like Riverside's physical-recovery and emotional-recovery scores, that produced these six correlated items in the first place?
-
-To answer that, it proposes a specific model for each item: the item equals its loading times an unmeasured common factor, plus a unique part that belongs to that item alone. The common part is what the item shares with the other items through the hidden factor. The unique part is everything else, including the item's own measurement noise.
-
-Press Run to fit a two-factor model to Riverside's six items.
-
-```r
-# Fit a two-factor model: each item's variance splits into a common part and a unique part
-fa <- factanal(survey, factors = 2)
-fa
-#> Uniquenesses:
-#>    sleep   energy appetite     mood     calm   social 
-#>    0.379    0.115    0.772    0.637    0.680    0.711 
-#> 
-#> Loadings:
-#>          Factor1 Factor2
-#> sleep     0.786         
-#> energy    0.940         
-#> appetite  0.474         
-#> mood              0.600 
-#> calm      0.171   0.539 
-#> social   -0.208   0.496 
-#> 
-#> Test of the hypothesis that 2 factors are sufficient.
-#> The chi square statistic is 0.77 on 4 degrees of freedom.
-#> The p-value is 0.943 
-```
-
-The uniquenesses are each item's share of variance that the two factors do not explain. Energy's uniqueness is only 0.115, so energy is mostly common, shared with the other items through its factor. Appetite's uniqueness is 0.772, so appetite is mostly its own, barely explained by the factor at all.
-
-The loadings split cleanly: sleep, energy and appetite load on Factor1, mood, calm and social enjoyment load on Factor2, matching the two blocks we saw on the cover.
-
-At the bottom sits something PCA has no equivalent of: a chi-square test of whether two factors are actually enough. Here it comes back at 0.77 on 4 degrees of freedom, p = 0.943, nowhere near rejecting the two-factor model. That test could have come back small, meaning two factors were not enough to explain the correlations. It did not have to agree with the data, and this time, it did.
+For every standardized question, `communality + uniqueness = 1.00`. A noisy question still puts a full `1.00` on the diagonal of `R`, even when little of that `1.00` is shared.
 
 === step === quiz
-## Quick check: what makes one of these a model and the other not
+## Quick Check: Predict the Split
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- PCA is a model too. It just assumes every item has the same variance. ::no
-- PCA always succeeds, because it only rotates the existing variance onto new axes, while factor analysis is a model whose chi-square test could have rejected the two-factor structure. ::ok Right. PCA is pure arithmetic on the correlation matrix: it reorganizes variance onto new axes and always succeeds at that, with nothing to fail. Factor analysis proposes a specific model, common variance plus unique variance, and its chi-square test, 0.77 on 4 degrees of freedom with p = 0.943 here, could have come back small enough to reject that model. Since it did not, the two-factor model fit the data without that being guaranteed.
-- Factor analysis always fits exactly as well as PCA, since both summarize the same correlation matrix. ::no
-- The chi-square test only checks whether the six items are correlated with each other at all. ::no Not quite. The chi-square test checks something more specific: whether a two-factor model reproduces the observed correlations well enough. PCA has no equivalent test, because PCA only rotates variance onto new axes and can never fail to do that. Factor analysis's test could have come back small, meaning the two-factor model did not fit, which is exactly the difference that makes one a model and the other not.
+In the hotel correlation matrix `R`, `bed` correlates `0.85` with `quiet` and `0.74` with `shades`. `welcome` correlates `0.74` with `help` and `0.30` with `tips`. `tips` correlates `0.30` with `welcome`, `0.28` with `help`, and `0.03` to `0.10` with the sleep items.
 
-=== step === concept
-## Same data, two different sets of numbers
+Which item will have the largest **uniqueness**?
 
-PCA and factor analysis just ran on the exact same six items. Put their loadings side by side and see how well they agree.
-
-```r
-# Compare PCA's and factor analysis's loadings on the same six items
-pca_loadings <- eig$vectors %*% diag(sqrt(eig$values))
-fa_loadings  <- unclass(fa$loadings)
-compare <- data.frame(
-  item = colnames(survey),
-  pca  = round(c(pca_loadings[1:3, 1], pca_loadings[4:6, 2]), 3),
-  fa   = round(c(fa_loadings[1:3, 1],  fa_loadings[4:6, 2]), 3)
-)
-print(compare, row.names = FALSE)
-#>      item   pca    fa
-#>     sleep 0.857 0.786
-#>    energy 0.899 0.940
-#>  appetite 0.681 0.474
-#>      mood 0.758 0.600
-#>      calm 0.693 0.539
-#>    social 0.707 0.496
-```
-
-Both methods agree on the grouping: sleep, energy and appetite together, mood, calm and social enjoyment together. But the numbers themselves disagree, and they disagree most for appetite, 0.681 against 0.474, and social enjoyment, 0.707 against 0.496.
-
-That gap is not noise. PCA's loading for an item carries all of that item's variance, since PCA keeps every bit of variance by construction. Factor analysis's loading only carries the part of the item's variance its uniqueness does not claim as the item's own, and appetite and social enjoyment both have large uniquenesses, 0.772 and 0.711, so factor analysis knocks more off their loadings. The data is the same and the rough grouping is the same, but the numbers come out genuinely different, for a reason that traces straight back to what each method assumes.
+::quiz {"correct":3, "gate":true, "retry":true, "ok":"Right. Because tips only correlates 0.28 to 0.30 with other front-desk items and near zero with sleep items, most of its variance is not shared with anything else.", "no":"Look for the item whose off-diagonal correlations with the other 5 questions are smallest."}
+- `bed`
+- `welcome`
+- `tips`
+::hint High off-diagonal correlations mean high shared variance (communality), which leaves little uniqueness.
+::hint `tips` has the weakest links in the whole matrix (`0.30` and `0.28`), so most of its `1.00` variance is item-specific.
 
 === step === concept
-## Checking the two methods against the truth we built in
+## Two Different Questions
 
-At 60 patients, neither method's loadings can actually be graded, since a real clinic never discloses the true loadings its survey was built from. But Riverside's survey is not real. We built it ourselves from declared true loadings, physical recovery at .85, .80 and .65, emotional recovery at .75, .70 and .60, so we can check both methods directly against those exact numbers, if we give the comparison enough patients for sampling noise to wash out.
+That diagonal choice is the exact reason PCA and EFA disagree. Imagine summarizing the 6 standardized ratings with 2 dimensions:
 
-Press Run to repeat the identical simulation at 5,000 patients and grade both methods against those true loadings.
+- **PCA** keeps all six **1.00s on the diagonal**. It asks: how can I pack as much *total* variance (shared plus item-specific noise) as possible into 2 weighted combinations of the items?
+- **Exploratory factor analysis (EFA)** replaces each diagonal `1.00` with that item's **communality** (its shared part only). It asks: what 2 hidden causes explain the *off-diagonal correlations*, while setting item-specific uniqueness aside?
+
+<img src="www/lesson-diagrams/PCA-and-Factor-Analysis-Are-Not-the-Same-Question/diagonal-contrast.svg" alt="Side-by-side 6 by 6 correlation matrices contrasting PCA keeping 1 on every diagonal cell with exploratory factor analysis replacing each diagonal cell with its smaller shared communality while leaving off-diagonal correlations unchanged" class="lesson-diagram">
+
+Notice what stays the same and what changes. Both methods see the identical off-diagonal correlations, but PCA tries to reproduce the noisy diagonal `1.00`s while EFA leaves each item's noise out of the factors.
+
+=== step === quiz
+## Match Each Idea to Its Method
+
+Pair each description with the method it defines.
+
+::match {"gate":true, "prompt":"Match each statement to PCA or EFA.", "pairs":[["Keeps 1s on the diagonal to explain total variance","PCA"],["Replaces diagonal 1s with communalities to model shared variance","EFA"],["Builds compact weighted summary scores from all variation","PCA"],["Separates hidden causes from item-specific uniqueness","EFA"]], "ok":"Exact match. PCA summarizes total variance with 1s on the diagonal, while EFA models only shared variance and keeps uniqueness separate.", "no":"Check which method treats the full 1.00 on the diagonal as signal and which isolates shared variance from uniqueness."}
+::hint "Total variance" and "compact weighted summary scores" point to PCA.
+::hint "Communality" and "uniqueness" belong to the latent-cause model in EFA.
+
+=== step === concept
+## Running PCA in Base R
+
+Now run Maya's two analyses in R, starting with PCA to see where that roughly three-quarters figure comes from.
+
+Run PCA on `hotel` with `prcomp()`. Even though every question uses a 1-to-10 scale, we pass `scale. = TRUE` so each column is standardized to variance `1.00`, matching `cor(hotel)` and how factor analysis treats the data (coming up next).
+
+The output of `prcomp()` stores each principal component's standard deviation in `$sdev`, so `$sdev^2` gives each component's variance (often called an eigenvalue). `cumsum()` prints the running total share across components.
 
 ```r
-# Repeat the simulation at 5,000 patients and grade both methods against the true loadings
-set.seed(123)
-n2 <- 5000
-physical2  <- rnorm(n2)
-emotional2 <- rnorm(n2)
-sleep2    <- 0.85 * physical2  + sqrt(1 - 0.85^2) * rnorm(n2)
-energy2   <- 0.80 * physical2  + sqrt(1 - 0.80^2) * rnorm(n2)
-appetite2 <- 0.65 * physical2  + sqrt(1 - 0.65^2) * rnorm(n2)
-mood2     <- 0.75 * emotional2 + sqrt(1 - 0.75^2) * rnorm(n2)
-calm2     <- 0.70 * emotional2 + sqrt(1 - 0.70^2) * rnorm(n2)
-social2   <- 0.60 * emotional2 + sqrt(1 - 0.60^2) * rnorm(n2)
-survey_big <- data.frame(sleep = sleep2, energy = energy2, appetite = appetite2,
-                          mood = mood2, calm = calm2, social = social2)
-
-true_loading <- c(0.85, 0.80, 0.65, 0.75, 0.70, 0.60)
-
-fa_big <- factanal(survey_big, factors = 2)
-fa_big_loadings <- unclass(fa_big$loadings)
-fa_recovered <- abs(c(fa_big_loadings[1:3, 1], fa_big_loadings[4:6, 2]))
-
-pc_big <- prcomp(survey_big, scale. = TRUE)
-pc_big_loadings <- pc_big$rotation %*% diag(pc_big$sdev)
-pca_recovered <- abs(c(pc_big_loadings[1:3, 1], pc_big_loadings[4:6, 2]))
-
-result <- data.frame(
-  item     = colnames(survey_big),
-  true     = true_loading,
-  factanal = round(fa_recovered, 3),
-  pca      = round(pca_recovered, 3)
+# Run standardized PCA and inspect variance explained by each component
+set.seed(101); n <- 200
+sleep <- rnorm(n); staff <- rnorm(n)
+hotel <- data.frame(
+  bed     = round(pmin(10, pmax(1, 6.8 + 1.35 * sleep + rnorm(n, 0, 0.55))), 1),
+  quiet   = round(pmin(10, pmax(1, 6.5 + 1.25 * sleep + rnorm(n, 0, 0.65))), 1),
+  shades  = round(pmin(10, pmax(1, 6.4 + 1.05 * sleep + rnorm(n, 0, 0.75))), 1),
+  welcome = round(pmin(10, pmax(1, 7.1 + 1.15 * staff + rnorm(n, 0, 0.55))), 1),
+  help    = round(pmin(10, pmax(1, 6.9 + 1.05 * staff + rnorm(n, 0, 0.65))), 1),
+  tips    = round(pmin(10, pmax(1, 6.2 + 0.55 * staff + rnorm(n, 0, 1.25))), 1)
 )
-print(result, row.names = FALSE)
-#>      item true factanal   pca
-#>     sleep 0.85    0.844 0.876
-#>    energy 0.80    0.793 0.861
-#>  appetite 0.65    0.665 0.806
-#>      mood 0.75    0.750 0.826
-#>      calm 0.70    0.722 0.816
-#>    social 0.60    0.573 0.748
-cat("factor analysis average miss:", round(mean(abs(fa_recovered - true_loading)), 3), "\n")
-cat("PCA average miss:", round(mean(abs(pca_recovered - true_loading)), 3), "\n")
-#> factor analysis average miss: 0.013 
-#> PCA average miss: 0.097 
+pc_var <- prcomp(hotel, scale. = TRUE)$sdev^2
+prop <- pc_var / sum(pc_var)
+round(data.frame(variance = pc_var, share = prop, cumulative = cumsum(prop)), 3)
+#>   variance share cumulative
+#> 1    2.628 0.438      0.438
+#> 2    1.857 0.309      0.747
+#> 3    0.820 0.137      0.884
+#> 4    0.301 0.050      0.934
+#> 5    0.252 0.042      0.976
+#> 6    0.142 0.024      1.000
 ```
 
-Look at the `factanal` column against `true`. Every one of factor analysis's six loadings lands within 0.03 of the value we built in, and its average miss is just 0.013.
+Look at the first two rows. PC1 captures `2.628` (`43.8%`) and PC2 captures `1.857` (`30.9%`), for a combined **74.7%** of total variance.
 
-Now look at the `pca` column. Every single one of PCA's six loadings comes out too high, and its average miss is 0.097, about seven times bigger than factor analysis's. That is not a coincidence. PCA's loading carries all of an item's variance, including the part that is really just that item's own noise, so it systematically overstates how strongly an item ties to the underlying cause. Factor analysis subtracts the uniqueness first, and that is exactly why it lands closer to the truth.
+Notice rows 3 to 6 too. PC3 still holds `0.820` (`13.7%`), far above zero, and the remaining three PCs mop up `0.301`, `0.252`, and `0.142`. All 6 variances add up to `6.000`.
 
 === step === widget
-## A third way to see the two groups, without fitting anything
+## Feel the Drop: Scree Chart
 
-PCA and factor analysis both found the same two blocks, but each one did it by fitting something, an eigen decomposition or a common-factor model. There is a third, simpler way to see the same split: measure how dissimilar every pair of items is and cluster them, with no model and no fitted equation at all.
+A **scree plot** lines up component variances from largest to smallest so you can spot where the big signal drops off. Switch between `bar` and `line` below to view the 6 rounded variances from `pc_var` (`prcomp(hotel, scale. = TRUE)$sdev^2`), and watch for the sharp elbow drop from PC2 (`1.86`) to PC3 (`0.82`).
 
-The picture below shows that kind of clustering on different data: each leaf is one item, items merge into bigger groups as you move up, and the height of a merge is how dissimilar the two groups were. Drag the slider and watch the tree split into more or fewer clusters.
+::widget chart-plotter {"data":[{"x":"PC1","y":2.63},{"x":"PC2","y":1.86},{"x":"PC3","y":0.82},{"x":"PC4","y":0.30},{"x":"PC5","y":0.25},{"x":"PC6","y":0.14}], "geoms":["bar","line"], "x":"component", "y":"variance", "code":{"bar":"ggplot(df, aes(component, variance)) +\n  geom_col(fill = \"#1f7a55\") +\n  labs(x = \"Component\", y = \"Variance (eigenvalue)\")", "line":"ggplot(df, aes(component, variance, group = 1)) +\n  geom_line(color = \"#1f7a55\", linewidth = 1) +\n  geom_point(color = \"#1f7a55\", size = 2.5) +\n  labs(x = \"Component\", y = \"Variance (eigenvalue)\")"}}
 
-::widget dendrogram {}
-
-Riverside's six items cluster the same way. Press Run to build the real tree from their correlations.
-
-```r
-# Cluster the six items by how dissimilar they are, then cut the tree into two groups
-hc <- hclust(as.dist(1 - abs(cor(survey))), method = "average")
-round(hc$height, 3)
-#> [1] 0.262 0.590 0.668 0.742 0.890
-
-cutree(hc, k = 2)
-#>    sleep   energy appetite     mood     calm   social 
-#>        1        1        1        2        2        2 
-```
-
-Sleep and energy merge first, at height 0.262, the two items that correlated most closely on the cover. Appetite joins them at 0.590. Separately, calm and social enjoyment merge at 0.668, mood joins at 0.742, and only at height 0.890 do the two whole blocks finally merge into one.
-
-Cut that tree at two clusters, and `cutree()` hands back exactly the same split PCA and factor analysis found, sleep, energy and appetite in cluster 1, mood, calm and social enjoyment in cluster 2. But notice what this method never gave you: no loading, no number saying how strongly any item ties to its group, just the grouping itself.
-
-=== step === concept
-## Picking the right tool for the question you are asking
-
-::prose-only the two worked answers already on the page, the chi-square test and the recovery check against the true loadings, are what settles which tool answers which question
-
-Three tools just landed on one grouping. The thing that actually decides which one to reach for is the question you are asking, not which one happens to run.
-
-PCA answers "what is the fewest uncorrelated numbers that still carry most of this variance." That is useful whenever you need to feed correlated items into a method that wants uncorrelated inputs, and it makes no claim at all about why the items correlate in the first place.
-
-Factor analysis answers a different question: "is there a smaller number of real, unmeasured causes behind these six items." Its chi-square test backs that claim up, by giving the model a real chance to fail, and the recovery check against the true loadings backs it up again, by showing factor analysis's loadings land close to a known truth while PCA's do not.
-
-Picking PCA when you actually mean to claim a cause reports a rotation as if it had measured one. The dendrogram you just built shows the same risk from a third angle: a grouping, on its own, from any of these three tools, never tells you the groups are real causes.
+Two components stand tall (`2.63` and `1.86`), followed by a sharp drop to `0.82` at PC3. Because PCA preserves total variance (including random noise), PC3 does not drop to zero: `tips`'s leftover unshared variation mostly keeps it alive.
 
 === step === quiz
-## Quick check: which tool actually answers which question
+## Predict the Sum of Variances
 
-Your colleague has six correlated survey items, already shown by the dendrogram to split into the same two groups, and wants to claim two real underlying traits caused that pattern. Which check actually backs that claim up?
+`hotel` has 6 columns, and `scale. = TRUE` sets each column's variance to `1.00`. What does this line return?
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Either tool works, since PCA and factor analysis group the same six items into the same two blocks. ::no
-- Run factor analysis and look at its loadings and its chi-square fit statistic, not PCA's loadings, since factor analysis is the method built to test whether a smaller number of causes explains the correlations, and PCA's loadings were just shown to systematically overstate the truth. ::ok Right. Grouping alone, whether from PCA, factor analysis or a dendrogram, never tells you the groups reflect real causes. Factor analysis is the method built to test that claim: its chi-square statistic can reject a bad model, and its loadings, as the 5,000-patient check showed, land close to the true values. PCA's loadings looked similar on the surface but ran about seven times further from the truth.
-- Use PCA, because its first two components explain more raw variance than factor analysis's two factors do. ::no
-- The dendrogram's grouping is proof enough. Two traits already caused the split, so no further check is needed. ::no Not quite. A dendrogram only shows that six items cluster into two groups once you measure them by correlation distance. It carries no test and no loadings, so it cannot tell you whether real traits caused that grouping or whether the grouping is coincidental. Factor analysis is the tool built to check that, through its loadings and its chi-square fit statistic. PCA's loadings do not help here either, since the 5,000-patient check showed they systematically overstate the truth.
+::predict {"correct":3, "gate":true, "code":"sum(prcomp(hotel, scale. = TRUE)$sdev^2)", "ok":"Yes. Standardized PCA splits all total variance across the 6 components, so the 6 variances sum to exactly 6.", "no":"Remember that PCA keeps a 1.00 on every diagonal cell and drops zero variance when all components are summed."}
+- `2.63` (the variance of PC1 alone)
+- `4.49` (only PC1 and PC2 combined)
+- `6` (one unit of variance per standardized column)
+::hint Each of the 6 standardized variables brings a variance of `1.00` into PCA.
+::hint Check the `variance` column in the PCA table: `2.628 + 1.857 + 0.820 + 0.301 + 0.252 + 0.142`.
+
+=== step === concept
+## Running Factor Analysis in Base R
+
+Now fit exploratory factor analysis to the same `hotel` table with `factanal(hotel, factors = 2)`. By default, `factanal()` works on standardized correlations and applies **varimax rotation** (rotating the axes together while keeping them at right angles) to sharpen which cluster each factor tracks; we will compare it with `rotation = "none"` shortly.
+
+In the output below, **loadings** measure how strongly each rating tracks a hidden factor on a `-1` to `+1` correlation scale, so squaring a loading gives the share of that item's variance captured by that factor. Wrapping `fa$loadings` in `unclass()` prints every loading directly instead of hiding tiny values below `0.10`.
+
+```r
+# Fit a 2-factor EFA model and inspect uniquenesses and loadings
+set.seed(101)
+n <- 200
+sleep <- rnorm(n)
+staff <- rnorm(n)
+hotel <- data.frame(
+  bed     = round(pmin(10, pmax(1, 6.8 + 1.35 * sleep + rnorm(n, 0, 0.55))), 1),
+  quiet   = round(pmin(10, pmax(1, 6.5 + 1.25 * sleep + rnorm(n, 0, 0.65))), 1),
+  shades  = round(pmin(10, pmax(1, 6.4 + 1.05 * sleep + rnorm(n, 0, 0.75))), 1),
+  welcome = round(pmin(10, pmax(1, 7.1 + 1.15 * staff + rnorm(n, 0, 0.55))), 1),
+  help    = round(pmin(10, pmax(1, 6.9 + 1.05 * staff + rnorm(n, 0, 0.65))), 1),
+  tips    = round(pmin(10, pmax(1, 6.2 + 0.55 * staff + rnorm(n, 0, 1.25))), 1)
+)
+
+fa <- factanal(hotel, factors = 2)
+round(fa$uniquenesses, 2)
+round(unclass(fa$loadings), 2)
+#>     bed   quiet  shades welcome    help    tips 
+#>    0.15    0.14    0.36    0.20    0.31    0.88 
+#>         Factor1 Factor2
+#> bed        0.92    0.05
+#> quiet      0.92    0.07
+#> shades     0.80    0.09
+#> welcome   -0.03    0.89
+#> help       0.06    0.83
+#> tips       0.05    0.34
+```
+
+Read the two pieces separately:
+
+- **Uniquenesses:** `bed` (`0.15`), `quiet` (`0.14`), and `welcome` (`0.20`) have low noise, while **tips is 0.88** (88% item-specific noise).
+- **Loadings:** `Factor1` tracks `bed` (`0.92`), `quiet` (`0.92`), and `shades` (`0.80`). `Factor2` tracks `welcome` (`0.89`) and `help` (`0.83`), but only **0.34** on `tips`.
+
+=== step === concept
+## Shared Variance and the Factor Fit Test
+
+Printing the whole `fa` object with `print(fa, digits = 2, cutoff = 0)` adds two summary blocks below the uniquenesses and loadings. Passing `cutoff = 0` stops R from hiding loadings smaller than `0.10` as blank spaces.
+
+```r
+# Print the full 2-factor summary including SS loadings and fit test
+set.seed(101)
+n <- 200
+sleep <- rnorm(n)
+staff <- rnorm(n)
+hotel <- data.frame(
+  bed     = round(pmin(10, pmax(1, 6.8 + 1.35 * sleep + rnorm(n, 0, 0.55))), 1),
+  quiet   = round(pmin(10, pmax(1, 6.5 + 1.25 * sleep + rnorm(n, 0, 0.65))), 1),
+  shades  = round(pmin(10, pmax(1, 6.4 + 1.05 * sleep + rnorm(n, 0, 0.75))), 1),
+  welcome = round(pmin(10, pmax(1, 7.1 + 1.15 * staff + rnorm(n, 0, 0.55))), 1),
+  help    = round(pmin(10, pmax(1, 6.9 + 1.05 * staff + rnorm(n, 0, 0.65))), 1),
+  tips    = round(pmin(10, pmax(1, 6.2 + 0.55 * staff + rnorm(n, 0, 1.25))), 1)
+)
+
+fa <- factanal(hotel, factors = 2)
+print(fa, digits = 2, cutoff = 0)
+#> 
+#> Call:
+#> factanal(x = hotel, factors = 2)
+#> 
+#> Uniquenesses:
+#>     bed   quiet  shades welcome    help    tips 
+#>    0.15    0.14    0.36    0.20    0.31    0.88 
+#> 
+#> Loadings:
+#>         Factor1 Factor2
+#> bed      0.92    0.05  
+#> quiet    0.92    0.07  
+#> shades   0.80    0.09  
+#> welcome -0.03    0.89  
+#> help     0.06    0.83  
+#> tips     0.05    0.34  
+#> 
+#>                Factor1 Factor2
+#> SS loadings       2.34    1.62
+#> Proportion Var    0.39    0.27
+#> Cumulative Var    0.39    0.66
+#> 
+#> Test of the hypothesis that 2 factors are sufficient.
+#> The chi square statistic is 5.21 on 4 degrees of freedom.
+#> The p-value is 0.267
+```
+
+- **SS loadings:** the sum of squared loadings down each factor column; dividing by 6 items gives `Proportion Var` (`2.34 / 6 = 0.39` for Factor1, `1.62 / 6 = 0.27` for Factor2).
+- **Cumulative Var:** together the 2 factors explain **0.66 (66%)** of the variance, noticeably below PCA's `74.7%`.
+- **Chi-square fit test:** the null hypothesis is that `2` factors are enough to reproduce the observed correlations. With `chi square = 5.21` on `4` degrees of freedom, a large p-value (`0.267 > 0.05`) is good news: there is no strong evidence against 2 factors.
+
+=== step === concept
+## Communality Plus Uniqueness Equals One
+
+Take `tips`: its two loadings on the previous slide were `0.05` and `0.34`, so `0.05^2 + 0.34^2 = 0.12` (to two decimals) is shared, and adding its uniqueness (`0.88`) brings the row back to `1.00`. That same rule holds for every item in EFA: each row's squared loadings add up to its **communality**, and adding the item's uniqueness returns `1.00`.
+
+Below, `rowSums()` adds the squared loadings across each row of `unclass(fa$loadings)`.
+
+```r
+# Verify communality + uniqueness = 1 for every hotel rating
+set.seed(101); n <- 200
+sleep <- rnorm(n); staff <- rnorm(n)
+hotel <- data.frame(
+  bed     = round(pmin(10, pmax(1, 6.8 + 1.35 * sleep + rnorm(n, 0, 0.55))), 1),
+  quiet   = round(pmin(10, pmax(1, 6.5 + 1.25 * sleep + rnorm(n, 0, 0.65))), 1),
+  shades  = round(pmin(10, pmax(1, 6.4 + 1.05 * sleep + rnorm(n, 0, 0.75))), 1),
+  welcome = round(pmin(10, pmax(1, 7.1 + 1.15 * staff + rnorm(n, 0, 0.55))), 1),
+  help    = round(pmin(10, pmax(1, 6.9 + 1.05 * staff + rnorm(n, 0, 0.65))), 1),
+  tips    = round(pmin(10, pmax(1, 6.2 + 0.55 * staff + rnorm(n, 0, 1.25))), 1)
+)
+fa <- factanal(hotel, factors = 2)
+comm <- rowSums(unclass(fa$loadings)^2)
+uniq <- fa$uniquenesses
+round(data.frame(communality = comm, uniqueness = uniq, total = comm + uniq), 2)
+round(c(sum_comm = sum(comm), sum_uniq = sum(uniq)), 2)
+#>         communality uniqueness total
+#> bed            0.85       0.15     1
+#> quiet          0.86       0.14     1
+#> shades         0.64       0.36     1
+#> welcome        0.80       0.20     1
+#> help           0.69       0.31     1
+#> tips           0.12       0.88     1
+#> sum_comm sum_uniq 
+#>     3.96     2.04
+```
+
+Across all 6 items, `sum_comm = 3.96` is shared (`3.96 / 6 = 0.66`, matching `Cumulative Var`) and `sum_uniq = 2.04` sits outside the 2 factors as uniqueness. Adding them gives `sum_comm + sum_uniq = 3.96 + 2.04 = 6.00`, matching PCA's total variance.
+
+Notice the useful shortcut too: because every row sums to `1`, `1 - fa$uniquenesses` gives the exact same communalities without squaring loadings by hand.
+
+=== step === quiz
+## Estimate the Missing Communality
+
+In Maya's 2-factor output, `shades` has a **uniqueness** of `0.36`. Move the slider to the **communality** of `shades`.
+
+::slider-guess {"gate":true, "min":0, "max":1, "step":0.01, "start":0.5, "answer":0.64, "tol":0.02, "label":"Communality of shades", "unit":"", "ok":"Spot on. Communality equals 1 minus uniqueness, so 1 - 0.36 = 0.64.", "no":"Use the identity communality + uniqueness = 1. Subtract 0.36 from 1."}
+::hint Communality and uniqueness always add up to `1.00`.
+::hint Compute `1 - 0.36`.
+
+=== step === concept
+## Testing One Factor Against Two
+
+PCA gives you variance shares and a scree drop, so you choose how many components to keep by judgment. Because EFA is a statistical model of the correlations, `factanal()` also runs a formal test of whether `k` (the number of factors) hidden causes are enough to explain the off-diagonal correlations.
+
+Below, `$STATISTIC` holds the chi-square misfit statistic, `$dof` holds degrees of freedom, `$PVAL` holds the p-value, and `signif(..., 3)` keeps 3 significant digits.
+
+```r
+# Compare 1-factor and 2-factor goodness-of-fit tests
+set.seed(101); n <- 200
+sleep <- rnorm(n); staff <- rnorm(n)
+hotel <- data.frame(
+  bed     = round(pmin(10, pmax(1, 6.8 + 1.35 * sleep + rnorm(n, 0, 0.55))), 1),
+  quiet   = round(pmin(10, pmax(1, 6.5 + 1.25 * sleep + rnorm(n, 0, 0.65))), 1),
+  shades  = round(pmin(10, pmax(1, 6.4 + 1.05 * sleep + rnorm(n, 0, 0.75))), 1),
+  welcome = round(pmin(10, pmax(1, 7.1 + 1.15 * staff + rnorm(n, 0, 0.55))), 1),
+  help    = round(pmin(10, pmax(1, 6.9 + 1.05 * staff + rnorm(n, 0, 0.65))), 1),
+  tips    = round(pmin(10, pmax(1, 6.2 + 0.55 * staff + rnorm(n, 0, 1.25))), 1)
+)
+fa1 <- factanal(hotel, factors = 1); fa2 <- factanal(hotel, factors = 2)
+data.frame(
+  factors = c(1, 2),
+  chi_sq = round(c(fa1$STATISTIC, fa2$STATISTIC), 2),
+  df = c(fa1$dof, fa2$dof),
+  p_value = signif(c(fa1$PVAL, fa2$PVAL), 3)
+)
+#>   factors chi_sq df  p_value
+#> 1       1 182.38  9 1.61e-34
+#> 2       2   5.21  4 2.67e-01
+```
+
+Remember the null hypothesis says `k` factors are sufficient, so tiny `p = 1.61e-34` (`chi_sq = 182.38`) rejects 1 factor: a single theme cannot explain two separate clusters of ratings. Two factors drop misfit all the way to `chi_sq = 5.21`, and `p = 0.267` gives no strong evidence against 2 factors.
+
+=== step === concept
+## Comparing PCA and EFA Loadings on the Same Scale
+
+Now that 2 factors fit the correlations, solve the second half of Maya's puzzle: why PCA gave `tips` more weight than EFA.
+
+`pca$rotation` stores PCA's unrotated component weights, scaled so the squared weights in each column sum to 1 (R calls this slot `rotation` even though it is unrotated). Multiplying each column by `pca$sdev` puts PCA on the exact same `-1` to `+1` correlation scale that EFA's `fa$loadings` already use.
+
+Below, `cbind()` lines up the 2 PCA loadings, the 2 EFA loadings, and the squared loading sum across both dimensions (`PCA_sq` vs `EFA_sq`).
+
+```r
+# Compare PCA and EFA loadings on the same correlation scale
+set.seed(101)
+n <- 200
+sleep <- rnorm(n)
+staff <- rnorm(n)
+hotel <- data.frame(
+  bed     = round(pmin(10, pmax(1, 6.8 + 1.35 * sleep + rnorm(n, 0, 0.55))), 1),
+  quiet   = round(pmin(10, pmax(1, 6.5 + 1.25 * sleep + rnorm(n, 0, 0.65))), 1),
+  shades  = round(pmin(10, pmax(1, 6.4 + 1.05 * sleep + rnorm(n, 0, 0.75))), 1),
+  welcome = round(pmin(10, pmax(1, 7.1 + 1.15 * staff + rnorm(n, 0, 0.55))), 1),
+  help    = round(pmin(10, pmax(1, 6.9 + 1.05 * staff + rnorm(n, 0, 0.65))), 1),
+  tips    = round(pmin(10, pmax(1, 6.2 + 0.55 * staff + rnorm(n, 0, 1.25))), 1)
+)
+pca <- prcomp(hotel, scale. = TRUE)
+fa <- factanal(hotel, factors = 2)
+pca_load <- cbind(PC1 = pca$rotation[, 1] * pca$sdev[1], PC2 = pca$rotation[, 2] * pca$sdev[2])
+efa_load <- unclass(fa$loadings)
+round(cbind(
+  PCA_1 = pca_load[, 1], PCA_2 = pca_load[, 2],
+  EFA_1 = efa_load[, 1], EFA_2 = efa_load[, 2],
+  PCA_sq = rowSums(pca_load^2), EFA_sq = rowSums(efa_load^2)
+), 2)
+#>         PCA_1 PCA_2 EFA_1 EFA_2 PCA_sq EFA_sq
+#> bed      0.90 -0.27  0.92  0.05   0.88   0.85
+#> quiet    0.91 -0.24  0.92  0.07   0.88   0.86
+#> shades   0.87 -0.20  0.80  0.09   0.79   0.64
+#> welcome  0.26  0.86 -0.03  0.89   0.81   0.80
+#> help     0.34  0.82  0.06  0.83   0.80   0.69
+#> tips     0.23  0.51  0.05  0.34   0.32   0.12
+```
+
+Look at `PCA_sq` versus `EFA_sq` across rows. Clean items with tiny uniqueness barely move: `bed` goes from `0.88` to `0.85`, `quiet` from `0.88` to `0.86`, and `welcome` from `0.81` to `0.80`.
+
+Noisy **tips** moves dramatically: PCA loads **0.51** on PC2 (`PCA_sq = 0.32`), while EFA loads **0.34** on Factor2 (`EFA_sq = 0.12`), nearly three times smaller in squared loading (share of variance captured by the two dimensions)!
+
+=== step === concept
+## Wait: Could Rotation Explain the Gap?
+
+Remember `factanal()` applies varimax rotation by default while `prcomp()` does not rotate. To check whether rotation alone caused `tips` to shrink, run EFA again with `rotation = "none"`.
+
+```r
+# Check unrotated EFA loadings to isolate the effect of rotation
+set.seed(101)
+n <- 200
+sleep <- rnorm(n)
+staff <- rnorm(n)
+hotel <- data.frame(
+  bed     = round(pmin(10, pmax(1, 6.8 + 1.35 * sleep + rnorm(n, 0, 0.55))), 1),
+  quiet   = round(pmin(10, pmax(1, 6.5 + 1.25 * sleep + rnorm(n, 0, 0.65))), 1),
+  shades  = round(pmin(10, pmax(1, 6.4 + 1.05 * sleep + rnorm(n, 0, 0.75))), 1),
+  welcome = round(pmin(10, pmax(1, 7.1 + 1.15 * staff + rnorm(n, 0, 0.55))), 1),
+  help    = round(pmin(10, pmax(1, 6.9 + 1.05 * staff + rnorm(n, 0, 0.65))), 1),
+  tips    = round(pmin(10, pmax(1, 6.2 + 0.55 * staff + rnorm(n, 0, 1.25))), 1)
+)
+fa_none <- factanal(hotel, factors = 2, rotation = "none")
+round(unclass(fa_none$loadings), 2)
+#>         Factor1 Factor2
+#> bed        0.92   -0.08
+#> quiet      0.92   -0.06
+#> shades     0.80   -0.02
+#> welcome    0.10    0.89
+#> help       0.18    0.81
+#> tips       0.10    0.33
+```
+
+Even with `rotation = "none"`, EFA still puts `tips` at `0.33` on Factor2 (its squared loading sum stays `0.12`, far below PCA's `0.51` loading and `0.32` squared sum). That proves excluding item noise drives the drop, not rotation.
+
+Notice what varimax actually changed: it cleaned up the small off-cluster cross-loadings, shifting `bed` on Factor2 from `-0.08` to `0.05` and `welcome` on Factor1 from `0.10` to `-0.03`.
+
+=== step === quiz
+## Which Statements Hold True?
+
+Select every statement that matches the Harborview Inn results you just computed.
+
+::multi-select {"correct":[1,2,4], "gate":true, "ok":"Correct. PCA keeps 74.7% vs EFA's 66%, noisy tips shrinks most from 0.32 to 0.12 in squared loading, and rotation = 'none' keeps tips near 0.33. The 2-factor test gave p = 0.267, so 2 factors were NOT rejected.", "no":"Recheck the 2-factor p-value (0.267) and compare PCA_sq vs EFA_sq for clean items versus tips."}
+- Two PCA components capture more variance (`74.7%`) than two EFA factors (`66%`).
+- `tips` drops far more in squared loading (`0.32` to `0.12`) than `bed` (`0.88` to `0.85`).
+- The `factanal()` test rejected the 2-factor model at `p = 0.05`.
+- Setting `rotation = "none"` still gives `tips` a small Factor2 loading (`0.33`).
+::hint Compare `0.747` (PCA) with `0.66` (EFA), and compare `p = 0.267` with `0.05`.
+::hint Notice three statements are true and one misreads the 2-factor p-value.
+
+=== step === concept
+## Inside the Reduced Matrix
+
+You can see the diagonal effect directly in R. Copy `R` into `R_red`, then replace only the diagonal with EFA's communalities using `diag(R_red) <- comm`.
+
+`eigen()` returns the variance sizes along a matrix's main directions, sorted from largest to smallest. Watch what happens to components 3 through 6 when we swap out the `1.00`s.
+
+```r
+# Compare eigenvalues of full R (1s on diagonal) vs reduced R (communalities)
+set.seed(101)
+n <- 200
+sleep <- rnorm(n)
+staff <- rnorm(n)
+hotel <- data.frame(
+  bed     = round(pmin(10, pmax(1, 6.8 + 1.35 * sleep + rnorm(n, 0, 0.55))), 1),
+  quiet   = round(pmin(10, pmax(1, 6.5 + 1.25 * sleep + rnorm(n, 0, 0.65))), 1),
+  shades  = round(pmin(10, pmax(1, 6.4 + 1.05 * sleep + rnorm(n, 0, 0.75))), 1),
+  welcome = round(pmin(10, pmax(1, 7.1 + 1.15 * staff + rnorm(n, 0, 0.55))), 1),
+  help    = round(pmin(10, pmax(1, 6.9 + 1.05 * staff + rnorm(n, 0, 0.65))), 1),
+  tips    = round(pmin(10, pmax(1, 6.2 + 0.55 * staff + rnorm(n, 0, 1.25))), 1)
+)
+R <- cor(hotel)
+R_red <- R
+comm <- 1 - factanal(hotel, factors = 2)$uniquenesses
+diag(R_red) <- comm
+round(data.frame(dim = 1:6, full_R = eigen(R)$values, reduced_R = eigen(R_red)$values), 2)
+round(c(sum_full = sum(eigen(R)$values), sum_reduced = sum(eigen(R_red)$values)), 2)
+#>   dim full_R reduced_R
+#> 1   1   2.63      2.41
+#> 2   2   1.86      1.55
+#> 3   3   0.82      0.05
+#> 4   4   0.30      0.02
+#> 5   5   0.25     -0.02
+#> 6   6   0.14     -0.05
+#>    sum_full sum_reduced 
+#>        6.00        3.96
+```
+
+Look at row 3. `full_R` matches the `prcomp()` variances from earlier (`2.63`, `1.86`, `0.82`, and so on), keeping `0.82` because it carries every item's unshared variance.
+
+In `reduced_R`, dimensions 1 and 2 capture `2.41` and `1.55` (summing to `3.96`, matching EFA's total communality of `2.34 + 1.62 = 3.96`). Dimensions 3 through 6 collapse near zero (`0.05`, `0.02`, `-0.02`, `-0.05`).
+
+Those tiny negative values at the bottom (`-0.02`, `-0.05`) are harmless artifacts of shrinking the diagonal below `1.00`. The sum tells the whole story: `6` total variance in PCA versus `3.96` shared variance in EFA.
 
 === step === tryit
-## Your turn: check the split factor analysis makes
+## Try It: Run Standardized PCA
 
-The factor analysis fit earlier already printed each item's uniqueness. An item's communality, the share of its variance the two factors do explain, is the sum of its squared loadings across both factors, and it should equal 1 minus that item's uniqueness. Compute both and check they match.
+Now practice running both tools yourself, starting with standardized PCA. Complete the two blanks so `pca_fit` runs **standardized** PCA on `hotel` and `pc_var` stores each component's variance (eigenvalue). Run the code to confirm the 6 variances match `2.63 1.86 0.82 0.30 0.25 0.14`.
 
 ```r
-# fa already holds the two-factor fit, with each item's uniqueness printed
-loadings_fa <- unclass(fa$loadings)
-cat("Uniquenesses are already printed above.\n")
-
-# Add: compute each item's communality as the row sums of loadings_fa squared
-# Then print it alongside 1 minus fa$uniquenesses, and check the two match
-# Press Check when you have them.
+# Complete the two blanks to run standardized PCA and get PC variances
+set.seed(101); n <- 200
+sleep <- rnorm(n); staff <- rnorm(n)
+hotel <- data.frame(
+  bed     = round(pmin(10, pmax(1, 6.8 + 1.35 * sleep + rnorm(n, 0, 0.55))), 1),
+  quiet   = round(pmin(10, pmax(1, 6.5 + 1.25 * sleep + rnorm(n, 0, 0.65))), 1),
+  shades  = round(pmin(10, pmax(1, 6.4 + 1.05 * sleep + rnorm(n, 0, 0.75))), 1),
+  welcome = round(pmin(10, pmax(1, 7.1 + 1.15 * staff + rnorm(n, 0, 0.55))), 1),
+  help    = round(pmin(10, pmax(1, 6.9 + 1.05 * staff + rnorm(n, 0, 0.65))), 1),
+  tips    = round(pmin(10, pmax(1, 6.2 + 0.55 * staff + rnorm(n, 0, 1.25))), 1)
+)
+pca_fit <- prcomp(hotel, scale. = ____)
+pc_var <- pca_fit$sdev^____
+round(pc_var, 2)
 ```
-::check {"regex": "(?=[\\s\\S]*loadings[\\s\\S]*\\^\\s*2)(?=[\\s\\S]*1\\s*-\\s*fa\\$uniquenesses)", "gate": true, "difficulty": "intermediate", "ok": "Right: every item's communality, the sum of its squared loadings, lands exactly on 1 minus its uniqueness. Energy's communality is 0.885 against a uniqueness of 0.115, and appetite's is 0.228 against a uniqueness of 0.772. The two numbers have to agree, because together they are built to add up to all of an item's variance.", "no": "Sum each item's squared loadings across both factors with rowSums(loadings_fa^2), then compare that against 1 - fa$uniquenesses."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(pca_fit|pc_var)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:pc_var[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bpca_fit\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*pca_fit[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*pca_fit[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?prcomp[ \\t]*[(][ \\t]*(?:(?:x[ \\t]*=[ \\t]*)?hotel[ \\t]*,[ \\t]*(?:center[ \\t]*=[ \\t]*(?:TRUE|T)\\b[ \\t]*,[ \\t]*)?scale\\.?[ \\t]*=[ \\t]*(?:TRUE|T)\\b(?:[ \\t]*,[ \\t]*center[ \\t]*=[ \\t]*(?:TRUE|T)\\b)?|scale\\.?[ \\t]*=[ \\t]*(?:TRUE|T)\\b[ \\t]*,[ \\t]*(?:x[ \\t]*=[ \\t]*)?hotel(?:[ \\t]*,[ \\t]*center[ \\t]*=[ \\t]*(?:TRUE|T)\\b)?)[ \\t]*[)])\\s*[)]|(?:(?:stats::)?prcomp[ \\t]*[(][ \\t]*(?:(?:x[ \\t]*=[ \\t]*)?hotel[ \\t]*,[ \\t]*(?:center[ \\t]*=[ \\t]*(?:TRUE|T)\\b[ \\t]*,[ \\t]*)?scale\\.?[ \\t]*=[ \\t]*(?:TRUE|T)\\b(?:[ \\t]*,[ \\t]*center[ \\t]*=[ \\t]*(?:TRUE|T)\\b)?|scale\\.?[ \\t]*=[ \\t]*(?:TRUE|T)\\b[ \\t]*,[ \\t]*(?:x[ \\t]*=[ \\t]*)?hotel(?:[ \\t]*,[ \\t]*center[ \\t]*=[ \\t]*(?:TRUE|T)\\b)?)[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*pc_var[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:[(]\\s*(?:pca_fit\\$sdev)\\s*[)]|(?:pca_fit\\$sdev))[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?:\\.0+)?\\b)\\s*[)]|(?:(?:[(]\\s*(?:pca_fit\\$sdev)\\s*[)]|(?:pca_fit\\$sdev))[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?:\\.0+)?\\b))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work. Standardized prcomp() scales each item to variance 1, and squaring sdev recovers the exact variances summing to 6.", "no":"Set scale. to TRUE inside prcomp(), and square pca_fit$sdev to turn standard deviations into variances."}
+::hint `prcomp()` leaves `scale.` as `FALSE` by default; pass the logical value that standardizes each column.
+::hint Variance is the square of standard deviation (`^2`).
 ::solution
 ```r
-# Compute each item's communality: the sum of its squared loadings across both factors
-loadings_fa <- unclass(fa$loadings)
-communality <- rowSums(loadings_fa^2)
-round(communality, 3)
-#>    sleep   energy appetite     mood     calm   social 
-#>    0.621    0.885    0.228    0.363    0.320    0.289 
-round(1 - fa$uniquenesses, 3)
-#>    sleep   energy appetite     mood     calm   social 
-#>    0.621    0.885    0.228    0.363    0.320    0.289 
+# Run standardized PCA and compute component variances
+set.seed(101)
+n <- 200
+sleep <- rnorm(n)
+staff <- rnorm(n)
+hotel <- data.frame(
+  bed     = round(pmin(10, pmax(1, 6.8 + 1.35 * sleep + rnorm(n, 0, 0.55))), 1),
+  quiet   = round(pmin(10, pmax(1, 6.5 + 1.25 * sleep + rnorm(n, 0, 0.65))), 1),
+  shades  = round(pmin(10, pmax(1, 6.4 + 1.05 * sleep + rnorm(n, 0, 0.75))), 1),
+  welcome = round(pmin(10, pmax(1, 7.1 + 1.15 * staff + rnorm(n, 0, 0.55))), 1),
+  help    = round(pmin(10, pmax(1, 6.9 + 1.05 * staff + rnorm(n, 0, 0.65))), 1),
+  tips    = round(pmin(10, pmax(1, 6.2 + 0.55 * staff + rnorm(n, 0, 1.25))), 1)
+)
+
+pca_fit <- prcomp(hotel, scale. = TRUE)
+pc_var <- pca_fit$sdev^2
+round(pc_var, 2)
 ```
 
-Every item's two numbers match exactly, because communality and uniqueness are built to split each item's variance into two parts that always sum to 1. Energy's communality of 0.885 confirms what its tiny 0.115 uniqueness already said: energy is almost entirely explained by the two factors. Appetite's communality of 0.228 says the opposite: most of appetite's variance is its own, not shared through either factor.
+=== step === concept
+## Which Tool Fits Your Decision?
+
+Now you can answer Maya's original question in one glance. Neither tool made a mistake; they answered different questions about the same 6 survey ratings.
+
+| Question | PCA (`prcomp`) | EFA (`factanal`) |
+|---|---|---|
+| Main goal | Pack 6 items into fewer summary scores | Test whether hidden causes explain correlations |
+| Diagonal value | `1.00` (total variance) | Communality (shared variance only) |
+| Item-specific noise | Mixed into components and loadings | Separated into `uniquenesses` |
+| Choosing `k` (number of components or factors) | Scree drop and cumulative variance | Goodness-of-fit test (`p_value`), loadings, scree |
+| Harborview Inn use | Two compact dashboard scores tracking overall spread | Check if 2 guest themes fit and flag `tips` for rewrite |
+
+Use **PCA** when you just want compact summary scores (at right angles, so uncorrelated) for a chart, ranking, or downstream model. Use **EFA** when your question is about the *underlying causes* behind the correlations or which survey items carry mostly noise.
+
+=== step === tryit
+## Try It: Check EFA Communalities
+
+Complete the two blanks so `fa_fit` fits a **2-factor** EFA model on `hotel` and `comm` computes each item's communality from the uniquenesses. Run the code to verify `tips` lands at `0.12`.
+
+```r
+# Complete the two blanks to fit 2 factors and compute communalities
+set.seed(101); n <- 200
+sleep <- rnorm(n); staff <- rnorm(n)
+hotel <- data.frame(
+  bed     = round(pmin(10, pmax(1, 6.8 + 1.35 * sleep + rnorm(n, 0, 0.55))), 1),
+  quiet   = round(pmin(10, pmax(1, 6.5 + 1.25 * sleep + rnorm(n, 0, 0.65))), 1),
+  shades  = round(pmin(10, pmax(1, 6.4 + 1.05 * sleep + rnorm(n, 0, 0.75))), 1),
+  welcome = round(pmin(10, pmax(1, 7.1 + 1.15 * staff + rnorm(n, 0, 0.55))), 1),
+  help    = round(pmin(10, pmax(1, 6.9 + 1.05 * staff + rnorm(n, 0, 0.65))), 1),
+  tips    = round(pmin(10, pmax(1, 6.2 + 0.55 * staff + rnorm(n, 0, 1.25))), 1)
+)
+fa_fit <- factanal(hotel, factors = ____)
+comm <- 1 - fa_fit$____
+round(comm, 2)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(fa_fit|comm)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:comm[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bfa_fit\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fa_fit[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fa_fit[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?factanal[ \\t]*[(][ \\t]*(?:(?:x[ \\t]*=[ \\t]*)?hotel[ \\t]*,[ \\t]*(?:factors[ \\t]*=[ \\t]*)?2(?:\\.0+|L)?\\b(?:[ \\t]*,[ \\t]*rotation[ \\t]*=[ \\t]*(?:\"varimax\"|\"none\"))?|factors[ \\t]*=[ \\t]*2(?:\\.0+|L)?\\b[ \\t]*,[ \\t]*(?:x[ \\t]*=[ \\t]*)?hotel(?:[ \\t]*,[ \\t]*rotation[ \\t]*=[ \\t]*(?:\"varimax\"|\"none\"))?)[ \\t]*[)])\\s*[)]|(?:(?:stats::)?factanal[ \\t]*[(][ \\t]*(?:(?:x[ \\t]*=[ \\t]*)?hotel[ \\t]*,[ \\t]*(?:factors[ \\t]*=[ \\t]*)?2(?:\\.0+|L)?\\b(?:[ \\t]*,[ \\t]*rotation[ \\t]*=[ \\t]*(?:\"varimax\"|\"none\"))?|factors[ \\t]*=[ \\t]*2(?:\\.0+|L)?\\b[ \\t]*,[ \\t]*(?:x[ \\t]*=[ \\t]*)?hotel(?:[ \\t]*,[ \\t]*rotation[ \\t]*=[ \\t]*(?:\"varimax\"|\"none\"))?)[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*comm[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:1(?:\\.0+)?\\s*-\\s*(?:[(]\\s*(?:fa_fit(?:\\$uniquenesses|\\x5B\\x5B[ \\t]*\"uniquenesses\"[ \\t]*\\x5D\\x5D))\\s*[)]|(?:fa_fit(?:\\$uniquenesses|\\x5B\\x5B[ \\t]*\"uniquenesses\"[ \\t]*\\x5D\\x5D)))|(?:base::)?rowSums[ \\t]*[(][ \\t]*(?:[(]\\s*(?:(?:[(]\\s*(?:(?:(?:base::)?unclass[ \\t]*[(][ \\t]*fa_fit\\$loadings[ \\t]*[)]|fa_fit\\$loadings))\\s*[)]|(?:(?:(?:base::)?unclass[ \\t]*[(][ \\t]*fa_fit\\$loadings[ \\t]*[)]|fa_fit\\$loadings)))[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?:\\.0+)?\\b)\\s*[)]|(?:(?:[(]\\s*(?:(?:(?:base::)?unclass[ \\t]*[(][ \\t]*fa_fit\\$loadings[ \\t]*[)]|fa_fit\\$loadings))\\s*[)]|(?:(?:(?:base::)?unclass[ \\t]*[(][ \\t]*fa_fit\\$loadings[ \\t]*[)]|fa_fit\\$loadings)))[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?:\\.0+)?\\b))[ \\t]*[)]))\\s*[)]|(?:(?:1(?:\\.0+)?\\s*-\\s*(?:[(]\\s*(?:fa_fit(?:\\$uniquenesses|\\x5B\\x5B[ \\t]*\"uniquenesses\"[ \\t]*\\x5D\\x5D))\\s*[)]|(?:fa_fit(?:\\$uniquenesses|\\x5B\\x5B[ \\t]*\"uniquenesses\"[ \\t]*\\x5D\\x5D)))|(?:base::)?rowSums[ \\t]*[(][ \\t]*(?:[(]\\s*(?:(?:[(]\\s*(?:(?:(?:base::)?unclass[ \\t]*[(][ \\t]*fa_fit\\$loadings[ \\t]*[)]|fa_fit\\$loadings))\\s*[)]|(?:(?:(?:base::)?unclass[ \\t]*[(][ \\t]*fa_fit\\$loadings[ \\t]*[)]|fa_fit\\$loadings)))[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?:\\.0+)?\\b)\\s*[)]|(?:(?:[(]\\s*(?:(?:(?:base::)?unclass[ \\t]*[(][ \\t]*fa_fit\\$loadings[ \\t]*[)]|fa_fit\\$loadings))\\s*[)]|(?:(?:(?:base::)?unclass[ \\t]*[(][ \\t]*fa_fit\\$loadings[ \\t]*[)]|fa_fit\\$loadings)))[ \\t]*(?:\\^|\\*\\*)[ \\t]*2(?:\\.0+)?\\b))[ \\t]*[)])))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Great job. Subtracting uniquenesses from 1 yields each item's shared variance (0.85, 0.86, 0.64, 0.80, 0.69, and 0.12 for tips).", "no":"Pass 2 to factors and subtract the plural uniquenesses component (fa_fit$uniquenesses) from 1."}
+::hint Harborview Inn's survey has 2 hidden causes (`sleep` and `staff`).
+::hint Check the exact plural field name in `factanal()`'s printed output above.
+::solution
+```r
+# Fit 2-factor EFA and compute communalities from uniquenesses
+set.seed(101)
+n <- 200
+sleep <- rnorm(n)
+staff <- rnorm(n)
+hotel <- data.frame(
+  bed     = round(pmin(10, pmax(1, 6.8 + 1.35 * sleep + rnorm(n, 0, 0.55))), 1),
+  quiet   = round(pmin(10, pmax(1, 6.5 + 1.25 * sleep + rnorm(n, 0, 0.65))), 1),
+  shades  = round(pmin(10, pmax(1, 6.4 + 1.05 * sleep + rnorm(n, 0, 0.75))), 1),
+  welcome = round(pmin(10, pmax(1, 7.1 + 1.15 * staff + rnorm(n, 0, 0.55))), 1),
+  help    = round(pmin(10, pmax(1, 6.9 + 1.05 * staff + rnorm(n, 0, 0.65))), 1),
+  tips    = round(pmin(10, pmax(1, 6.2 + 0.55 * staff + rnorm(n, 0, 1.25))), 1)
+)
+
+fa_fit <- factanal(hotel, factors = 2)
+comm <- 1 - fa_fit$uniquenesses
+round(comm, 2)
+```
+
+=== step === quiz
+## Fill In the Decision Rule
+
+Choose the two terms that complete Maya's rule of thumb.
+
+::fill-blank {"gate":true, "prompt":"To pack total variance into compact dashboard scores, use ___; to test whether hidden causes explain shared correlations while separating item noise, use ___.", "blanks":["PCA","EFA"], "bank":["PCA","EFA","uniqueness","communality"], "ok":"Exactly right. PCA targets total variance for compact summary scores, whereas EFA tests latent-cause structure and sets item noise aside.", "no":"Match compact total-variance scores to the first slot and latent-cause testing to the second."}
+::hint Both blanks name an analysis method, not a variance component.
+::hint One method keeps 1s on the diagonal; the other models shared correlations.
 
 === step === concept
 ## References
 
-- [Principal Component Analysis, 2nd edition](https://doi.org/10.1007/b98835) - Jolliffe (2002), Springer. The eigen decomposition behind PCA and the algebra of exact reversibility.
-- [Evaluating the use of exploratory factor analysis in psychological research](https://doi.org/10.1037/1082-989X.4.3.272) - Fabrigar, Wegener, MacCallum and Strahan (1999), Psychological Methods 4(3), 272-299. The common-versus-unique variance distinction that separates factor analysis from PCA.
-- [The application of electronic computers to factor analysis](https://doi.org/10.1177/001316446002000116) - Kaiser (1960), Educational and Psychological Measurement 20(1), 141-151. Where the eigenvalue-above-1 retention rule comes from.
-- [The scree test for the number of factors](https://doi.org/10.1207/s15327906mbr0102_10) - Cattell (1966), Multivariate Behavioral Research 1(2), 245-276. The scree-elbow retention rule used alongside Kaiser's.
-- [factanal](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/factanal.html) - R Core Team, the documentation for `factanal()` and `prcomp()`, the two functions this lesson ran.
+::prose-only the sources are text, not a visual
+
+- [R stats manual: prcomp](https://stat.ethz.ch/R-manual/R-patched/library/stats/html/prcomp.html)
+- [R stats manual: factanal](https://stat.ethz.ch/R-manual/R-patched/library/stats/html/factanal.html)
+- [Fabrigar et al. (1999), Evaluating the use of exploratory factor analysis, Psychological Methods](https://doi.org/10.1037/1082-989X.4.3.272)
+- [Costello & Osborne (2005), Best practices in exploratory factor analysis, PARE](https://doi.org/10.7275/jyj1-4868)
 
 === step === complete
-## What six correlated numbers taught us
+## Lesson Complete
 
-PCA is a rotation. It re-expresses the six items on new, uncorrelated axes, keeps every bit of the original variance, and assumes nothing at all about where the correlation between items came from.
+You now know why PCA and exploratory factor analysis disagree on the exact same correlation matrix: PCA keeps `1.00`s on the diagonal to compress total variance, while EFA replaces the diagonal with communalities and leaves item-specific noise in uniqueness.
 
-Factor analysis is a model. It splits each item's variance into a common part, shared through an unmeasured factor, and a unique part that belongs to the item alone, and it carries a chi-square test that could have told you the model does not fit.
-
-Retention, Kaiser's rule and the scree elbow, and the variable dendrogram are both supporting judgment calls, not separate tools competing with the two above. They help you decide how many groups to keep or confirm what grouping is there, but neither one tests whether a real cause produced it.
-
-The next lesson in this course asks a question one step earlier than this one: whether a set of survey items measures anything real at all, before asking how many things they measure.
+You ran both `prcomp(hotel, scale. = TRUE)` and `factanal(hotel, factors = 2)` in base R, verified that `communality + uniqueness = 1`, compared loadings on the same correlation scale, and matched each tool to the real practitioner question it answers.
