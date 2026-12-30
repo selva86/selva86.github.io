@@ -2230,8 +2230,16 @@
 
     if (clarityBtn) {
       clarityBtn.addEventListener('click', function () {
-        if (clarityGateActive()) return;
         var idx = i;
+        /* Two guards, not one, and the second is the load-bearing half.
+           Setting btn.hidden does NOT hide this button by itself: .lm-nc
+           declares a display, which outranks the UA's [hidden] rule, so the
+           button stayed clickable on quiz, try-it and completion slides. On
+           an unanswered quiz that let a reader advance past the graded check
+           a disabled Continue exists to enforce. The CSS now carries its own
+           [hidden] guard; refusing the click here means a later style edit
+           cannot quietly reopen that bypass. */
+        if (clarityGateActive() || !clarityEligible(idx)) return;
         /* Blur FIRST. The keyboard handler routes Enter and ArrowRight to
            Continue only when the focused element is not some other button,
            so leaving focus here would make Enter on the NEXT slide re-fire
