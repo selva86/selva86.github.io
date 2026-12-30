@@ -1,8 +1,5 @@
 ---
 title: "Multivariate Measurement and Missing Data Lesson 5: Item Response Theory (IRT)"
-catalog_blurb: "See why two equal test scores can carry very different amounts of precision."
-description: "Item response theory measures ability, not a raw count. Read an item's difficulty and discrimination off its curve, and why equal scores aren't equally precise."
-keywords: "item response theory, IRT, item characteristic curve, item difficulty parameter, item discrimination parameter, 1PL Rasch model, 2PL model, 3PL model, graded response model, test information function, ability estimation, standard error of ability"
 post_type: "LESSON"
 curriculum_id: "4.150.5"
 webr: true
@@ -13,309 +10,433 @@ course_title: "Multivariate Measurement and Missing Data"
 course_lesson: "5"
 course_total: "7"
 course_landing: "Multivariate-Measurement-and-Missing-Data-Course.html"
-course_next: "MCAR-MAR-and-MNAR-Told-Apart.html"
 course_prev: "Fitting-a-Model-of-How-Things-Relate.html"
+course_next: "MCAR-MAR-and-MNAR-Told-Apart.html"
+target_minutes: "11"
+catalog_blurb: "Model 1PL and 2PL item curves, ability, and test precision."
+description: "Learn 1PL and 2PL item characteristic curves, maximum likelihood ability estimation, and conditional test precision in base R."
 ---
 
 === step === cover
 ## Item Response Theory (IRT)
 
-Today let's understand item response theory, the method testing companies use to score a test from the exact pattern of questions a person got right, not just how many of them.
+<img src="www/lesson-scenes/Item-Response-Theory-and-the-Difficulty-of-a-Question.svg" alt="Two archery targets side by side: a wide easy target with two loose arrows and a small tight bullseye with two centered arrows, joined by an equals sign." class="lesson-scene-img">
 
-A 5-item algebra diagnostic quiz is given to incoming students. The five items are numbered 1 through 5, and ordered from the easiest to the hardest. Student A answers only item 1 correctly, missing items 2 through 5. Student B answers only item 5 correctly, missing items 1 through 4. Both students get the same raw score: 1 out of 5.
+At a community archery club, Coach Tomas runs a four-target pass/fail qualification before issuing outdoor lane badges. Each archer takes one scored arrow per target, moving from a wide close ring to a narrow distant bullseye.
 
-The chart below marks which item each student got right (1) or missed (0), with the items placed left to right by difficulty, easiest to hardest.
+Two new members, Devon and Nadia, both finish with 2 hits out of 4. Devon clears the two easy close targets and misses both tough ones, while Nadia misses both easy close ones early and nails both tough distant ones. On the tally sheet, they are dead tied.
 
-::widget chart-plotter {"data":[{"x":-2.0,"y":1,"fill":"Student A"},{"x":-0.8,"y":0,"fill":"Student A"},{"x":0.0,"y":0,"fill":"Student A"},{"x":1.0,"y":0,"fill":"Student A"},{"x":2.2,"y":0,"fill":"Student A"},{"x":-2.0,"y":0,"fill":"Student B"},{"x":-0.8,"y":0,"fill":"Student B"},{"x":0.0,"y":0,"fill":"Student B"},{"x":1.0,"y":0,"fill":"Student B"},{"x":2.2,"y":1,"fill":"Student B"}],"geoms":["point"],"x":"item difficulty b","y":"correct (1) or wrong (0)","code":{"point":"ggplot(quiz, aes(x = item_b, y = correct, color = student)) +\n  geom_point(size = 4)"}}
-
-Both students show the same score, 1 out of 5: one point sits at y = 1 in each color. But look at which item that point sits on. Student A's correct item is the easiest one in the bank, the leftmost point. Student B's is the hardest, the rightmost. Is a correct answer on the easiest item the same evidence about a person's ability as a correct answer on the hardest item? That is the question this lesson answers.
+How do you estimate an archer's skill from which targets they hit, and know how reliable that estimate is across skill levels?
 
 === step === concept
-## A raw score is a count; ability is a measurement
+## Meet the Four Targets
 
-A raw score just counts how many items a person got right. It treats every item as interchangeable: one point for a right answer, no matter which question it was.
+To look past raw counts, we first lay out the exact pass/fail results for each archer. A `1` records a hit and a `0` records a miss.
 
-Item response theory, or IRT, works from something different: a person's **ability**, usually written theta (the Greek letter theta), a score on a standard scale centered at 0 with a standard deviation of 1. A theta of 0 is an average test-taker. A theta of 1 is about one standard deviation above average, and a theta of -1 is about one standard deviation below.
+| Target | Setup | Devon (`y`) | Nadia (`y`) |
+| --- | --- | --- | --- |
+| Close | Wide ring at 10 m | 1 | 0 |
+| Mid | Standard ring at 18 m | 1 | 0 |
+| Wind | Narrow gate, crosswind | 0 | 1 |
+| Long | Tight bullseye at 40 m | 0 | 1 |
 
-Student A and student B already show why this distinction matters. Both scored 1 out of 5. But a raw score of 1 can come from very different patterns of right and wrong answers, and IRT looks at the actual pattern, not just the count.
+Each row is one item, and `sum(y)` gives the raw count (2 for both archers). To compare them, **Item Response Theory (IRT)** places every archer and every target on one shared hidden scale called **latent ability**, written `theta`.
 
-Every item in this quiz has two numbers attached to it, which IRT estimates from how a large group of test-takers actually answered it. The first is the item's **difficulty**, written b: the ability level where a test-taker has a 50/50 shot at getting it right. The second is its **discrimination**, written a: how sharply the item separates people just below that ability level from people just above it. Print the bank to see both numbers for the five items.
-
-```r
-# Build the item bank and print each item's difficulty b and discrimination a
-b <- c(-2.0, -0.8, 0.0, 1.0, 2.2)
-a <- c(0.8, 1.3, 1.5, 1.0, 1.8)
-item_bank <- data.frame(item = 1:5, difficulty_b = b, discrimination_a = a)
-print(item_bank)
-#>   item difficulty_b discrimination_a
-#> 1    1         -2.0              0.8
-#> 2    2         -0.8              1.3
-#> 3    3          0.0              1.5
-#> 4    4          1.0              1.0
-#> 5    5          2.2              1.8
-```
-
-Item 1's difficulty is -2.0, far below average ability, so it is the easiest item in the bank: most test-takers get it right. Item 5's difficulty is 2.2, far above average ability, so it is the hardest: only the strongest test-takers get it right. The five items are ordered from easiest to hardest, the same order the opening chart showed.
+Typical club archers sit near `theta = 0`. Negative values represent below-average skill, and positive values represent above-average skill.
 
 === step === concept
-## The item characteristic curve: the probability of a correct answer
+## Difficulty (`b`): Where a Hit Turns 50/50
 
-Every item in the bank has its own **item characteristic curve**. The curve gives the probability of a correct answer for a test-taker of a given ability theta, and it is always the same shape: a logistic curve, an S that rises from near 0 up to near 1.
+Start at `theta = 0`: an average archer should hit the wide close ring easily and the tight distant bullseye rarely.
 
-In R, the formula is one line. The probability of a correct answer equals `plogis(a * (theta - b))`, where `plogis()` is the logistic function R already has built in, turning any number into a value between 0 and 1.
+Each target has a **difficulty** `b` on the `theta` scale where hit probability is 50%. Coach Tomas takes `b = -1.5, -0.4, 0.4, 1.3` as given from prior club shoots.
 
-Take item 3, difficulty b = 0 and discrimination a = 1.5, right in the middle of the bank. Evaluate its curve at five ability levels, from theta = -4, far below average, up to theta = 4, far above average.
+The **1-parameter logistic (1PL)** model turns `theta - b` into a probability with `plogis()`. Here `0 - b` subtracts each element of `b` from `0` (positive when skill exceeds difficulty, negative when below).
 
-```r
-# Define the item characteristic curve and evaluate it for item 3 (b = 0, a = 1.5)
-icc <- function(theta, a, b) plogis(a * (theta - b))
-
-round(icc(c(-4, -2, 0, 2, 4), a[3], b[3]), 3)
-#> [1] 0.002 0.047 0.500 0.953 0.998
-```
-
-At theta = -4, a very low ability, the probability of getting item 3 right is 0.002, next to impossible. At theta = 0, exactly average ability, it is 0.500, a coin flip. At theta = 4, a very high ability, it is 0.998, almost certain. The curve rises smoothly between those points, which is easier to see as a plot.
+`plogis()` maps any number between `0` and `1`, returning `0.5` at input `0`.
 
 ```r
-# Plot item 3's curve across the same range of theta
-curve(icc(x, a[3], b[3]), from = -4, to = 4, lwd = 2, col = "steelblue",
-      xlab = "theta (ability)", ylab = "P(correct)",
-      main = "Item 3's item characteristic curve")
+# 1PL hit probabilities at theta = 0 for the four targets
+b <- c(-1.5, -0.4, 0.4, 1.3)
+p_avg <- plogis(0 - b)
+names(p_avg) <- c("close", "mid", "wind", "long")
+round(p_avg, 3)
+#> close   mid  wind  long 
+#> 0.818 0.599 0.401 0.214 
 ```
 
-The curve crosses the halfway mark, P(correct) = 0.5, exactly at theta = 0, item 3's own difficulty b. That is not a coincidence. It is what b means: the ability level where the item is exactly as likely to be answered right as wrong.
-
-=== step === widget
-## Reading an item's difficulty off its own curve
-
-The widget below shows the same kind of S-shaped curve, for one illustrative item, with a slider you can move.
-
-The widget labels its slider "decision threshold" and talks about false positives and false negatives, language built for a yes-or-no classifier. Ignore that part. For this lesson, read the slider as a probability cutoff you are sweeping up and down the curve, and read the vertical line it draws as the ability level where the curve crosses that cutoff.
-
-::widget logistic-curve {}
-
-Set the slider to 0.50 exactly. The vertical line now marks the ability level where this curve crosses a 50% chance of a correct answer, which is exactly what difficulty b means for this item. Now drag the slider away from 0.50, to 0.30 or to 0.70. The vertical line moves too, but the point it now marks is no longer the item's difficulty. It only marks b at the one cutoff where the curve is exactly half right, half wrong.
+At `theta = 0`, hit probabilities are `81.8%` on `close` (`b = -1.5`), `59.9%` on `mid` (`b = -0.4`), `40.1%` on `wind` (`b = 0.4`), and `21.4%` on `long` (`b = 1.3`).
 
 === step === quiz
-## Quick check: what the difficulty parameter means
+## Quick Check: Right at Difficulty `b`
 
-On the widget you just used, difficulty b is best described as:
+The `wind` target has difficulty `b = 0.4`. Predict what this 1PL expression prints for an archer whose ability equals that difficulty (`theta = 0.4`).
 
-::quiz {"correct": 1, "gate": true, "difficulty": "beginner"}
-- The ability level theta where the curve crosses P(correct) = 0.5. ::ok Right. That is exactly the crossing point the slider marked when you set it to 0.50: the ability level where the item is exactly as likely to be answered right as wrong.
-- How steeply the curve rises at that point. ::no
-- The fraction of students in the class who got the item right. ::no b is not about steepness, and it is not the share of students who got the item right. It is where the curve crosses P(correct) = 0.5 on the ability scale theta. The curve's steepness at that point is a separate parameter, the discrimination a.
-
-=== step === concept
-## Discrimination: how fast the curve rises near its difficulty
-
-Difficulty, b, says where an item's curve is centered on the ability scale. Discrimination, a, says how fast the curve rises once it gets there. A high-a item is a sharp test: get just one notch above its difficulty and your odds of a correct answer jump quickly. A low-a item is a blunt one: your odds climb slowly even far past its difficulty.
-
-Compare two items that share the same difficulty, b = 0, but differ in discrimination: one with a = 0.5, one with a = 2.0. At theta = 1, one notch above both items' shared difficulty, work out P(correct) for each.
-
-```r
-# Compare two items with the same difficulty (b = 0) but different discrimination
-curve(icc(x, a = 0.5, b = 0), from = -4, to = 4, lwd = 2, col = "steelblue",
-      xlab = "theta (ability)", ylab = "P(correct)",
-      main = "Same difficulty, different discrimination")
-curve(icc(x, a = 2.0, b = 0), from = -4, to = 4, lwd = 2, col = "firebrick", add = TRUE)
-legend("topleft", legend = c("a = 0.5", "a = 2.0"), col = c("steelblue", "firebrick"), lwd = 2)
-
-round(icc(1, a = c(0.5, 2.0), b = 0), 3)
-#> [1] 0.622 0.881
-```
-
-At theta = 1, the low-discrimination item (a = 0.5) gives a 0.622 probability of a correct answer. The high-discrimination item (a = 2.0) gives 0.881, for the exact same ability. Look at the two curves on the plot: the a = 2.0 curve is nearly vertical right around theta = 0, while the a = 0.5 curve rises gently across the whole range. A high-discrimination item is much better at telling apart a person at theta = -0.5 from a person at theta = 0.5. A low-discrimination item barely tells them apart at all.
+::predict {"correct":2, "gate":true, "code":"plogis(0.4 - 0.4)", "ok":"Right! When theta equals b, the gap is 0, and plogis(0) returns exactly 0.5 (a 50/50 coin flip).", "no":"Compute the difference inside plogis() first, then remember what the logistic S-curve returns at input 0."}
+- 0
+- 0.5
+- 1
+- 0.4
+::hint Subtract 0.4 from 0.4 before passing the result to plogis().
+::hint The logistic curve crosses its exact midpoint, 0.5, when the input is 0.
 
 === step === concept
-## Several items plotted together: where the test's information lives
+## Reading One Curve Across Ability
 
-So far, every curve has been for one item in isolation. A whole test is five items plotted together, and the interesting question moves from any single curve to all five at once: across the full range of ability, where does this test actually tell people apart well, and where does it not?
+Checking `theta = 0` gives just one slice. Plotting hit probability across every ability level from `-3` to `3` draws an **item characteristic curve (ICC)** for each target.
+
+<img src="www/lesson-diagrams/Item-Response-Theory-and-the-Difficulty-of-a-Question/icc-1pl.svg" alt="Four parallel S-shaped 1PL item characteristic curves for Close, Mid, Wind, and Long crossing p equals 0.50 at b values -1.5, -0.4, 0.4, and 1.3." class="lesson-diagram">
+
+Notice that every 1PL curve shares the exact same S-shape and steepness because every item shares a log-odds multiplier of `1.0` (`1 * (theta - b)`, not the rise-over-run slope on the probability axis, which is `0.25` at `p = 0.50`).
+
+Only `b` changes, sliding each curve left for easier targets or right for harder targets so it crosses `p = 0.50` right at `b`.
+
+That single number per item (`b`) is why this model is called **1PL** (one parameter logistic).
+
+=== step === concept
+## Scoring Devon and Nadia Under 1PL
+
+Now let us score both archers from their hits (`1`) and misses (`0`) using **maximum likelihood**.
+
+Each hit contributes probability `p` and each miss contributes `1 - p`; taking `log()` lets us sum all four targets into one log-likelihood score for any `theta` (so `y * log(p) + (1 - y) * log(1 - p)` picks `log(p)` when `y = 1` and `log(1 - p)` when `y = 0`).
+
+Here, `ll_1pl()` computes that sum, and `optimize()` searches `interval = c(-5, 5)` for the peak (`maximum = TRUE`). It returns `$maximum` (the best-fitting ability `theta_hat`) and `$objective` (the log-likelihood height at that peak).
 
 ```r
-# Plot all 5 item curves together
-curve(icc(x, a[1], b[1]), from = -4, to = 4, lwd = 2, col = 1,
-      xlab = "theta (ability)", ylab = "P(correct)", main = "The 5-item bank's curves")
-for (i in 2:5) curve(icc(x, a[i], b[i]), from = -4, to = 4, lwd = 2, col = i, add = TRUE)
-legend("bottomright", legend = paste("item", 1:5), col = 1:5, lwd = 2, cex = 0.8)
-```
+# Estimate 1PL ability (shared slope = 1) with optimize()
+b <- c(-1.5, -0.4, 0.4, 1.3)
+devon <- c(1, 1, 0, 0)
+nadia <- c(0, 0, 1, 1)
 
-The five curves are spread out across the ability scale, each one centered on its own difficulty b, from item 1's -2.0 up to item 5's 2.2. Between theta = -0.8 and theta = 1.0, three of the five curves are all climbing steeply at once. Out past theta = 3, or below theta = -3, every curve has already flattened out near 1 or near 0, so answering one more item right or wrong there changes very little.
-
-Each item has an **information** value at a given ability level: a squared, times P(correct), times 1 minus P(correct). It is largest exactly at the item's own difficulty and falls off on both sides, and a higher discrimination a makes the peak taller and narrower. Add up the five items' information at a given theta and you get the test's **total information**: how precisely this whole test can pin down someone's ability at that point on the scale.
-
-```r
-# Add up every item's information to get the test's total information, then plot it
-test_info <- function(theta, a, b) {
-  p <- icc(theta, a, b)
-  sum(a^2 * p * (1 - p))
+ll_1pl <- function(theta, y) {
+  p <- plogis(theta - b)
+  sum(y * log(p) + (1 - y) * log(1 - p))
 }
 
-curve(sapply(x, test_info, a = a, b = b), from = -4, to = 4, lwd = 2, col = "darkgreen",
-      xlab = "theta (ability)", ylab = "test information",
-      main = "Where the test's information is concentrated")
-
-round(sapply(c(-3, 0, 3), test_info, a = a, b = b), 2)
-#> [1] 0.27 1.23 0.65
+fit_d1 <- optimize(ll_1pl, interval = c(-5, 5), y = devon, maximum = TRUE)
+fit_n1 <- optimize(ll_1pl, interval = c(-5, 5), y = nadia, maximum = TRUE)
+round(c(devon_theta = fit_d1$maximum, devon_ll = fit_d1$objective,
+        nadia_theta = fit_n1$maximum, nadia_ll = fit_n1$objective), 3)
+#> devon_theta    devon_ll nadia_theta    nadia_ll 
+#>      -0.040      -1.468      -0.040      -5.068 
 ```
 
-At theta = -3, far below every item's difficulty, the test's total information is only 0.27. At theta = 0, right where three of the five difficulties cluster, it peaks at 1.23, more than four times as much. At theta = 3, past every item's difficulty, it drops back down to 0.65. The plot shows the same shape: a hump centered where the bank's difficulties cluster, thin at both ends.
-
-[KEY INSIGHT]
-This test is built to measure ability near the middle of the scale well, and it has much less to say about someone far below or far above it. That unevenness, not any single item's curve, is the reason two people can score the same and still be measured with very different precision.
-
-=== step === concept
-## Two equal raw scores, two different levels of precision
-
-Student A answered only item 1 correctly, the easiest item in the bank. Student B answered only item 5 correctly, the hardest. Both scored 1 out of 5.
-
-IRT does not stop at the raw score. It asks which ability level theta makes each student's exact pattern of right and wrong answers most probable, which is their ability estimate theta-hat. For a fixed theta, you can compute the probability of a student's whole pattern: for each item, use P(correct) from its curve if the student got it right, or 1 minus P(correct) if they got it wrong, then multiply all five together. Scanning that probability, as its logarithm (the log-likelihood, easier to compute and never underflows to 0), across a grid of theta values, and taking the theta where it peaks, gives the ability estimate.
-
-```r
-# Find each student's most likely ability, by scanning the log-likelihood over a grid of theta
-xA <- c(1, 0, 0, 0, 0)
-xB <- c(0, 0, 0, 0, 1)
-
-loglik <- function(theta, x, a, b) {
-  p <- icc(theta, a, b)
-  sum(x * log(p) + (1 - x) * log(1 - p))
-}
-
-theta_grid <- seq(-4, 4, by = 0.01)
-ll_A <- sapply(theta_grid, loglik, x = xA, a = a, b = b)
-ll_B <- sapply(theta_grid, loglik, x = xB, a = a, b = b)
-
-theta_hat_A <- theta_grid[which.max(ll_A)]
-theta_hat_B <- theta_grid[which.max(ll_B)]
-
-plot(theta_grid, ll_A, type = "l", lwd = 2, col = "steelblue",
-     xlab = "theta (ability)", ylab = "log-likelihood",
-     main = "Same raw score, two different peaks")
-lines(theta_grid, ll_B, lwd = 2, col = "firebrick")
-abline(v = theta_hat_A, col = "steelblue", lty = 2)
-abline(v = theta_hat_B, col = "firebrick", lty = 2)
-legend("bottomright", legend = c("Student A (right on item 1)", "Student B (right on item 5)"),
-       col = c("steelblue", "firebrick"), lwd = 2)
-
-c(theta_hat_A = round(theta_hat_A, 2), theta_hat_B = round(theta_hat_B, 2))
-#> theta_hat_A theta_hat_B 
-#>       -1.90       -0.73 
-```
-
-Both curves peak below average ability, consistent with both students getting only 1 of 5 items right. But they peak in different places. Student A's log-likelihood peaks at theta-hat = -1.90. Student B's peaks at theta-hat = -0.73, noticeably closer to average. The two peaks also sit at different heights on the plot, but that height is not something to compare between two different students: it only reflects how well each particular pattern of right and wrong answers fits its own best theta. What matters here is where each curve peaks, and how sharply.
-
-So the raw score was identical, but the two ability estimates are not. Getting the hardest item right while missing the four easier ones points to higher ability than getting only the easiest item right while missing the four harder ones. Now ask the sharper question: how sure can you be about each of those two numbers? Test information, how precisely the test can pin down someone's ability at a given theta, answers it. Compute it at each student's own theta-hat, then convert it to an everyday scale: the standard error, the typical scatter you would see in theta-hat if you repeated this five-item test on students who truly sit at that ability.
-
-```r
-# Convert each student's test information at their own theta-hat into a standard error
-round(c(info_A = test_info(theta_hat_A, a, b), info_B = test_info(theta_hat_B, a, b)), 2)
-#> info_A info_B 
-#>   0.59   1.11 
-
-round(c(SE_A = 1 / sqrt(test_info(theta_hat_A, a, b)), SE_B = 1 / sqrt(test_info(theta_hat_B, a, b))), 2)
-#> SE_A SE_B 
-#> 1.30 0.95 
-```
-
-Student A's estimate carries an information of 0.59 and a standard error of 1.30. Student B's carries 1.11 and 0.95, close to a third smaller. Both students scored exactly the same 1 out of 5. But student B's estimate sits closer to where the test's information is richest, near theta = 0, so B's ability is measured with real precision, while A's sits out where the test has little to say, and A's estimate is correspondingly loose. Two equal raw scores. Two different levels of trust in what they tell you.
-
-=== step === widget
-## A partial-credit item: the graded response model
-
-Every item so far has been right or wrong, worth 0 or 1 points. Not every test item works that way. A written-answer item might be graded 0 for no credit, 1 for partial credit, 2 for full credit. IRT extends to this case with the **graded response model**: instead of one curve crossing from 0 to 1, you get several cumulative curves, one shared discrimination, and a cutpoint ability level for each step up in credit.
-
-The widget below plots this as three stacked bands that shift as ability rises. It is built for a three-level opinion item, labelled low, medium and high, with a slider labelled predictor value. For this lesson, read low, medium and high as 0, 1 and 2 points, and read the predictor value slider as this item's ability scale, theta.
-
-::widget ordinal-cumlogit {}
-
-Move the slider. At low theta, almost all of the mass sits in the 0-point band. As theta rises, mass flows out of the 0-point band, through the 1-point band, and into the 2-point band. The single slope driving that whole shift is this item's discrimination a, the same kind of number as before, now shared across every step of credit instead of belonging to just one curve. The two places where one band hands off to the next are this item's two cutpoints, the difficulty-like thresholds for earning partial credit and then full credit.
-
-=== step === concept
-## 1PL, 2PL and 3PL: what each extra parameter buys
-
-The item bank you have used throughout this lesson, with its own difficulty b and discrimination a per item, is called a **2PL model**: 2 parameters per item. Two related models sit next to it, and each one trades simplicity for something the 2PL does not have.
-
-The **1PL model**, also called the Rasch model, fixes discrimination a to exactly 1 for every item in the bank. Items can still differ in difficulty, but every item's curve rises at the same rate. That buys a strong property: the raw score alone is enough to rank test-takers by ability, at the cost of forcing every item to discriminate equally well, which is rarely true in practice.
-
-The **3PL model** goes the other way. It keeps a per-item discrimination like the 2PL, and adds a third parameter, c, a guessing floor. Instead of the curve falling all the way to 0 at very low ability, it levels off at c, the probability that even someone with essentially no ability still answers correctly by guessing. This matters for multiple-choice items, where a guess has a real, nonzero chance of landing on the right option.
-
-Take item 3 again, b = 0 and a = 1.5 under the 2PL. Fit it under all three models at theta = -2, well below its own difficulty, with a 3PL guessing floor of c = 0.20.
-
-```r
-# Compare the 1PL, 2PL and 3PL curves for item 3 at a fixed ability
-b3 <- b[3]; a3 <- a[3]; c3 <- 0.2
-
-curve(icc(x, 1, b3), from = -4, to = 4, lwd = 2, col = "grey40",
-      xlab = "theta (ability)", ylab = "P(correct)", main = "The same item under three models")
-curve(icc(x, a3, b3), from = -4, to = 4, lwd = 2, col = "steelblue", add = TRUE)
-curve(c3 + (1 - c3) * icc(x, a3, b3), from = -4, to = 4, lwd = 2, col = "firebrick", add = TRUE)
-legend("bottomright", legend = c("1PL (a fixed to 1)", "2PL (a = 1.5)", "3PL (a = 1.5, c = 0.2)"),
-       col = c("grey40", "steelblue", "firebrick"), lwd = 2, cex = 0.8)
-
-theta_check <- -2
-round(c(p_1pl = icc(theta_check, 1, b3),
-        p_2pl = icc(theta_check, a3, b3),
-        p_3pl = c3 + (1 - c3) * icc(theta_check, a3, b3)), 2)
-#> p_1pl p_2pl p_3pl 
-#>  0.12  0.05  0.24 
-```
-
-Forcing a to 1 under the 1PL gives a higher probability here, 0.12, than the item's real discrimination of 1.5 under the 2PL, which gives 0.05: the steeper 2PL curve falls further below b before it flattens out. The 3PL adds the guessing floor on top of the 2PL curve, which lifts the probability nearly fivefold, back up to 0.24, because even a weak test-taker has a 20% chance of landing on the right option by chance. The three models agree closely near the item's own difficulty, and disagree most exactly where guessing matters most, far below it.
-
-More parameters are not free. A 1PL bank can be estimated reliably from a few hundred responses. A 3PL bank, with three numbers to pin down per item instead of one, typically needs several thousand.
+Surprise: both archers land on the **exact same** `theta_hat = -0.040`! Nadia's peak log-likelihood is much lower (`-5.068` vs `-1.468`), meaning her unusual pattern looks less likely under the model, yet her ability estimate still ties Devon's.
 
 === step === quiz
-## Closing practice: difficulty, discrimination and the item models
+## Interpreting the 1PL Surprise
 
-An item's curve crosses P(correct) = 0.5 at theta = 1.2, and it never drops below 0.15 even at very low theta. Which statement about this item is correct?
+Devon hit `(1, 1, 0, 0)` and Nadia hit `(0, 0, 1, 1)` on the same four targets (`b = -1.5, -0.4, 0.4, 1.3`). Under 1PL, both got `theta_hat = -0.040`, while Nadia's peak log-likelihood dropped from `-1.468` to `-5.068`. What does that tell you?
 
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- The item's difficulty b is 1.2, and the floor at 0.15 means this is a 3PL item with a guessing parameter c of about 0.15, not a 2PL item with low discrimination. ::ok Right. 1.2 is where the curve crosses halfway, so that is b. A curve that never reaches 0 cannot be a plain 2PL curve at all, no matter how low its discrimination is: only the 3PL's guessing floor c explains a curve that levels off above 0.
-- 1.2 is the item's discrimination a, since that is the ability level where the curve rises fastest. ::no
-- The floor at 0.15 just means this item has a low discrimination a; it is still a 2PL item. ::no
-- If this were a partial-credit item instead, the graded response model would need a separate discrimination parameter for each response category. ::no The first two readings swap difficulty and discrimination: the crossing point of P(correct) = 0.5 is always b, no matter how steep or flat the curve is there. A 2PL curve, however low its discrimination, still falls all the way to 0 at low enough ability; a floor above 0 is the 3PL's guessing parameter c, not a weak 2PL. And the graded response model keeps one shared discrimination across every cutpoint, not a separate one per response category.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly. Nadia's pattern is less probable overall, which pushes the curve downward, but its peak still lands at the exact same theta_hat.", "no":"Look at both printed values together: theta_hat did not move from -0.040, while the log-likelihood height fell by 3.600."}
+- 1PL ranks Nadia above Devon because her peak log-likelihood is further from zero.
+- 1PL finds Nadia's pattern less likely overall, yet still gives her the exact same ability estimate as Devon.
+- `optimize()` stopped early before finding Nadia's true peak inside `-5` to `5`.
+- Difficulty `b` was ignored when computing Nadia's log-likelihood height.
+::hint Compare `devon_theta` and `nadia_theta` side by side first.
+::hint A more negative log-likelihood means a smaller probability, not a higher ability estimate.
+
+=== step === concept
+## Why 1PL Always Ties Equal Raw Counts
+
+That tie is not a quirk of our four numbers. Because log-odds equals `theta - b`, each target's log-likelihood term simplifies cleanly:
+
+- Expanding `(1 - y) * log(1 - p)` and grouping the `y` terms turns `y * log(p) + (1 - y) * log(1 - p)` into `y * log(p / (1 - p)) + log(1 - p)`.
+- Because `log(p / (1 - p))` is the log-odds (`theta - b`), that becomes `y * (theta - b) + log(1 - p)`.
+- Summing across all four targets gives `sum(y) * theta - sum(y * b) + sum(log(1 - p))`.
+- The third piece ignores `y`, and `-sum(y * b)` is a flat constant that ignores `theta`.
+
+With `b = (-1.5, -0.4, 0.4, 1.3)`, check our exact shift: `-sum(b * devon) = -((-1.5) + (-0.4)) = 1.9` and `-sum(b * nadia) = -(0.4 + 1.3) = -1.7`. Taking the difference `-1.7 - 1.9 = -3.6`, Nadia's curve sits exactly `3.600` units lower (Nadia `-5.068` minus Devon `-1.468` = `-3.600`) at every single `theta`.
+
+Sliding a curve straight down never moves its peak left or right. Only `sum(y) * theta` mixes the data with `theta`, so in 1PL the **raw count is a sufficient statistic**: every 2/4 pattern ties.
+
+=== step === concept
+## Discrimination (`a`): How Steeply a Target Separates Skill
+
+Wait: on Coach Tomas's range, not all targets separate skilled archers from beginners equally well. A distracted archer can miss the wide close ring, and a lucky beginner can clip it, so its curve rises gradually.
+
+The crosswind gate and long bullseye are different: a small gain in form turns a rare hit into a reliable hit, so their curves rise steeply. The **2-parameter logistic (2PL)** model adds a slope called **discrimination**, written `a`, inside `plogis(a * (theta - b))`.
+
+<img src="www/lesson-diagrams/Item-Response-Theory-and-the-Difficulty-of-a-Question/icc-2pl.svg" alt="Four 2PL item characteristic curves with unequal slopes: Close is flat (a=0.7, b=-1.5), Mid is moderate (a=1.0, b=-0.4), Wind is steep (a=2.2, b=0.4), and Long is steepest (a=2.5, b=1.3)." class="lesson-diagram">
+
+All four curves still cross `p = 0.50` at their exact same `b` values (`-1.5, -0.4, 0.4, 1.3`), while their `a` values rise from `0.7` (`close`) and `1.0` (`mid`) to `2.2` (`wind`) and `2.5` (`long`).
+
+Higher `a` tilts a curve steeper around `b`, turning it into a sharper separator of skill, and setting `a = 1` for every item reduces 2PL right back to 1PL.
+
+=== step === quiz
+## Match Each IRT Concept
+
+Pair each term with the exact job it performs in our 1PL and 2PL models.
+
+::match {"gate":true, "prompt":"Match each term on the left to its meaning on the right.", "pairs":[["Difficulty b","Ability where hit probability equals 0.50"],["Discrimination a","Slope controlling how steeply the curve rises"],["1PL model","Same slope for every item; raw count decides theta_hat"],["2PL model","Allows slopes to differ across items"]],"ok":"Clean match! Parameter b sets left-right position, parameter a sets steepness, and allowing a to vary moves us from 1PL to 2PL.", "no":"Separate position (where p reaches 0.50) from steepness (how fast p climbs across ability), and recall how many parameters vary per item."}
+::hint Remember which letter shifts a curve left or right versus tilting it steeper.
+::hint 1PL has one parameter per item; 2PL adds a second parameter per item.
+
+=== step === concept
+## Computing 2PL Hit Probabilities in R
+
+With `a = c(0.7, 1.0, 2.2, 2.5)` and `b = c(-1.5, -0.4, 0.4, 1.3)`, let us compare a below-average archer (`theta = -1`) against an above-average archer (`theta = 1`). In R, `theta - b` subtracts each element of `b` from the single number `theta`, and `a * (...)` multiplies element by element.
+
+```r
+# Compare 2PL hit probabilities for a below-average and above-average archer
+a <- c(0.7, 1.0, 2.2, 2.5)
+b <- c(-1.5, -0.4, 0.4, 1.3)
+
+p_low  <- plogis(a * (-1 - b))
+p_high <- plogis(a * (1 - b))
+data.frame(
+  target = c("close", "mid", "wind", "long"),
+  low_m1 = round(p_low, 3),
+  high_p1 = round(p_high, 3),
+  jump = round(p_high - p_low, 3)
+)
+#>   target low_m1 high_p1  jump
+#> 1  close  0.587   0.852 0.265
+#> 2    mid  0.354   0.802 0.448
+#> 3   wind  0.044   0.789 0.745
+#> 4   long  0.003   0.321 0.318
+```
+
+Look at the `jump` column between `theta = -1` and `theta = 1`. The flat `close` target (`a = 0.7`) rises modestly from `0.587` to `0.852` (a `0.265` jump), while the sharp `wind` target (`a = 2.2`) leaps from `0.044` to `0.789` (a massive `0.745` jump).
+
+Even though `long` has the highest slope (`a = 2.5`), it jumps only `0.318` across that same range because its difficulty `b = 1.3` sits above `theta = 1`, so its steep middle has barely begun inside that window.
 
 === step === tryit
-## Closing practice: compare the precision of two response patterns
+## Try It: Compute 2PL Probabilities at `theta = 0.4`
 
-A third student, C, answers only item 2 correctly, missing the other four. Scanning her log-likelihood across the same grid of theta puts her ability estimate at theta-hat = -1.23.
-
-```r
-# Student C answered only item 2 correctly; her ability estimate works out to theta-hat = -1.23
-xC <- c(0, 1, 0, 0, 0)
-theta_hat_C <- -1.23
-```
-
-Compute the test's information at that theta-hat, the same way you read it off for students A and B.
+Fill in the blank to compute 2PL hit probabilities for all four targets at `theta = 0.4` using `plogis()`, `a`, and `b`, and store the result in `p_check`. Check that the `wind` target (position 3, where `b = 0.4`) lands right at `0.500`.
 
 ```r
-# Compute test information at student C's theta-hat
-info_C <- ____________
-round(info_C, 2)
-# One line. Press Check when you have it.
+# Compute 2PL hit probabilities at theta = 0.4
+a <- c(0.7, 1.0, 2.2, 2.5)
+b <- c(-1.5, -0.4, 0.4, 1.3)
+p_check <- plogis(____)
+round(p_check, 3)
 ```
-::check {"regex": "test_info[(]\\s*theta_hat_C\\s*,\\s*a\\s*,\\s*b\\s*[)]", "gate": true, "difficulty": "intermediate", "ok": "Right: an information of 0.90. That puts student C between A (0.59) and B (1.11): a more precise estimate than A's, because item 2's difficulty of -0.8 sits closer to where the test's information is richer, but still less precise than B's, whose correct item sat closest to where the bank's difficulties cluster.", "no": "Reuse the test_info() function the same way you read it off for students A and B: test_info(theta_hat_C, a, b)."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(a|b|p_check)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:p_check[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\ba\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*a[ \\t]*(?:<-|=)(?![=])|p_check[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bb\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*b[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*a[ \\t]*(?:<-|=)[ \\t]*(?:base::)?c[ \\t]*[(][ \\t]*0\\.7[ \\t]*,[ \\t]*1(?:\\.0)?[ \\t]*,[ \\t]*2\\.2[ \\t]*,[ \\t]*2\\.5[ \\t]*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*b[ \\t]*(?:<-|=)[ \\t]*(?:base::)?c[ \\t]*[(][ \\t]*-1\\.5[ \\t]*,[ \\t]*-0\\.4[ \\t]*,[ \\t]*0\\.4[ \\t]*,[ \\t]*1\\.3[ \\t]*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*p_check[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?plogis[ \\t]*[(][ \\t]*(?:q[ \\t]*=[ \\t]*)?(?:[(]\\s*(?:(?:a\\s*\\*\\s*[(][ \\t]*0?\\.40?[ \\t]*-[ \\t]*b[ \\t]*[)]|[(][ \\t]*0?\\.40?[ \\t]*-[ \\t]*b[ \\t]*[)]\\s*\\*\\s*a))\\s*[)]|(?:(?:a\\s*\\*\\s*[(][ \\t]*0?\\.40?[ \\t]*-[ \\t]*b[ \\t]*[)]|[(][ \\t]*0?\\.40?[ \\t]*-[ \\t]*b[ \\t]*[)]\\s*\\*\\s*a)))[ \\t]*[)])\\s*[)]|(?:(?:stats::)?plogis[ \\t]*[(][ \\t]*(?:q[ \\t]*=[ \\t]*)?(?:[(]\\s*(?:(?:a\\s*\\*\\s*[(][ \\t]*0?\\.40?[ \\t]*-[ \\t]*b[ \\t]*[)]|[(][ \\t]*0?\\.40?[ \\t]*-[ \\t]*b[ \\t]*[)]\\s*\\*\\s*a))\\s*[)]|(?:(?:a\\s*\\*\\s*[(][ \\t]*0?\\.40?[ \\t]*-[ \\t]*b[ \\t]*[)]|[(][ \\t]*0?\\.40?[ \\t]*-[ \\t]*b[ \\t]*[)]\\s*\\*\\s*a)))[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*theta[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:0?\\.40?)\\s*[)]|(?:0?\\.40?))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*theta[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*theta[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*p_check[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?plogis[ \\t]*[(][ \\t]*(?:q[ \\t]*=[ \\t]*)?(?:[(]\\s*(?:(?:a\\s*\\*\\s*[(][ \\t]*theta[ \\t]*-[ \\t]*b[ \\t]*[)]|[(][ \\t]*theta[ \\t]*-[ \\t]*b[ \\t]*[)]\\s*\\*\\s*a))\\s*[)]|(?:(?:a\\s*\\*\\s*[(][ \\t]*theta[ \\t]*-[ \\t]*b[ \\t]*[)]|[(][ \\t]*theta[ \\t]*-[ \\t]*b[ \\t]*[)]\\s*\\*\\s*a)))[ \\t]*[)])\\s*[)]|(?:(?:stats::)?plogis[ \\t]*[(][ \\t]*(?:q[ \\t]*=[ \\t]*)?(?:[(]\\s*(?:(?:a\\s*\\*\\s*[(][ \\t]*theta[ \\t]*-[ \\t]*b[ \\t]*[)]|[(][ \\t]*theta[ \\t]*-[ \\t]*b[ \\t]*[)]\\s*\\*\\s*a))\\s*[)]|(?:(?:a\\s*\\*\\s*[(][ \\t]*theta[ \\t]*-[ \\t]*b[ \\t]*[)]|[(][ \\t]*theta[ \\t]*-[ \\t]*b[ \\t]*[)]\\s*\\*\\s*a)))[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*p_check[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\btheta\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*theta[ \\t]*(?:<-|=)(?![=]))))[\\s\\S]*$", "gate":true, "ok":"Nice! You got 0.791, 0.690, 0.500, and 0.095, with the wind target hitting exactly 0.500 because theta equals its difficulty b = 0.4.", "no":"Multiply discrimination a by the difference (0.4 - b) inside plogis(), and leave the provided vectors a and b unchanged."}
+::hint Subtract b from 0.4 (not the reverse) so higher ability raises hit probability.
+::hint Multiply that difference by a before wrapping it in plogis().
 ::solution
 ```r
-# Reuse test_info() at student C's own theta-hat
-info_C <- test_info(theta_hat_C, a, b)
-round(info_C, 2)
-#> [1] 0.9
+# Compute 2PL hit probabilities at theta = 0.4
+a <- c(0.7, 1.0, 2.2, 2.5)
+b <- c(-1.5, -0.4, 0.4, 1.3)
+p_check <- plogis(a * (0.4 - b))
+round(p_check, 3)
+#> [1] 0.791 0.690 0.500 0.095
 ```
+
+=== step === concept
+## Breaking the 2/4 Tie Under 2PL
+
+Now plug those exact 2PL slopes (`a = c(0.7, 1.0, 2.2, 2.5)`) into maximum likelihood for Devon (`1, 1, 0, 0`) and Nadia (`0, 0, 1, 1`). Everything stays identical to our 1PL run except `plogis(a * (theta - b))`.
+
+```r
+# Estimate 2PL ability (unequal slopes a) with optimize()
+a <- c(0.7, 1.0, 2.2, 2.5)
+b <- c(-1.5, -0.4, 0.4, 1.3)
+devon <- c(1, 1, 0, 0)
+nadia <- c(0, 0, 1, 1)
+
+ll_2pl <- function(theta, y) {
+  p <- plogis(a * (theta - b))
+  sum(y * log(p) + (1 - y) * log(1 - p))
+}
+
+fit_d2 <- optimize(ll_2pl, interval = c(-5, 5), y = devon, maximum = TRUE)
+fit_n2 <- optimize(ll_2pl, interval = c(-5, 5), y = nadia, maximum = TRUE)
+round(c(devon_theta = fit_d2$maximum, devon_ll = fit_d2$objective,
+        nadia_theta = fit_n2$maximum, nadia_ll = fit_n2$objective), 3)
+#> devon_theta    devon_ll nadia_theta    nadia_ll 
+#>      -0.104      -1.190       1.326      -4.781 
+```
+
+The tie is broken decisively! Devon lands at `theta_hat = -0.104` while Nadia climbs to `theta_hat = 1.326`, a gap of **1.430 units** on the ability scale from the exact same 2/4 raw count.
+
+=== step === concept
+## Visualizing the Peak Shift: 1PL vs 2PL
+
+Comparing both log-likelihood plots side by side makes the entire mechanism obvious at a glance.
+
+<img src="www/lesson-diagrams/Item-Response-Theory-and-the-Difficulty-of-a-Question/ll-1pl-vs-2pl.svg" alt="Two-panel plot comparing Devon and Nadia log-likelihood curves: under 1PL both peak at -0.04 shifted vertically by -3.60; under 2PL Devon peaks at -0.10 and Nadia peaks at 1.33." class="lesson-diagram">
+
+In 1PL, only `sum(y) * theta` mixed the data `y` with `theta`; multiplying `(theta - b)` by `a` in 2PL turns that term into `sum(a * y) * theta`. Devon's hits weight up to `0.7 + 1.0 = 1.7`, while Nadia's sharp hits weight up to `2.2 + 2.5 = 4.7`, pulling her peak far to the right.
+
+Notice why `a`, not `b`, breaks the tie: if all four targets shared one equal slope (even `a = 1.5`), then `1.5 * sum(y)` would depend only on the raw count again, and every 2/4 pattern would tie.
+
+=== step === quiz
+## Check: What Actually Breaks a Raw-Score Tie?
+
+Select every statement that is **true** for Coach Tomas's four-target qualification (`b = -1.5, -0.4, 0.4, 1.3`).
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Spot on! Equal slopes always tie equal raw counts regardless of b, while unequal slopes let sharper hits carry more weight in theta_hat.", "no":"Remember which parameter multiplies theta in the weighted score, and which parameter only shifts an ICC curve horizontally."}
+- Under 1PL (all `a = 1`), Devon and Nadia get the exact same `theta_hat` because raw count is sufficient.
+- Setting every target to `a = 1.5` while keeping different `b` values breaks the tie between Devon and Nadia.
+- Under 2PL with unequal `a`, hitting two sharper targets (`sum(a * y) = 4.7`) yields a higher `theta_hat` than hitting two flatter targets (`sum(a * y) = 1.7`).
+- Changing an item's difficulty `b` makes its ICC curve steeper.
+::hint In 2PL, ask whether `a * sum(y)` still collapses to raw count when every item shares `a = 1.5`.
+::hint Recall from the ICC plots which parameter moves a curve left/right versus tilting its slope.
+
+=== step === concept
+## Same Test, Different Precision
+
+Estimating `theta_hat` is only half the problem. Next, Coach Tomas needs to know how much to trust that estimate across skill levels.
+
+At `theta = -3` (almost always miss) or `theta = 3` (almost always hit), a small nudge in skill barely changes hit probability. Near difficulty `b` (`p = 0.5`), outcomes shift fastest.
+
+For each target `j`, **item information** is `I_j(theta) = a_j^2 * p_j * (1 - p_j)`.
+
+The product `p * (1 - p)` shrinks near the ends (`0.1 * 0.9 = 0.09`) and peaks at `p = 0.5` (`0.5 * 0.5 = 0.25`), while a steeper curve sharpens the log-likelihood peak proportionally to `a^2`, not just `a`, giving max information `a^2 * 0.25`.
+
+| Target | `b` | `a` | `a^2` | Peak info (`a^2 * 0.25`) |
+| --- | --- | --- | --- | --- |
+| Close | -1.5 | 0.7 | 0.49 | 0.1225 |
+| Mid | -0.4 | 1.0 | 1.00 | 0.2500 |
+| Wind | 0.4 | 2.2 | 4.84 | 1.2100 |
+| Long | 1.3 | 2.5 | 6.25 | 1.5625 |
+
+Because `a` is squared, `long` (`a = 2.5`) packs nearly 13 times more peak information (`6.25 / 0.49`) than `close` (`a = 0.7`).
+
+=== step === quiz
+## Slider Check: Peak Item Information
+
+For the `long` target (`a = 2.5`, `b = 1.3`), slide to its **maximum item information**, using `a^2 * 0.25` (the value reached right at `theta = 1.3`).
+
+::slider-guess {"gate":true, "min":0, "max":3, "step":0.05, "start":0.5, "answer":1.56, "tol":0.15, "label":"Peak item information for Long (a = 2.5):", "unit":"", "ok":"Right on target! 2.5 squared is 6.25, and 6.25 times 0.25 equals 1.5625 (about 1.56).", "no":"Square the discrimination first (2.5 times 2.5), then multiply by 0.25 (the peak of p times (1 - p) at p = 0.5)."}
+::hint Start by computing `2.5 * 2.5`.
+::hint Multiply that number by `0.25` (divide by 4).
+
+=== step === concept
+## Total Test Information and Standard Error
+
+Because targets give independent hits and misses once `theta` is fixed, individual item informations simply add up into **test information**: `I(theta) = sum(a^2 * p * (1 - p))`.
+
+More information means a sharper peak in the log-likelihood curve, leaving less uncertainty at a given `theta`. Because that uncertainty varies with ability level `theta`, IRT calls it the **conditional standard error**: `SE(theta) = 1 / sqrt(I(theta))`.
+
+Below, `numeric(length(theta_grid))` creates seven zero slots for `-3` through `3`, and `seq_along(theta_grid)` steps through positions `1` to `7` inside a plain `for` loop.
+
+```r
+# Compute total test information I(theta) and SE(theta) from -3 to 3
+a <- c(0.7, 1.0, 2.2, 2.5)
+b <- c(-1.5, -0.4, 0.4, 1.3)
+theta_grid <- -3:3
+info <- numeric(length(theta_grid))
+
+for (i in seq_along(theta_grid)) {
+  p <- plogis(a * (theta_grid[i] - b))
+  info[i] <- sum(a^2 * p * (1 - p))
+}
+
+se <- 1 / sqrt(info)
+data.frame(theta = theta_grid, info = round(info, 3), se = round(se, 3))
+#>   theta  info    se
+#> 1    -3 0.161 2.490
+#> 2    -2 0.285 1.874
+#> 3    -1 0.571 1.324
+#> 4     0 1.562 0.800
+#> 5     1 2.388 0.647
+#> 6     2 1.036 0.983
+#> 7     3 0.153 2.557
+```
+
+Precision changes dramatically across the scale. At `theta = 1`, `I(1) = 2.388` gives the tightest error bar on this grid (`SE = 0.647`). At `theta = -3` (`SE = 2.490`) and `theta = 3` (`SE = 2.557`), the standard error is nearly **4 times wider**.
+
+=== step === concept
+## Seeing Information and SE Together
+
+Plotting both curves on one shared `theta` axis reveals why precision moves in opposite directions from information.
+
+<img src="www/lesson-diagrams/Item-Response-Theory-and-the-Difficulty-of-a-Question/test-info-se.svg" alt="Stacked two-panel diagram sharing ability theta from -3 to 3: top panel shows dashed item information curves adding to total information peaking at 2.39 near theta 1.03; bottom panel shows SE dipping to 0.65 there and flaring above 2.5 at both ends." class="lesson-diagram">
+
+The two sharp targets (`wind` at `b = 0.4` and `long` at `b = 1.3`) stack up to produce a smooth peak at `theta = 1.03` (`I = 2.39`, `SE = 0.65`), closely matching our integer grid's `theta = 1` row.
+
+Outside that zone, precision collapses. If someone scores `0/4` or `4/4`, pure maximum likelihood pushes `theta_hat` straight toward `-Inf` or `+Inf` (hitting the edge of `optimize()`'s interval), because pushing `theta` further out always increases the probability of an all-miss or all-hit pattern, and out there information approaches zero.
+
+=== step === widget
+## Explore Test Information Across Ability
+
+Switch between `bar` and `line` below to inspect Coach Tomas's exact test information values from `-3` to `3` (matching our R table), then press **Run this chart** to render it live in R. Watch how strongly information piles up around `theta = 0` and `1` while both ends sit nearly flat.
+
+::widget chart-plotter {"data":[{"x":-3,"y":0.161},{"x":-2,"y":0.285},{"x":-1,"y":0.571},{"x":0,"y":1.562},{"x":1,"y":2.388},{"x":2,"y":1.036},{"x":3,"y":0.153}],"geoms":["bar","line"],"x":"theta","y":"info"}
+
+=== step === quiz
+## Order the Conditional SE Steps
+
+Arrange these four steps in the exact order needed to compute conditional `SE(theta)` at any ability level `theta`.
+
+::reorder {"gate":true, "prompt":"Drag the steps into top-to-bottom order.", "ok":"Exact pipeline! Probabilities feed item information, summing gives test information, and 1 / sqrt(I) converts it to SE.", "no":"Think about dependencies: which quantity must exist before you can plug it into the next formula?"}
+- Compute each item's hit probability `p` with `plogis(a * (theta - b))`.
+- Compute each item's information with `a^2 * p * (1 - p)`.
+- Sum the item informations to get total test information `I(theta)`.
+- Take `1 / sqrt(I(theta))` to get the conditional standard error.
+::hint You need `p` before you can evaluate `p * (1 - p)`.
+::hint `sqrt(I(theta))` needs the single summed test total, not the four item values separately.
+
+=== step === tryit
+## Try It: Information and SE at `theta = 0`
+
+Complete `info_0` and `se_0` for our four-target test at `theta = 0` using `sum()`, `sqrt()`, `a`, and `p` (already computed for you). Check that your output matches row 4 of our grid table (`info = 1.562`, `se = 0.800`).
+
+```r
+# Compute total test information and SE at theta = 0
+a <- c(0.7, 1.0, 2.2, 2.5)
+b <- c(-1.5, -0.4, 0.4, 1.3)
+theta <- 0
+p <- plogis(a * (theta - b))
+info_0 <- ____
+se_0 <- ____
+c(info = round(info_0, 3), se = round(se_0, 3))
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(a|b|theta|p|info_0|se_0)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:p[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\ba\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*a[ \\t]*(?:<-|=)(?![=])|p[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bb\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*b[ \\t]*(?:<-|=)(?![=])|p[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\btheta\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*theta[ \\t]*(?:<-|=)(?![=])|info_0[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bp\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*p[ \\t]*(?:<-|=)(?![=])|se_0[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\binfo_0\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*info_0[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*a[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?c[ \\t]*[(][ \\t]*0\\.7[ \\t]*,[ \\t]*1(?:\\.0)?[ \\t]*,[ \\t]*2\\.2[ \\t]*,[ \\t]*2\\.5[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*b[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?c[ \\t]*[(][ \\t]*-1\\.5[ \\t]*,[ \\t]*-0\\.4[ \\t]*,[ \\t]*0\\.4[ \\t]*,[ \\t]*1\\.3[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*theta[ \\t]*(?:<-|=)[ \\t]*(?:0(?:\\.0)?)[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*p[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?plogis[ \\t]*[(][ \\t]*(?:a[ \\t]*\\*[ \\t]*[(][ \\t]*theta[ \\t]*-[ \\t]*b[ \\t]*[)]|[(][ \\t]*theta[ \\t]*-[ \\t]*b[ \\t]*[)][ \\t]*\\*[ \\t]*a)[ \\t]*[)])\\s*[)]|(?:(?:stats::)?plogis[ \\t]*[(][ \\t]*(?:a[ \\t]*\\*[ \\t]*[(][ \\t]*theta[ \\t]*-[ \\t]*b[ \\t]*[)]|[(][ \\t]*theta[ \\t]*-[ \\t]*b[ \\t]*[)][ \\t]*\\*[ \\t]*a)[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*info_0[ \\t]*(?:<-|=)[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*(?:(?:[(][ \\t]*a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a)[ \\t]*[)]|a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a))[ \\t]*\\*[ \\t]*(?:[(][ \\t]*(?:p[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)][ \\t]*\\*[ \\t]*p)[ \\t]*[)]|(?:p[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)][ \\t]*\\*[ \\t]*p))|(?:[(][ \\t]*(?:p[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)][ \\t]*\\*[ \\t]*p)[ \\t]*[)]|(?:p[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)][ \\t]*\\*[ \\t]*p))[ \\t]*\\*[ \\t]*(?:[(][ \\t]*a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a)[ \\t]*[)]|a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a))|p[ \\t]*\\*[ \\t]*(?:[(][ \\t]*a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a)[ \\t]*[)]|a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a))[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)][ \\t]*\\*[ \\t]*(?:[(][ \\t]*a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a)[ \\t]*[)]|a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a))[ \\t]*\\*[ \\t]*p)[ \\t]*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:[(][ \\t]*a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a)[ \\t]*[)]|a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a))[ \\t]*\\*[ \\t]*(?:[(][ \\t]*(?:p[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)][ \\t]*\\*[ \\t]*p)[ \\t]*[)]|(?:p[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)][ \\t]*\\*[ \\t]*p))|(?:[(][ \\t]*(?:p[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)][ \\t]*\\*[ \\t]*p)[ \\t]*[)]|(?:p[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)][ \\t]*\\*[ \\t]*p))[ \\t]*\\*[ \\t]*(?:[(][ \\t]*a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a)[ \\t]*[)]|a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a))|p[ \\t]*\\*[ \\t]*(?:[(][ \\t]*a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a)[ \\t]*[)]|a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a))[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)][ \\t]*\\*[ \\t]*(?:[(][ \\t]*a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a)[ \\t]*[)]|a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a))[ \\t]*\\*[ \\t]*p))\\s*[)]|(?:(?:(?:[(][ \\t]*a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a)[ \\t]*[)]|a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a))[ \\t]*\\*[ \\t]*(?:[(][ \\t]*(?:p[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)][ \\t]*\\*[ \\t]*p)[ \\t]*[)]|(?:p[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)][ \\t]*\\*[ \\t]*p))|(?:[(][ \\t]*(?:p[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)][ \\t]*\\*[ \\t]*p)[ \\t]*[)]|(?:p[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)][ \\t]*\\*[ \\t]*p))[ \\t]*\\*[ \\t]*(?:[(][ \\t]*a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a)[ \\t]*[)]|a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a))|p[ \\t]*\\*[ \\t]*(?:[(][ \\t]*a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a)[ \\t]*[)]|a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a))[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*p[ \\t]*[)][ \\t]*\\*[ \\t]*(?:[(][ \\t]*a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a)[ \\t]*[)]|a[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*a))[ \\t]*\\*[ \\t]*p)))(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![^#\\n]*;[ \\t]*(?:\\2|p)[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*p[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*\\2[ \\t]*(?:<-|=)(?![=]))(?:[ \\t]*;(?:[^#\\n]*;)?[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)info_0[ \\t]*(?:<-|=)[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*\\2[ \\t]*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*se_0[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:1[ \\t]*\\/[ \\t]*(?:base::)?sqrt[ \\t]*[(][ \\t]*info_0[ \\t]*[)]|(?:base::)?sqrt[ \\t]*[(][ \\t]*1[ \\t]*\\/[ \\t]*info_0[ \\t]*[)]|info_0[ \\t]*\\^[ \\t]*(?:[(][ \\t]*-0?\\.5[ \\t]*[)]|-0?\\.5)))\\s*[)]|(?:(?:1[ \\t]*\\/[ \\t]*(?:base::)?sqrt[ \\t]*[(][ \\t]*info_0[ \\t]*[)]|(?:base::)?sqrt[ \\t]*[(][ \\t]*1[ \\t]*\\/[ \\t]*info_0[ \\t]*[)]|info_0[ \\t]*\\^[ \\t]*(?:[(][ \\t]*-0?\\.5[ \\t]*[)]|-0?\\.5))))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Exact match: info_0 = 1.562 and se_0 = 0.800, matching the integer grid table.", "no":"Square a before multiplying by p times (1 - p), sum across all four targets for info_0, then invert the square root of info_0 for se_0."}
+::hint For `info_0`, wrap `a^2 * p * (1 - p)` inside `sum()`.
+::hint For `se_0`, divide `1` by `sqrt(info_0)`.
+::solution
+```r
+# Compute total test information and SE at theta = 0
+a <- c(0.7, 1.0, 2.2, 2.5)
+b <- c(-1.5, -0.4, 0.4, 1.3)
+theta <- 0
+p <- plogis(a * (theta - b))
+info_0 <- sum(a^2 * p * (1 - p))
+se_0 <- 1 / sqrt(info_0)
+c(info = round(info_0, 3), se = round(se_0, 3))
+#>  info    se 
+#> 1.562 0.800 
+```
+
+=== step === concept
+## What Coach Tomas Changes Tomorrow
+
+Back at the archery club, Coach Tomas now has concrete answers to both parts of his qualification puzzle:
+
+- **Under 1PL**, every target shares one slope, so raw counts fix `theta_hat` completely (Devon and Nadia both land at `-0.040`).
+- **Under 2PL**, unequal slopes (`a = 0.7, 1.0, 2.2, 2.5`) separate sharp hits from noisy hits (Devon: `-0.104` vs Nadia: `1.326`).
+- **For precision**, this four-target check measures best near `theta = 1` (`SE = 0.647`); to measure beginners near `-2` or experts near `3` tightly, he must add sharp targets with difficulties `b` near those levels.
+
+=== step === quiz
+## Final Review: Core Terms
+
+Fill in the three blanks to complete this summary of 1PL and 2PL IRT.
+
+::fill-blank {"gate":true, "prompt":"Under 1PL, equal ___ yield the exact same ability estimate because every item shares one slope. Under 2PL, unequal ___ values let sharp items shift the peak, and item information peaks right at each item's ___ value.", "blanks":["raw counts","discrimination","difficulty"], "bank":["raw counts","discrimination","difficulty","standard error","variance"], "ok":"All three locked in! Equal slopes tie raw counts, unequal discrimination separates them, and information peaks right at each item's difficulty.", "no":"Think about what ties under 1PL, what slope parameter 2PL unlocks, and where p times (1 - p) reaches its peak of 0.25."}
+::hint Remember which summary statistic is sufficient under 1PL.
+::hint Recall the name of parameter a (slope) and parameter b (location of p = 0.50).
 
 === step === concept
 ## References
 
-- [The Basics of Item Response Theory](https://www.rasch.org/rmt/rmt161o.htm) - Baker, F. B. (2001), ERIC Clearinghouse on Assessment and Evaluation, University of Maryland. A review of, and link to the full text of, the standard short introduction to IRT.
-- [Fundamentals of Item Response Theory](https://us.sagepub.com/en-us/cab/book/fundamentals-item-response-theory) - Hambleton, R. K., Swaminathan, H., and Rogers, H. J. (1991), Sage Publications. The textbook that fixed the standard notation for the 1PL, 2PL and 3PL models.
-- [The Theory and Practice of Item Response Theory](https://www.guilford.com/books/The-Theory-and-Practice-of-Item-Response-Theory/R-de-Ayala/9781462547753/prior-editions) - de Ayala, R. J. (2009), Guilford Press. A conceptual, graph-heavy treatment of the same models plus the graded response model.
-- [Item Response Theory for Psychologists](https://www.routledge.com/Item-Response-Theory-for-Psychologists/Embretson-Reise/p/book/9780805828191) - Embretson, S. E., and Reise, S. P. (2000), Lawrence Erlbaum Associates. Covers IRT's extension to graded and partial-credit items.
+::prose-only the sources are text, not a visual
+
+- Baker, F. B. (2001). [The Basics of Item Response Theory, 2nd Edition (ERIC ED458219)](https://eric.ed.gov/?id=ED458219)
+- Columbia University Mailman School of Public Health. [Item Response Theory overview](https://www.publichealth.columbia.edu/research/population-health-methods/item-response-theory)
+- R Core Team. [Logistic Distribution (plogis) manual](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Logistic.html)
+- R Core Team. [One-Dimensional Optimization (optimize) manual](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/optimize.html)
 
 === step === complete
-## What you can now do with a test score
+## Complete
 
-Student A and student B both answered exactly 1 of 5 items correctly, the same raw score by any ordinary count. But A's correct answer came on the easiest item in the bank, and B's came on the hardest, and that difference alone separated their ability estimates: theta-hat -1.90 for A against -0.73 for B. It also separated how much you can trust each number: a standard error of 1.30 for A against 0.95 for B, because the test's information was richer where B's estimate landed than where A's did.
+You can now compute 1PL and 2PL item characteristic curves with `plogis()` and estimate latent ability `theta_hat` with `optimize()`. You also saw why equal raw counts tie under 1PL yet split apart under 2PL when discriminations `a` differ.
 
-That is what item response theory adds that a raw score cannot. Every item carries its own difficulty b and discrimination a, read directly off its item characteristic curve. A test built from several items has an information curve of its own, concentrated where the items' difficulties cluster and thin at the extremes, and that shape sets how precisely any one person's score can be measured, no matter what the raw count says.
-
-The same reasoning carries over to any test with a known item bank: a classroom quiz, a licensing exam, a standardized aptitude test. A raw score is a count. Ability, and how much to trust the number attached to it, is a measurement.
+Finally, you computed item information, total test information `I(theta)`, and conditional `SE(theta)` to pinpoint where a short test measures precisely and where uncertainty widens sharply.
