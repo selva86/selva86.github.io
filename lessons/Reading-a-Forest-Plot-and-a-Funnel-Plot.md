@@ -1,8 +1,7 @@
 ---
 title: "Meta-Analysis and Defensible Reporting Lesson 4: Forest Plots and Funnel Plots"
-catalog_blurb: "See what a forest plot's boxes and a funnel plot's gap really show."
-description: "Read a forest plot's box sizes as study weights and its diamond as the pooled estimate, then read a funnel plot's gap for what it can and cannot prove."
-keywords: "forest plot, funnel plot, meta-analysis, inverse-variance weighting, pooled estimate, publication bias, study weight, confidence interval, forest plot in R, meta-analysis in R"
+description: "Read and verify every number on a forest plot and a funnel plot in pure base R, and separate small-study effects from proof of publication bias."
+catalog_blurb: "Read forest weights, pooled diamonds, and funnel asymmetry in R."
 post_type: "LESSON"
 curriculum_id: "4.160.4"
 webr: true
@@ -13,179 +12,471 @@ course_title: "Meta-Analysis and Defensible Reporting"
 course_lesson: "4"
 course_total: "10"
 course_landing: "Meta-Analysis-and-Defensible-Reporting-Course.html"
-course_next: "Detecting-What-Was-Never-Published.html"
 course_prev: "Heterogeneity-and-What-Explains-It.html"
+course_next: "Detecting-What-Was-Never-Published.html"
+target_minutes: "11"
 ---
 
 === step === cover
 ## Forest Plots and Funnel Plots
+<img src="www/lesson-scenes/Reading-a-Forest-Plot-and-a-Funnel-Plot.svg" alt="Tilted balance beam comparing a large cafeteria rollout tray with modest food leftovers against a tiny single-school pilot tray that sits nearly empty" class="lesson-scene-img">
 
-Today let's learn to read the two pictures every meta-analysis leans on: a forest plot and a funnel plot.
+A school-nutrition coordinator pulls together 12 local cafeteria trials that tested simple nudges to cut tray food waste.
 
-Ten randomized trials tested whether a daily mindfulness session at work lowers self-reported stress, named here by their lead author and year, Alvarez 2019 through Jansen 2025. Each trial compared a group that took the session against a group that did not, and reported the difference as a standardized mean difference, SMD for short, where a negative number means the mindfulness group ended up less stressed.
+The 5 smallest single-school pilots look like breakthroughs, reporting sharp drops in leftovers. Yet the 4 largest multi-school district rollouts show only modest dips.
 
-Here is what all ten trials found, combined into one picture.
+When all 12 trials are averaged together, the summary still sits noticeably above the big rollouts on their own.
 
-::widget forest-plot {"studies": [{"name":"Alvarez 2019","est":-0.38,"lo":-0.61,"hi":-0.15},{"name":"Boateng 2020","est":-0.27,"lo":-0.47,"hi":-0.07},{"name":"Chaudhary 2021","est":-0.15,"lo":-0.56,"hi":0.26},{"name":"Doyle 2021","est":-0.179,"lo":-0.33,"hi":-0.03},{"name":"Eriksen 2022","est":-0.28,"lo":-0.52,"hi":-0.04},{"name":"Fujita 2023","est":-0.27,"lo":-0.54,"hi":0.0},{"name":"Garcia 2023","est":-0.62,"lo":-1.15,"hi":-0.09},{"name":"Hoffmann 2024","est":-0.25,"lo":-0.44,"hi":-0.06},{"name":"Ibarra 2024","est":-0.05,"lo":-0.45,"hi":0.35},{"name":"Jansen 2025","est":-0.073,"lo":-0.5,"hi":0.35}], "xlab": "Standardised mean difference (SMD)", "effect": "SMD"}
-
-Every line above is one trial's own result, and the diamond at the bottom is what all ten combine into. This lesson teaches you to read that whole picture first, a forest plot, and then its cousin built from the same ten trials, a funnel plot, for what each one shows and what neither one can prove.
-
-=== step === concept
-## The study table a forest plot is built from
-
-A forest plot needs exactly three things from every trial: its estimate, the interval around that estimate, and a weight that says how much the trial should count once all ten get combined.
-
-The interval comes straight from the trial's own standard error, se: the usual 95% interval is the estimate plus or minus 1.96 times se. So the narrower a trial's interval, the smaller its se, and the more precisely that trial pinned its number down.
-
-The weight follows directly from that. Weight equals 1 over se squared. A trial with a small se, a precise one, gets a weight far bigger than a trial with a large se, an imprecise one, and the gap between the two can be large.
-
-Look at two of the ten trials that sit at opposite ends. Doyle 2021 ran with 680 people and came back with se = 0.078, a tight interval. Garcia 2023 ran with only 58 and came back with se = 0.268, a wide one.
-
-1 over 0.078 squared is about 164. 1 over 0.268 squared is about 14. So Doyle's result, on its own, counts for roughly twelve times what Garcia's does once the ten trials get pooled, simply because it was measured so much more precisely.
-
-Here is the same arithmetic for all ten trials: first the raw numbers a paper would report, then the same table switched into each trial's share of the total weight, in percent.
-
-::widget styled-table {"cols": ["study","n","smd","weight"], "rows": [["Alvarez 2019",300,-0.38,0.118],["Boateng 2020",400,-0.27,0.157],["Chaudhary 2021",90,-0.15,0.036],["Doyle 2021",680,-0.179,0.257],["Eriksen 2022",255,-0.28,0.1],["Fujita 2023",205,-0.27,0.08],["Garcia 2023",58,-0.62,0.022],["Hoffmann 2024",405,-0.25,0.16],["Ibarra 2024",95,-0.05,0.037],["Jansen 2025",84,-0.073,0.033]], "formats": {"smd":"1dp","weight":"pct"}, "title": "Ten mindfulness trials, raw to formatted", "note": "Weight is the share of the total inverse-variance weight each trial carries."}
-
-Doyle 2021 carries the biggest share of the ten, 25.7%. Garcia 2023 carries the smallest, 2.2%. A big estimate and a big weight are two different things: Garcia's effect looks the most dramatic of the ten, -0.62, but it is also the one the pooled estimate leans on the least.
+Are those small pilots genuinely cutting more waste, or are missing quiet trials tilting the picture?
 
 === step === concept
-## Why is the pooled diamond narrower than any single study?
+## Meet the 12 Cafeteria Trials
 
-Combine all ten weights and you get the pooled estimate: a weighted average where each trial's own estimate counts in proportion to its weight. Its own standard error follows the same logic the single-trial se used, just applied to the total: pooled se equals the square root of 1 over the summed weight.
+Each trial reports a standardized mean difference `g` and its standard error `se`. Positive `g` means fewer standard deviations of food waste per tray compared to usual service, and `0` means no change.
 
-Do that arithmetic for the ten mindfulness trials, and compare the result against the one trial that, on its own, carries more weight than any other.
+The column `students` records total students across both arms of the trial, from 62 in a single small school up to 1,600 across a district rollout. Here are three trials across that range:
+
+| trial | students | g | se |
+| --- | --- | --- | --- |
+| Alder | 1600 | 0.11 | 0.050 |
+| Fern | 360 | 0.18 | 0.106 |
+| Linden | 62 | 0.63 | 0.260 |
+
+Notice the spread already: `Linden` reports an effect nearly six times larger than `Alder`, but its standard error is over five times wider.
+
+=== step === concept
+## Pool the 12 Trials in Base R
+
+Before drawing any plot, pool all 12 trials directly in base R. Here `nrow(d)` counts the 12 rows, and `round()` trims printed decimals so the summary reads cleanly.
 
 ```r
-# Pool all ten trials by inverse-variance weighting, then compare to Doyle's own interval
-studies <- data.frame(
-  study = c("Alvarez 2019","Boateng 2020","Chaudhary 2021","Doyle 2021","Eriksen 2022",
-            "Fujita 2023","Garcia 2023","Hoffmann 2024","Ibarra 2024","Jansen 2025"),
-  est = c(-0.38,-0.27,-0.15,-0.179,-0.28,-0.27,-0.62,-0.25,-0.05,-0.073),
-  se  = c(0.115,0.100,0.210,0.078,0.125,0.140,0.268,0.099,0.205,0.218)
+# Pool the 12 cafeteria trials with fixed-effect weights and compute tau2
+d <- data.frame(
+  trial = c("Alder", "Birch", "Cedar", "Dover", "Elmwood", "Fern",
+            "Grove", "Harbor", "Iris", "Juniper", "Kestrel", "Linden"),
+  g  = c(0.11, 0.16, 0.08, 0.21, 0.24, 0.18, 0.36, 0.31, 0.52, 0.46, 0.58, 0.63),
+  se = c(0.050, 0.054, 0.060, 0.067, 0.092, 0.106, 0.125, 0.146, 0.186, 0.207, 0.234, 0.260)
 )
-
-studies$weight <- 1 / studies$se^2
-
-pooled_est <- sum(studies$weight * studies$est) / sum(studies$weight)
-pooled_se  <- sqrt(1 / sum(studies$weight))
-pooled_ci  <- pooled_est + c(-1, 1) * qnorm(0.975) * pooled_se
-
-round(c(pooled = pooled_est, se = pooled_se, lo = pooled_ci[1], hi = pooled_ci[2]), 3)
-#> pooled     se     lo     hi 
-#> -0.246  0.040 -0.324 -0.169 
-
-doyle_ci <- studies$est[studies$study == "Doyle 2021"] +
-  c(-1, 1) * qnorm(0.975) * studies$se[studies$study == "Doyle 2021"]
-round(doyle_ci, 3)
-#> [1] -0.332 -0.026
+w_fe  <- 1 / d$se^2
+mu_fe <- sum(w_fe * d$g) / sum(w_fe)
+Q     <- sum(w_fe * (d$g - mu_fe)^2)
+C     <- sum(w_fe) - sum(w_fe^2) / sum(w_fe)
+tau2  <- max(0, (Q - (nrow(d) - 1)) / C)
+I2    <- max(0, (Q - (nrow(d) - 1)) / Q) * 100
+c(mu_fe = round(mu_fe, 4), Q = round(Q, 2), tau2 = round(tau2, 5), I2 = round(I2, 1))
+#>    mu_fe        Q     tau2       I2
+#>  0.17940 19.46000  0.00611 43.50000
 ```
 
-The pooled estimate comes out to -0.246, with a 95% interval of -0.324 to -0.169. Doyle 2021 on its own, even carrying the single biggest weight of the ten, only manages -0.332 to -0.026, a wider interval than the pooled one. Combining ten trials buys more precision than even the best-measured trial has by itself, because the pooled se draws on the sum of all ten weights, not just the biggest one.
-
-=== step === widget
-## Reading the forest plot: the line, the null, and what it cannot show
-
-You now have every piece a forest plot uses: an estimate, an interval sized by precision, and a pooled diamond. Put them together and read the whole picture.
-
-The dashed vertical line marks zero, no difference between the mindfulness group and the group that did not take part. Statisticians call that zero point the null. A trial's own line crosses the null whenever its interval reaches both sides of zero: that trial, on its own, cannot rule out no effect at all.
-
-Look for exactly that below. Ibarra 2024's own line stretches across the null, and so does Jansen 2025's. Every other trial's line sits entirely on the side that favours mindfulness, and so does the pooled diamond at the bottom, even though two of the ten trials it is built from individually touch zero.
-
-::widget forest-plot {"studies": [{"name":"Alvarez 2019","est":-0.38,"lo":-0.61,"hi":-0.15},{"name":"Boateng 2020","est":-0.27,"lo":-0.47,"hi":-0.07},{"name":"Chaudhary 2021","est":-0.15,"lo":-0.56,"hi":0.26},{"name":"Doyle 2021","est":-0.179,"lo":-0.33,"hi":-0.03},{"name":"Eriksen 2022","est":-0.28,"lo":-0.52,"hi":-0.04},{"name":"Fujita 2023","est":-0.27,"lo":-0.54,"hi":0.0},{"name":"Garcia 2023","est":-0.62,"lo":-1.15,"hi":-0.09},{"name":"Hoffmann 2024","est":-0.25,"lo":-0.44,"hi":-0.06},{"name":"Ibarra 2024","est":-0.05,"lo":-0.45,"hi":0.35},{"name":"Jansen 2025","est":-0.073,"lo":-0.5,"hi":0.35}], "nullAt": 0, "xlab": "Standardised mean difference (SMD)", "effect": "SMD"}
-
-That is the full reading. A box's size is a trial's weight. A line's position against the null tells you whether that one trial, alone, found a clear effect. The diamond is every trial's weight combined into one answer.
-
-But look at what the picture cannot tell you. It cannot tell you whether these ten trials are a fair sample of every mindfulness trial that was actually run, and it cannot tell you why trials disagree as much as they do, Alvarez 2019's -0.38 against Chaudhary 2021's -0.15.
-
-=== step === quiz
-## Quick check: reading box size and the null line
-::prose-only a one-question check on the weight table and the null-line reading already shown
-
-::quiz {"correct": 1, "gate": true, "difficulty": "beginner"}
-- Doyle 2021 carries the most weight of the ten, because its interval is the narrowest of all ten (se = 0.078), and Ibarra 2024's own line crosses the null even though the pooled diamond, built from all ten weights, does not. ::ok Right. A box's size comes from a trial's weight, 1 over se squared, and Doyle's narrow interval earns it the biggest box on the plot. Ibarra's own line stretching across zero just means that one trial, alone, could not rule out no effect, but the pooled diamond draws on all ten weights together and lands clear of zero.
-- Garcia 2023 carries the most weight of the ten, because its estimate, -0.62, is the biggest of the ten. ::no
-- The pooled diamond also crosses the null, because two of the ten trials, Ibarra 2024 and Jansen 2025, individually do. ::no A box's size tracks a trial's weight, not how big its estimate looks. Garcia 2023's estimate is the biggest of the ten, but its interval is also the widest, so it carries the smallest weight, only 2.2%. And a trial whose own line crosses the null does not force the pooled diamond to cross it too: pooling combines the weight of all ten trials, and the eight that clearly avoid zero outweigh the two that do not.
+The fixed-effect average `mu_fe` lands at `0.1794` (about `0.18`). With `Q = 19.46` across `11` degrees of freedom, roughly `43.5%` of the visible variation exceeds pure sampling noise, giving a between-trial variance of `tau2 = 0.00611`.
 
 === step === concept
-## From one scatter to the funnel plot
+## Compare Fixed-Effect and Random-Effects Weights
 
-Here is a different way to look at the same ten numbers. Instead of a line for each trial, plot every trial's own standard error against its own estimate, one point per trial.
+Now plug `tau2 = 0.00611` into the random-effects weight `w_re <- 1 / (d$se^2 + tau2)` and turn both weight vectors into percentages summing to 100.
 
-::widget chart-plotter {"data": [{"x":0.115,"y":-0.38},{"x":0.1,"y":-0.27},{"x":0.21,"y":-0.15},{"x":0.078,"y":-0.179},{"x":0.125,"y":-0.28},{"x":0.14,"y":-0.27},{"x":0.268,"y":-0.62},{"x":0.099,"y":-0.25},{"x":0.205,"y":-0.05},{"x":0.218,"y":-0.073}], "geoms": ["point"], "x": "standard error", "y": "SMD"}
+Index `1:4` grabs the 4 largest trials (`Alder` through `Dover`), and `8:12` grabs the 5 smallest (`Harbor` through `Linden`).
 
-Press Run and look at where the points land. The imprecise trials, the ones with a large se, scatter across a wide range of estimates, both close to zero and far from it. The precise trials, the ones with a small se, cluster more tightly. There is no strong slope running through the cloud: the correlation between se and estimate here comes out to about -0.14, close to no linear relationship at all.
+```r
+# Compare fixed-effect and random-effects weight shares across trial sizes
+d <- data.frame(
+  trial = c("Alder", "Birch", "Cedar", "Dover", "Elmwood", "Fern",
+            "Grove", "Harbor", "Iris", "Juniper", "Kestrel", "Linden"),
+  g  = c(0.11, 0.16, 0.08, 0.21, 0.24, 0.18, 0.36, 0.31, 0.52, 0.46, 0.58, 0.63),
+  se = c(0.050, 0.054, 0.060, 0.067, 0.092, 0.106, 0.125, 0.146, 0.186, 0.207, 0.234, 0.260)
+)
+tau2  <- 0.00611
+w_fe  <- 1 / d$se^2
+w_re  <- 1 / (d$se^2 + tau2)
+wt_fe <- 100 * w_fe / sum(w_fe)
+wt_re <- 100 * w_re / sum(w_re)
+c(large_fe = round(sum(wt_fe[1:4]), 1), large_re = round(sum(wt_re[1:4]), 1),
+  small_fe = round(sum(wt_fe[8:12]), 1), small_re = round(sum(wt_re[8:12]), 1))
+#> large_fe large_re small_fe small_re
+#>     75.5     59.9      8.0     15.7
+```
 
-That is exactly what you would expect if nothing but sampling error were spreading these trials out: a trial's precision should have nothing to do with how big its estimate happens to be. Stand this scatter on its side, with se increasing as you go down the page instead of across it, and you get the second picture this lesson teaches: the funnel plot.
-
-=== step === widget
-## How to read a symmetric funnel plot
-
-A funnel plot takes that same scatter and turns it into a reading tool. Standard error runs down the page, so the most precise trials sit near the top and the least precise ones spread out along the wide bottom. A vertical line marks the pooled estimate, and a dashed funnel around it marks where 95% of trials should fall if sampling error alone is spreading them out.
-
-Here are the same ten mindfulness trials, drawn this way.
-
-::widget funnel-plot {"studies": [{"name":"Alvarez 2019","est":-0.38,"se":0.115},{"name":"Boateng 2020","est":-0.27,"se":0.1},{"name":"Chaudhary 2021","est":-0.15,"se":0.21},{"name":"Doyle 2021","est":-0.179,"se":0.078},{"name":"Eriksen 2022","est":-0.28,"se":0.125},{"name":"Fujita 2023","est":-0.27,"se":0.14},{"name":"Garcia 2023","est":-0.62,"se":0.268},{"name":"Hoffmann 2024","est":-0.25,"se":0.099},{"name":"Ibarra 2024","est":-0.05,"se":0.205},{"name":"Jansen 2025","est":-0.073,"se":0.218}], "xlab": "Standardised mean difference (SMD)", "showFunnel": true}
-
-The cloud sits roughly evenly on both sides of the pooled line, -0.246, with no obvious empty corner. That symmetry is the whole point: when nothing but ordinary sampling error separates trials, a funnel plot looks like this one, a cloud balanced around the centre, wide at the bottom and narrow at the top.
-
-=== step === widget
-## What a gap in the funnel plot can and cannot prove
-
-Now take away two trials and look again. Ibarra 2024 and Jansen 2025 are two of the smaller trials of the ten, and the two whose own estimates sit closest to zero, barely favouring mindfulness at all.
-
-Redraw the funnel plot with only the remaining eight trials, and mark where those two missing trials would have sat as hollow points.
-
-::widget funnel-plot {"studies": [{"name":"Alvarez 2019","est":-0.38,"se":0.115},{"name":"Boateng 2020","est":-0.27,"se":0.1},{"name":"Chaudhary 2021","est":-0.15,"se":0.21},{"name":"Doyle 2021","est":-0.179,"se":0.078},{"name":"Eriksen 2022","est":-0.28,"se":0.125},{"name":"Fujita 2023","est":-0.27,"se":0.14},{"name":"Garcia 2023","est":-0.62,"se":0.268},{"name":"Hoffmann 2024","est":-0.25,"se":0.099}], "missing": [{"est":-0.05,"se":0.205},{"est":-0.073,"se":0.218}], "xlab": "Standardised mean difference (SMD)", "showFunnel": true}
-
-A gap opens up on the side nearest zero, right where Ibarra 2024 and Jansen 2025 used to sit. And the pooled estimate, built from only the remaining eight, shifts from -0.246 to -0.260, moving further from zero because the two weakest results are no longer part of it.
-
-This is the shape publication bias would leave: small trials with results too weak or too null to interest a journal, missing from the picture. But a gap like this, on its own, cannot prove that is what happened. The same gap can also appear when trials genuinely differ from each other, heterogeneity rather than suppression, so a gap is a reason to look closer, not a verdict on its own.
+Under fixed-effect weights, the 4 large rollouts hold `75.5%` of the total weight and the 5 small pilots hold just `8.0%`. Adding `tau2` trims the large share to `59.9%` and nearly doubles the small pilots' share from `8.0%` to `15.7%`.
 
 === step === quiz
-## Quick check: reading precision on both pictures
-::prose-only a one-question check synthesising the forest and funnel readings already shown
+## Check: Where Does the Random-Effects Pool Go?
 
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- The gap is consistent with publication bias, small trials with weak results going unpublished, but it does not by itself prove that happened, since trials genuinely differing from each other can open the same kind of gap. ::ok Right. A funnel plot's gap is a shape, and more than one cause can produce that shape. Suppressed null results is one of them. Ordinary heterogeneity, trials that truly do not all estimate the same effect, is another, and the picture alone cannot tell you which one you are looking at.
-- The gap proves the two missing trials were rejected by journals for reporting a null result. ::no
-- The gap proves a random-effects model is needed in place of a fixed-effect one. ::no A gap in a funnel plot is a shape consistent with more than one cause. It does not identify which cause produced it, so it cannot prove the missing trials were specifically rejected for a null result, and it says nothing about which pooling model the remaining trials need either. Both of those are separate questions a picture alone cannot settle.
+Remember the fixed-effect average is `mu_fe = 0.18`. The 4 largest trials cluster around `0.14`, and the 5 smallest pilots cluster around `0.50`. Adding `tau2 = 0.00611` lifts the 5 smallest pilots' share of weight from `8.0%` to `15.7%`.
+
+::predict {"correct":1, "gate":true, "code":"sum(w_re * d$g) / sum(w_re)", "ok":"Yes. Giving the high-effect small pilots nearly twice as much weight pulls the random-effects average up from 0.18 to about 0.22.", "no":"Track which group gained weight share: the 5 small pilots average 0.50 and moved from 8.0% to 15.7%."}
+- It moves higher than 0.18 (closer to 0.22) because small pilots gain weight.
+- It stays equal to 0.18 because every trial is still included.
+- It drops below 0.18 (closer to 0.14) because large rollouts still hold 59.9%.
+::hint Compare the 5 small pilots (mean g = 0.50) against the 4 large rollouts (mean g = 0.14).
+::hint Adding tau2 flattens the weight gap between small and large trials.
+
+=== step === concept
+## Why Square Area Matters More Than Side Length
+
+To inspect how `mu_re` combines all 12 trials, a **forest plot** draws one horizontal line per trial showing its point estimate, its 95% CI whisker, and a square sized by weight. That visual shortcut breaks if the square's side length grows straight with weight.
+
+<img src="www/lesson-diagrams/Reading-a-Forest-Plot-and-a-Funnel-Plot/square-area-scaling.webp" alt="Three bottom-left-aligned square trays: a small amber cell inside a 3x3 emerald grid, inside a vast dashed kraft tan square" data-caption="Emerald matches weight scaling (3x side, about 9x amber area); dashed tan shows an 8.6x side inflating area to 74x." class="lesson-intuition-img">
+
+Preview the biggest trial (`Alder`, `wt_re = 16.4%`) against the smallest (`Linden`, `wt_re = 1.9%`), both computed in full on the next slide:
+
+- True weight ratio: `16.4 / 1.9 = 8.6`, so `Alder` carries about `8.6` times as much weight.
+- If you drew `Alder`'s side `8.6` times wider, its area (`side * side`) would explode to `8.6 * 8.6 = 74` times larger.
+- If you draw each side proportional to `sqrt(wt_re)`, then `sqrt(16.4) = 4.05` vs `sqrt(1.9) = 1.38`, a side ratio of `2.93`, so the area ratio is `2.93 * 2.93 = 8.6`.
+
+**In a forest plot, square area is proportional to weight**, which means side length scales with `sqrt(weight)`.
+
+=== step === concept
+## Compute Every Forest-Plot Coordinate
+
+Next, compute the four numbers needed for every row of a random-effects forest plot: point estimate `g`, lower and upper 95% confidence ends (`lo`, `hi`), and weight share `wt_pct`, plus the relative square side `side_rel = sqrt(wt_pct)`.
+
+Here `qnorm(0.975)` returns `1.96`, the standard normal cutoff for a two-sided 95% interval, and `row.names = FALSE` hides row index numbers when printing.
+
+```r
+# Compute every row coordinate and the pooled random-effects estimate
+d <- data.frame(
+  trial = c("Alder", "Birch", "Cedar", "Dover", "Elmwood", "Fern", "Grove", "Harbor", "Iris", "Juniper", "Kestrel", "Linden"),
+  g  = c(0.11, 0.16, 0.08, 0.21, 0.24, 0.18, 0.36, 0.31, 0.52, 0.46, 0.58, 0.63),
+  se = c(0.050, 0.054, 0.060, 0.067, 0.092, 0.106, 0.125, 0.146, 0.186, 0.207, 0.234, 0.260)
+)
+z <- qnorm(0.975); tau2 <- 0.00611
+w_re <- 1 / (d$se^2 + tau2); wt_re <- 100 * w_re / sum(w_re)
+mu_re <- sum(w_re * d$g) / sum(w_re); se_re <- sqrt(1 / sum(w_re))
+out <- data.frame(trial = d$trial, g = d$g, lo = round(d$g - z * d$se, 2),
+                  hi = round(d$g + z * d$se, 2), wt_pct = round(wt_re, 1), side_rel = round(sqrt(wt_re), 2))
+print(out, row.names = FALSE)
+round(c(mu_re = mu_re, lo = mu_re - z * se_re, hi = mu_re + z * se_re), 2)
+#>    trial    g    lo   hi wt_pct side_rel
+#>    Alder 0.11  0.01 0.21   16.4     4.05
+#>    Birch 0.16  0.05 0.27   15.6     3.96
+#>    Cedar 0.08 -0.04 0.20   14.5     3.81
+#>    Dover 0.21  0.08 0.34   13.3     3.65
+#>  Elmwood 0.24  0.06 0.42    9.7     3.11
+#>     Fern 0.18 -0.03 0.39    8.1     2.85
+#>    Grove 0.36  0.12 0.60    6.5     2.55
+#>   Harbor 0.31  0.02 0.60    5.2     2.27
+#>     Iris 0.52  0.16 0.88    3.5     1.86
+#>  Juniper 0.46  0.05 0.87    2.9     1.70
+#>  Kestrel 0.58  0.12 1.04    2.3     1.52
+#>   Linden 0.63  0.12 1.14    1.9     1.38
+#> mu_re    lo    hi
+#>  0.22  0.14  0.29
+```
+
+Two trials cross zero: `Cedar` spans `[-0.04, 0.20]` and `Fern` spans `[-0.03, 0.39]`. All 5 smallest trials (`Harbor` to `Linden`) sit completely above `0`, pulling the pooled random-effects summary up to `0.22` with 95% CI `[0.14, 0.29]`.
+
+=== step === concept
+## Read the Annotated Forest Plot
+
+Every number from the table now maps to one mark on the forest plot below, ordered from largest trial at the top to smallest pilot at the bottom.
+
+<img src="www/lesson-diagrams/Reading-a-Forest-Plot-and-a-Funnel-Plot/forest-plot-annotated.svg" alt="Annotated random-effects forest plot of 12 cafeteria food-waste trials showing area-proportional squares, 95 percent confidence whiskers, vertical line of no effect at 0, pooled diamond at 0.22 from 0.14 to 0.29, and dashed 95 percent prediction interval from 0.02 to 0.41" class="lesson-diagram">
+
+Read all six quantitative elements from top to bottom:
+
+- **Square center:** the trial's point estimate `g`.
+- **Horizontal whiskers:** the 95% confidence interval `[lo, hi]` spanning `g - 1.96 * se` to `g + 1.96 * se`.
+- **Square area:** the random-effects weight share `wt_pct` (so `Alder` covers `8.6` times more area than `Linden`).
+- **Dashed vertical line at zero:** the line of no effect; `Cedar` and `Fern` cross it.
+- **Pooled diamond:** centered at `mu_re = 0.22`, with left and right tips at the 95% CI `[0.14, 0.29]`.
+- **Dashed green horizontal bar (95% prediction interval):** spans `[0.02, 0.41]` beyond the pooled diamond, showing where a new cafeteria's true effect could land (verified shortly).
+
+Notice the diagonal drift right away: as the squares shrink toward the bottom, they march steadily to the right.
+
+=== step === quiz
+## Check: Match Square Width to Weight
+
+Suppose `Linden` (`wt_re = 1.9%`) is drawn as a square `10` pixels wide, and `Alder` holds `wt_re = 16.4%` (roughly `8.6` times as much weight).
+
+::slider-guess {"gate":true, "min":10, "max":90, "step":1, "start":50, "answer":29, "tol":3, "label":"How wide (in pixels) should Alder's square be so its area is 8.6x Linden's area?", "unit":" px", "ok":"Spot on. Side length scales with sqrt(8.6), which is about 2.93, giving roughly 29 pixels wide.", "no":"If you used 86 px, the area would be 74x larger instead of 8.6x. Multiply 10 by sqrt(16.4 / 1.9)."}
+::hint Square area equals width times width, so take the square root of the weight ratio.
+::hint sqrt(8.6) is just under 3, so Alder should be just under 30 pixels wide.
+
+=== step === concept
+## Pooled Diamond vs Study Spread
+
+Back on the forest plot, the green pooled diamond (`[0.14, 0.29]`) looks strikingly tight compared with the single-trial whiskers above it. Check those three widths side by side in R across all `k = 12` trials.
+
+Here `qt(0.975, df = 10)` returns the wider t cutoff (`2.23`) for a 95% prediction interval with `k - 2 = 10` degrees of freedom, and `c(-1, 1)` multiplies the margin once negatively and once positively to give both endpoints in one line.
+
+```r
+# Compare pooled 95% diamond width, single-study width, and 95% prediction interval
+d_se <- c(0.050, 0.054, 0.060, 0.067, 0.092, 0.106, 0.125, 0.146, 0.186, 0.207, 0.234, 0.260)
+d_g  <- c(0.11, 0.16, 0.08, 0.21, 0.24, 0.18, 0.36, 0.31, 0.52, 0.46, 0.58, 0.63)
+tau2  <- 0.00611
+w_re  <- 1 / (d_se^2 + tau2)
+mu_re <- sum(w_re * d_g) / sum(w_re)
+se_re <- sqrt(1 / sum(w_re))
+ci    <- mu_re + c(-1, 1) * qnorm(0.975) * se_re
+pi    <- mu_re + c(-1, 1) * qt(0.975, df = 10) * sqrt(tau2 + se_re^2)
+round(c(diamond_w = ci[2] - ci[1], linden_w = 2 * qnorm(0.975) * 0.260,
+        pi_lo = pi[1], pi_hi = pi[2], pi_w = pi[2] - pi[1]), 2)
+#> diamond_w  linden_w     pi_lo     pi_hi      pi_w
+#>      0.15      1.02      0.02      0.41      0.39
+```
+
+| Interval | Range | Width | What it describes |
+| --- | --- | --- | --- |
+| Pooled diamond (95% CI) | `[0.14, 0.29]` | `0.15` | Uncertainty about the average effect |
+| 95% prediction interval | `[0.02, 0.41]` | `0.39` | True effect expected in a new cafeteria |
+| Linden single trial (95% CI) | `[0.12, 1.14]` | `1.02` | Noisy estimate from just 62 students |
+
+The pooled diamond is nearly seven times narrower than `Linden`'s whisker, because combining 12 trials sharply reduces average uncertainty. Never confuse a tight diamond with tight consistency across future schools: the 95% prediction interval (`0.39` wide) is over twice as wide as the diamond.
+
+=== step === quiz
+## Check: Match Each Forest-Plot Element
+
+Pair each visual mark on a random-effects forest plot with the exact quantity it encodes.
+
+::match {"gate":true, "prompt":"Match each visual part to what it shows.", "pairs":[["Square center","Single trial effect estimate g"],["Whisker endpoints","Single trial 95% confidence interval"],["Square area","Random-effects weight share"],["Pooled diamond width","95% CI for the mean effect"],["Dashed line at 0","No waste difference vs usual service"]], "ok":"All five matched. Every mark on a forest plot maps cleanly to one exact number in R.", "no":"Check whether a mark describes one trial, the combined mean, or the zero reference."}
+::hint Whiskers span one trial's uncertainty; the diamond spans the pooled mean's uncertainty.
+::hint Area reflects weight w_re, while the center mark records g itself.
 
 === step === tryit
-## Your turn: place a new study on both plots
+## Try It: Compute Random-Effects Weight Shares
 
-Suppose an eleventh trial reports an SMD of -0.30 with a standard error of 0.19. Work out its weight the same way every other trial's weight was worked out in this lesson, 1 over se squared, and compare it to two trials already in the table from earlier: Boateng 2020 at 100, and Chaudhary 2021 at 22.68.
+Complete the two blanks to compute each trial's random-effects weight `w_re` (using `d$se`, `tau2`, and parentheses so the entire variance sits in the denominator) and its percentage weight share `wt_re` summing to 100.
+
+Your code should print `16.4  1.9` for `Alder` and `Linden`.
 
 ```r
-# A new trial: SMD = -0.30, se = 0.19
-se_new <- 0.19
-
-# Compute its weight the same way as every other trial: 1 over se squared.
-# Then compare it to Boateng 2020 (100) and Chaudhary 2021 (22.68).
+# Compute random-effects weights and percentage shares for Alder and Linden
+d <- data.frame(
+  trial = c("Alder", "Birch", "Cedar", "Dover", "Elmwood", "Fern",
+            "Grove", "Harbor", "Iris", "Juniper", "Kestrel", "Linden"),
+  g  = c(0.11, 0.16, 0.08, 0.21, 0.24, 0.18, 0.36, 0.31, 0.52, 0.46, 0.58, 0.63),
+  se = c(0.050, 0.054, 0.060, 0.067, 0.092, 0.106, 0.125, 0.146, 0.186, 0.207, 0.234, 0.260)
+)
+tau2  <- 0.00611
+w_re  <- ____
+wt_re <- ____
+round(wt_re[c(1, 12)], 1)
 ```
-::check {"regex": "1\\s*/\\s*se_new\\s*\\^\\s*2", "gate": true, "difficulty": "intermediate", "ok": "Right, about 27.7. That sits between Chaudhary 2021's 22.68 and Boateng 2020's 100, so this trial would draw a mid-sized box on the forest plot and land at a mid height on the funnel plot, neither among the most precise nor the least.", "no": "Use the same formula every weight in this lesson used: 1 over se squared, with se_new in place of se. Then compare the number you get to Boateng 2020's 100 and Chaudhary 2021's 22.68."}
+
+::check {"regex":"^(?=[\\s\\S]*\\bw_re\\b)(?=[\\s\\S]*\\bwt_re\\b)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:w_re|wt_re|tau2|d|sum|round|c|data\\.frame)[ \\t]*\\x5B+[^\\n\\x5D]*\\x5D+[ \\t]*(?:<-|=)(?![=])|d[ \\t]*\\$[A-Za-z0-9_.]+(?:[ \\t]*\\x5B+[^\\n\\x5D]*\\x5D+)?[ \\t]*(?:<-|=)(?![=])|(?:sum|round|data\\.frame)[ \\t]*(?:<-|=)(?![=])|d[ \\t]*(?:<-|=)(?![=])(?![ \\t]*data\\.frame[ \\t]*[(]\\s*trial\\b)|tau2[ \\t]*(?:<-|=)(?![=])(?![ \\t]*0\\.006110*\\b)))(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(d|tau2|w_re|wt_re)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:wt_re[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bw_re\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*w_re[ \\t]*(?:<-|=)(?![=])|w_re[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\btau2\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*tau2[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*w_re[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*)?(?:1[ \\t]*/[ \\t]*[(][ \\t]*(?:(?:[(][ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se))[ \\t]*[)]|(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)))[ \\t]*\\+[ \\t]*tau2|tau2[ \\t]*\\+[ \\t]*(?:[(][ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se))[ \\t]*[)]|(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se))))[ \\t]*[)]|[(][ \\t]*(?:(?:[(][ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se))[ \\t]*[)]|(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)))[ \\t]*\\+[ \\t]*tau2|tau2[ \\t]*\\+[ \\t]*(?:[(][ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se))[ \\t]*[)]|(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)[ \\t]*(?:(?:\\^|\\*\\*)[ \\t]*2|\\*[ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se))))[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*(?:[(][ \\t]*-1[ \\t]*[)]|-1))(?:[ \\t]*[)])?[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*wt_re[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*)?(?:100(?:\\.0+)?\\b[ \\t]*\\*[ \\t]*(?:[(][ \\t]*w_re[ \\t]*/[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*w_re[ \\t]*[)][ \\t]*[)]|w_re[ \\t]*/[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*w_re[ \\t]*[)])|(?:[(][ \\t]*w_re[ \\t]*/[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*w_re[ \\t]*[)][ \\t]*[)]|w_re[ \\t]*/[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*w_re[ \\t]*[)])[ \\t]*\\*[ \\t]*100(?:\\.0+)?\\b|(?:[(][ \\t]*100(?:\\.0+)?\\b[ \\t]*/[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*w_re[ \\t]*[)][ \\t]*[)]|100(?:\\.0+)?\\b[ \\t]*/[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*w_re[ \\t]*[)])[ \\t]*\\*[ \\t]*w_re|w_re[ \\t]*\\*[ \\t]*(?:[(][ \\t]*100(?:\\.0+)?\\b[ \\t]*/[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*w_re[ \\t]*[)][ \\t]*[)]|100(?:\\.0+)?\\b[ \\t]*/[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*w_re[ \\t]*[)])|(?:[(][ \\t]*(?:100(?:\\.0+)?\\b[ \\t]*\\*[ \\t]*w_re|w_re[ \\t]*\\*[ \\t]*100(?:\\.0+)?\\b)[ \\t]*[)]|100(?:\\.0+)?\\b[ \\t]*\\*[ \\t]*w_re|w_re[ \\t]*\\*[ \\t]*100(?:\\.0+)?\\b)[ \\t]*/[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*w_re[ \\t]*[)])(?:[ \\t]*[)])?[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[^()#]*(?:(?:#[^\\n]*|[(][^()#]*(?:[(][^()#]*(?:[(][^()#]*(?:[(][^()#]*[)][^()#]*)*[)][^()#]*)*[)][^()#]*)*[)])[^()#]*)*$","gate":true,"ok":"Exact match. Parentheses around d$se^2 + tau2 keep the whole variance inside the denominator, and multiplying by 100 turns shares into percentages.","no":"Wrap d$se^2 + tau2 in parentheses after 1 /, then multiply w_re / sum(w_re) by 100 so wt_re sums to 100 percent."}
+::hint Random-effects weight is 1 divided by the sum of d$se^2 and tau2, wrapped in parentheses.
+::hint Percentage share multiplies w_re / sum(w_re) by 100.
 ::solution
 ```r
-# Compute the new trial's weight and round it to one decimal
-weight_new <- 1 / se_new^2
-round(weight_new, 1)
-#> [1] 27.7
+# Compute random-effects weights and percentage shares for Alder and Linden
+d <- data.frame(
+  trial = c("Alder", "Birch", "Cedar", "Dover", "Elmwood", "Fern",
+            "Grove", "Harbor", "Iris", "Juniper", "Kestrel", "Linden"),
+  g  = c(0.11, 0.16, 0.08, 0.21, 0.24, 0.18, 0.36, 0.31, 0.52, 0.46, 0.58, 0.63),
+  se = c(0.050, 0.054, 0.060, 0.067, 0.092, 0.106, 0.125, 0.146, 0.186, 0.207, 0.234, 0.260)
+)
+tau2  <- 0.00611
+w_re  <- 1 / (d$se^2 + tau2)
+wt_re <- 100 * w_re / sum(w_re)
+round(wt_re[c(1, 12)], 1)
+#> [1] 16.4  1.9
 ```
+
+=== step === concept
+## Flip the View: Effect Against Standard Error
+
+The forest plot showed small squares drifting right. To see whether trial precision and effect size move together, build a **funnel plot**: put `g` on the horizontal axis and standard error `se` on the vertical axis, inverted so `se = 0` sits at the top.
+
+First check how wide the expected 95% spread `mu_fe +/- 1.96 * se` grows as `se` increases. The lines center on `mu_fe = 0.1794`, assuming zero between-trial variance, meaning one shared true effect across all 12 trials:
+
+```r
+# Check 95% funnel boundaries around mu_fe at three standard errors
+mu_fe  <- 0.1794
+se_ex  <- c(0.05, 0.15, 0.26)
+lo_ex  <- mu_fe - 1.96 * se_ex
+hi_ex  <- mu_fe + 1.96 * se_ex
+data.frame(se = se_ex, lo = round(lo_ex, 2), hi = round(hi_ex, 2),
+           width = round(hi_ex - lo_ex, 2))
+#>     se    lo   hi width
+#> 1 0.05  0.08 0.28  0.20
+#> 2 0.15 -0.11 0.47  0.59
+#> 3 0.26 -0.33 0.69  1.02
+```
+
+At `se = 0.05` (near `Alder`), 95% of sampling scatter fits inside `[0.08, 0.28]`, only `0.20` wide. At `se = 0.26` (like `Linden`), it fans out to `[-0.33, 0.69]`, `1.02` wide.
+
+Plotting `se = 0` at the top turns those two straight lines into a triangle narrow at the top and wide at the bottom, like a tent or inverted funnel.
+
+=== step === concept
+## Read the Funnel Plot and Spot the Gap
+
+Now plot all 12 cafeteria trials inside those exact boundary lines. Notice the vertical center line uses `mu_fe = 0.18`, because the dashed **95% pseudo-CI triangle** (`mu_fe +/- 1.96 * se`) shows where 95% of trials should fall if pure sampling error were the only spread (zero between-trial variance).
+
+<img src="www/lesson-diagrams/Reading-a-Forest-Plot-and-a-Funnel-Plot/funnel-plot-asymmetry.svg" alt="Funnel plot of 12 cafeteria trials showing effect g on the horizontal axis, inverted standard error on the vertical axis, dashed 95 percent pseudo-confidence triangle around mu_fe equal to 0.18, and a shaded empty bottom-left corner with zero small trials" class="lesson-diagram">
+
+All 12 dots sit inside the dashed triangle, yet the scatter is starkly lopsided:
+
+- **Top peak** (`se < 0.07`): all 4 large rollouts cluster tightly between `0.08` and `0.21`.
+- **Bottom right** (`se > 0.14`, `g > 0.30`): all 5 small pilots crowd the right side.
+- **Bottom left (shaded amber):** zero small trials appear on this side. The amber edge ends at `g = 0.22`, matching the random-effects pooled center `mu_re = 0.22`, while the funnel center line uses `mu_fe = 0.18`. At `Linden`'s `se = 0.26` the left edge is `-0.33`, and the vertical axis continues down to `se = 0.30` (`-0.41`).
+
+That lopsided gap is **funnel asymmetry**, the visual signature of **small-study effects**: smaller trials systematically report different effects than larger trials.
+
+=== step === quiz
+## Check: Funnel Anatomy
+
+Fill in each blank to describe how a standard funnel plot is arranged and what a missing corner flags.
+
+::fill-blank {"gate":true, "prompt":"In a standard funnel plot, the largest trials sit near the ___ because the vertical axis plots ___ with 0 at the top. An empty bottom-left corner flags ___.", "blanks":["peak","standard error","small-study effects"], "bank":["peak","base","standard error","sample size","small-study effects","zero heterogeneity"], "ok":"Exactly right. Inverted standard error puts precise trials at the top peak, and an empty corner flags small-study effects without naming one cause.", "no":"Think about where se = 0 sits vertically, and recall the broader name for small trials disagreeing with large ones."}
+::hint Large trials have tiny standard errors, and 0 sits at the top of the inverted vertical axis.
+::hint The empty corner signals small-study effects rather than proving a single cause.
+
+=== step === concept
+## Explore Effect vs Precision Interactively
+
+Flipping standard error upside down to **precision** (`1 / se`) keeps large trials at the top and small pilots at the bottom while making the vertical axis increase upward from 0: `Alder` sits at the top (`1 / 0.050 = 20.0`) and `Linden` sits at the bottom (`1 / 0.260 = 3.85`).
+
+Switching from `se` to nonlinear `1 / se` bends the funnel edges, so focus on the downward slant rather than straight sides.
+
+Look at the 12 dots colored by trial size (large in green, medium in blue, small in amber). The upper-right correlation `r = -0.88` summarizes how `g` falls as precision rises (a visual clue, not a formal test).
+
+Click **Run this chart**, then compare where the green large trials cluster horizontally against the amber small pilots.
+
+::widget chart-plotter {"data":[{"x":0.11,"y":20,"fill":"large"},{"x":0.16,"y":18.52,"fill":"large"},{"x":0.08,"y":16.67,"fill":"large"},{"x":0.21,"y":14.93,"fill":"large"},{"x":0.24,"y":10.87,"fill":"medium"},{"x":0.18,"y":9.43,"fill":"medium"},{"x":0.36,"y":8,"fill":"medium"},{"x":0.31,"y":6.85,"fill":"small"},{"x":0.52,"y":5.38,"fill":"small"},{"x":0.46,"y":4.83,"fill":"small"},{"x":0.58,"y":4.27,"fill":"small"},{"x":0.63,"y":3.85,"fill":"small"}],"geoms":["point"],"x":"g","y":"precision","code":{"point":"ggplot(trials, aes(x = g, y = precision, color = tier)) +\n  geom_point(size = 3) +\n  labs(x = \"Effect size g\", y = \"Precision (1 / se)\", color = \"Trial size\")"}}
+
+As precision climbs from `3.85` (`Linden`) to `20.0` (`Alder`), the reported effect drops sharply from `0.63` toward `0.11`.
+
+=== step === concept
+## Check Small, Medium, and Large Trials in Base R
+
+Next, quantify the pattern directly by grouping the 12 trials by `students` and comparing each tier's mean effect, mean standard error, and how many trials have a 95% confidence interval completely above `0`.
+
+Here `ifelse()` assigns each trial to a tier: `900+` students as `large`, `250` to `899` as `medium`, and below `250` as `small`. Next, `sum(sub$clears)` counts how many trials clear zero (in R, `TRUE` counts as `1` and `FALSE` as `0`).
+
+Finally, a `for` loop visits each tier in order, and `cat()` prints the text line that `sprintf()` formats.
+
+```r
+# Compare average effect, mean SE, and CI clearance across trial size tiers
+d <- data.frame(
+  trial = c("Alder", "Birch", "Cedar", "Dover", "Elmwood", "Fern", "Grove", "Harbor", "Iris", "Juniper", "Kestrel", "Linden"),
+  students = c(1600, 1400, 1100, 900, 480, 360, 260, 190, 120, 96, 76, 62),
+  g  = c(0.11, 0.16, 0.08, 0.21, 0.24, 0.18, 0.36, 0.31, 0.52, 0.46, 0.58, 0.63),
+  se = c(0.050, 0.054, 0.060, 0.067, 0.092, 0.106, 0.125, 0.146, 0.186, 0.207, 0.234, 0.260)
+)
+d$tier   <- ifelse(d$students >= 900, "large", ifelse(d$students >= 250, "medium", "small"))
+d$clears <- (d$g - qnorm(0.975) * d$se) > 0
+for (tr in c("large", "medium", "small")) {
+  sub <- d[d$tier == tr, ]
+  cat(sprintf("%-6s k=%d  mean_g=%.2f  mean_se=%.2f  clears_0=%d/%d\n", tr, nrow(sub), mean(sub$g), mean(sub$se), sum(sub$clears), nrow(sub)))
+}
+#> large  k=4  mean_g=0.14  mean_se=0.06  clears_0=3/4
+#> medium k=3  mean_g=0.26  mean_se=0.11  clears_0=2/3
+#> small  k=5  mean_g=0.50  mean_se=0.21  clears_0=5/5
+```
+
+The 5 small pilots average `g = 0.50`, which is `0.36` standard deviations higher than the 4 large rollouts (`0.14`). Even more telling: every single small pilot (`5/5`) clears zero, despite having about three and a half times as much noise (`mean_se = 0.21` vs `0.06`).
+
+=== step === quiz
+## Check: Where Does the Funnel Edge Sit?
+
+With `mu_fe = 0.18`, imagine a small single-school pilot with `se = 0.20`.
+
+::slider-guess {"gate":true, "min":0.2, "max":1.0, "step":0.01, "start":0.35, "answer":0.57, "tol":0.04, "label":"What is the upper 95% funnel boundary (mu_fe + 1.96 times se) at se = 0.20?", "unit":"", "ok":"Nice work. 1.96 times 0.20 is 0.39, and adding mu_fe = 0.18 places the upper edge at 0.57.", "no":"Multiply 1.96 by 0.20 first (0.39), then add mu_fe = 0.18."}
+::hint Compute the half-width: 1.96 * 0.20 is just under 0.40.
+::hint Add that half-width to the center line mu_fe = 0.18.
+
+=== step === tryit
+## Try It: Compute the 95% Funnel Boundaries
+
+Complete `lo_fun` and `hi_fun` using `mu_fe`, `1.96` (or `qnorm(0.975)`), and `d$se` to check whether all 12 observed trials lie inside the dashed 95% pseudo-CI triangle.
+
+Your code should print `TRUE`.
+
+```r
+# Compute 95% pseudo-CI funnel limits for all 12 cafeteria trials
+d <- data.frame(
+  trial = c("Alder", "Birch", "Cedar", "Dover", "Elmwood", "Fern",
+            "Grove", "Harbor", "Iris", "Juniper", "Kestrel", "Linden"),
+  g  = c(0.11, 0.16, 0.08, 0.21, 0.24, 0.18, 0.36, 0.31, 0.52, 0.46, 0.58, 0.63),
+  se = c(0.050, 0.054, 0.060, 0.067, 0.092, 0.106, 0.125, 0.146, 0.186, 0.207, 0.234, 0.260)
+)
+w_fe   <- 1 / d$se^2
+mu_fe  <- sum(w_fe * d$g) / sum(w_fe)
+lo_fun <- ____
+hi_fun <- ____
+all(d$g >= lo_fun & d$g <= hi_fun)
+```
+
+::check {"regex":"^(?=[\\s\\S]*\\blo_fun\\b)(?=[\\s\\S]*\\bhi_fun\\b)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:lo_fun|hi_fun|mu_fe|w_fe|z|d|qnorm|all|data\\.frame)[ \\t]*\\x5B+[^\\n\\x5D]*\\x5D+[ \\t]*(?:<-|=)(?![=])|d[ \\t]*\\$[A-Za-z0-9_.]+(?:[ \\t]*\\x5B+[^\\n\\x5D]*\\x5D+)?[ \\t]*(?:<-|=)(?![=])|(?:qnorm|all|sum|data\\.frame)[ \\t]*(?:<-|=)(?![=])|d[ \\t]*(?:<-|=)(?![=])(?![ \\t]*data\\.frame[ \\t]*[(]\\s*trial\\b)|z[ \\t]*(?:<-|=)(?![=])(?![ \\t]*(?:[(][ \\t]*)?(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])(?:[ \\t]*[)])?[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))))(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(d|w_fe|mu_fe|z|lo_fun|hi_fun)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:mu_fe[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bw_fe\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*w_fe[ \\t]*(?:<-|=)(?![=])|lo_fun[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bmu_fe\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*mu_fe[ \\t]*(?:<-|=)(?![=])|hi_fun[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bmu_fe\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*mu_fe[ \\t]*(?:<-|=)(?![=])|lo_fun[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bz\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*z[ \\t]*(?:<-|=)(?![=])|hi_fun[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bz\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*z[ \\t]*(?:<-|=)(?![=])))(?:(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:lo_fun|hi_fun)[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bz\\b)|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*z[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*lo_fun[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*)?(?:mu_fe[ \\t]*-[ \\t]*(?:[(][ \\t]*(?:(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)|(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)[ \\t]*\\*[ \\t]*(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b))[ \\t]*[)]|(?:(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)|(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)[ \\t]*\\*[ \\t]*(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b)))|-[ \\t]*(?:[(][ \\t]*(?:(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)|(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)[ \\t]*\\*[ \\t]*(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b))[ \\t]*[)]|(?:(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)|(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)[ \\t]*\\*[ \\t]*(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b)))[ \\t]*\\+[ \\t]*mu_fe|mu_fe[ \\t]*\\+[ \\t]*[(][ \\t]*-[ \\t]*(?:[(][ \\t]*(?:(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)|(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)[ \\t]*\\*[ \\t]*(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b))[ \\t]*[)]|(?:(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)|(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)[ \\t]*\\*[ \\t]*(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b)))[ \\t]*[)])(?:[ \\t]*[)])?[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*hi_fun[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*)?(?:mu_fe[ \\t]*\\+[ \\t]*(?:[(][ \\t]*(?:(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)|(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)[ \\t]*\\*[ \\t]*(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b))[ \\t]*[)]|(?:(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)|(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)[ \\t]*\\*[ \\t]*(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b)))|(?:[(][ \\t]*(?:(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)|(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)[ \\t]*\\*[ \\t]*(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b))[ \\t]*[)]|(?:(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b)[ \\t]*\\*[ \\t]*(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)|(?:[(][ \\t]*d\\$se[ \\t]*[)]|d\\$se)[ \\t]*\\*[ \\t]*(?:(?:1\\.960*\\b|(?:stats::)?qnorm[ \\t]*[(][ \\t]*0?\\.975[ \\t]*[)])|z\\b)))[ \\t]*\\+[ \\t]*mu_fe)(?:[ \\t]*[)])?[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[^()#]*(?:(?:#[^\\n]*|[(][^()#]*(?:[(][^()#]*(?:[(][^()#]*(?:[(][^()#]*[)][^()#]*)*[)][^()#]*)*[)][^()#]*)*[)])[^()#]*)*$","gate":true,"ok":"Right on. Both boundaries fan out by 1.96 times d$se on each side of mu_fe, and all 12 observed trials lie inside them.","no":"Center both boundaries at mu_fe, subtract 1.96 times d$se for lo_fun, and add 1.96 times d$se for hi_fun."}
+::hint Subtract 1.96 * d$se from mu_fe for the lower boundary.
+::hint Add 1.96 * d$se to mu_fe for the upper boundary.
+::solution
+```r
+# Compute 95% pseudo-CI funnel limits for all 12 cafeteria trials
+d <- data.frame(
+  trial = c("Alder", "Birch", "Cedar", "Dover", "Elmwood", "Fern",
+            "Grove", "Harbor", "Iris", "Juniper", "Kestrel", "Linden"),
+  g  = c(0.11, 0.16, 0.08, 0.21, 0.24, 0.18, 0.36, 0.31, 0.52, 0.46, 0.58, 0.63),
+  se = c(0.050, 0.054, 0.060, 0.067, 0.092, 0.106, 0.125, 0.146, 0.186, 0.207, 0.234, 0.260)
+)
+w_fe   <- 1 / d$se^2
+mu_fe  <- sum(w_fe * d$g) / sum(w_fe)
+lo_fun <- mu_fe - 1.96 * d$se
+hi_fun <- mu_fe + 1.96 * d$se
+all(d$g >= lo_fun & d$g <= hi_fun)
+#> [1] TRUE
+```
+
+=== step === concept
+## Why an Empty Corner Does Not Prove Publication Bias
+
+All 12 trials sit inside `mu_fe +/- 1.96 * se`, yet the bottom-left corner is completely blank and `5/5` small pilots clear zero. It is tempting to declare "publication bias proved," but three very different causes produce the exact same empty corner:
+
+| Possible cause | How it empties the bottom-left corner |
+| --- | --- |
+| Publication bias (file-drawer) | Small pilots with near-zero or negative waste cuts never get written up, erasing those dots from view. |
+| True heterogeneity (dose or fidelity) | Single-school pilots get daily in-person lunch-line coaching; big district rollouts rely on loose posters. Real effects shrink at scale even if every trial is published. |
+| Plain chance | With only 12 trials (and just 5 small ones), uneven clustering can appear purely by luck. |
+
+**An asymmetric funnel plot flags small-study effects; it cannot prove which cause created the gap.**
+
+=== step === concept
+## How to Report This Pair Honestly
+
+Put both plots together so the coordinator can plan realistically instead of promising the `0.50` pilot average district-wide:
+
+- **Lead with size-specific numbers alongside the pool:** report `mu_re = 0.22` (`95% CI [0.14, 0.29]`), while noting the 4 large rollouts average `0.14` and the 5 small pilots average `0.50`.
+- **Describe the funnel shape carefully:** write "asymmetry consistent with small-study effects," not "proven publication bias," and note that both missing null pilots and higher coaching intensity in small schools remain plausible.
+- **Pair the forest plot with its model and prediction interval:** show `tau2 = 0.00611`, random-effects weights `w_re`, and the 95% prediction interval `[0.02, 0.41]` before recommending a district-wide rollout.
+
+=== step === quiz
+## Check: What Can Create an Empty Bottom-Left Corner?
+
+Select every factor that can leave the bottom-left corner of a funnel plot empty.
+
+::multi-select {"correct":[1,2,3], "gate":true, "ok":"Correct. Publication bias, real dose differences between small and large trials, and chance in small collections can all create the exact same gap.", "no":"Look for factors that shift or drop small trials. Proper square scaling only affects a forest plot, not funnel dots."}
+- Unpublished small pilots that found weak or negative waste cuts
+- Stronger hands-on coaching in small single-school pilots than in big district rollouts
+- Random chance across a modest set of only 12 trials
+- Plotting square area proportional to weight in the forest plot
+::hint Ask which causes can happen even when every single trial is published.
+::hint A forest plot choice (square area scaling) never moves dots inside a funnel plot.
+
+=== step === quiz
+## Check: Sequence a Defensible Visual Audit
+
+Put these four steps in the order you just executed to verify the cafeteria evidence.
+
+::reorder {"gate":true, "prompt":"Drag the steps into order from first calculation to final interpretation.", "ok":"Clean sequence. Verify the pooled math first, read both plots on their true scales, then compare subgroups and competing explanations.", "no":"Start with the base R weights and intervals, move through forest then funnel, and end with subgroup checks and competing causes."}
+- Compute fixed-effect and random-effects weights, pooled averages, and 95% intervals
+- Inspect the forest plot for whiskers crossing 0, area-scaled squares, and diamond vs trial spread
+- Plot effect against inverted standard error with 95% funnel boundaries at mu_fe +/- 1.96 * se
+- Compare small vs large trial averages and list competing causes for any funnel gap
+::hint You need the weights and pooled estimates before drawing either plot.
+::hint Interpret the gap only after verifying both plots and checking the tier averages.
 
 === step === concept
 ## References
+::prose-only the sources are text, not a visual
 
-- [Forest plots: trying to see the wood and the trees](https://www.bmj.com/content/322/7300/1479) - Lewis and Clarke (2001), BMJ 322(7300), 1479-1480. A short, practical guide to reading a forest plot box by box.
-- [Bias in meta-analysis detected by a simple, graphical test](https://www.bmj.com/content/315/7109/629) - Egger, Davey Smith, Schneider and Minder (1997), BMJ 315(7109), 629-634. The paper behind using a funnel plot's asymmetry as evidence of bias.
-- [Funnel plots for detecting bias in meta-analysis: guidelines on choice of axis](https://doi.org/10.1016/S0895-4356(01)00377-8) - Sterne and Egger (2001), Journal of Clinical Epidemiology 54(10), 1046-1055. Why standard error, not sample size, belongs on a funnel plot's vertical axis.
-- [Cochrane Handbook for Systematic Reviews of Interventions, chapter 13](https://training.cochrane.org/handbook/current/chapter-13) - the chapter on assessing risk of bias due to missing results, including how to read a funnel plot's limits.
+- [Cochrane Handbook Chapter 13: Assessing risk of bias due to missing evidence in a meta-analysis](https://training.cochrane.org/handbook/current/chapter-13)
+- [Sterne et al. (2011), BMJ: Recommendations for examining and interpreting funnel plot asymmetry in meta-analyses of randomised controlled trials](https://www.bmj.com/content/343/bmj.d4002)
+- [Harrer et al., Doing Meta-Analysis with R, Chapter 6: Forest Plots](https://bookdown.org/MathiasHarrer/Doing_Meta_Analysis_in_R/forest.html)
+- [Harrer et al., Doing Meta-Analysis with R, Chapter 9: Publication Bias](https://bookdown.org/MathiasHarrer/Doing_Meta_Analysis_in_R/pub-bias.html)
 
 === step === complete
-## What these two pictures do for a reader
-::prose-only closing synthesis; the widgets already shown carry the visual weight
+## Forest Plots and Funnel Plots Complete
 
-A forest plot reports an answer. It shows every trial's own estimate and interval, sized by how much each one should count, and combines them into one pooled result you can trust more than any single trial alone.
+You computed and verified every element of a base R random-effects forest plot: point estimates, 95% confidence whiskers, area-proportional weight squares (side proportional to `sqrt(w_re)`), the line of no effect, and the pooled diamond against both individual trial spread and the 95% prediction interval.
 
-A funnel plot checks whether that answer rests on a complete set of trials. A symmetric cloud is consistent with nothing but ordinary sampling error. A gap is a shape worth asking questions about, even though the picture alone cannot answer them.
-
-Together, the two readings are what let you report a pooled result honestly instead of just reporting a number. The next lesson turns that same gap into a formal test, rather than a picture.
+You also built and checked the funnel plot boundaries `mu_fe +/- 1.96 * se`, spotted the empty bottom-left corner, and separated small-study effects from proof of publication bias by testing size tiers and weighing competing explanations like coaching intensity. Formal asymmetry tests and missing-study adjustment methods build directly on the funnel plot you just verified.
