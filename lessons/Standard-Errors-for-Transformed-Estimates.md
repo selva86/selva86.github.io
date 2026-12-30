@@ -1,272 +1,522 @@
 ---
 title: "Estimation and the Bootstrap Lesson 7: The Delta Method for Transformed Estimates"
-catalog_blurb: "Multiply a standard error by a slope to get one for a transformed quantity."
-description: "Learn the delta method, which turns a standard error you already have into one for a transformed quantity, by multiplying it by the transform's slope."
-keywords: "delta method, standard error, Taylor expansion, variance of a transformed estimate, bootstrap, log-odds to probability, logistic regression, R statistics"
+description: "Learn the univariate delta method in base R to approximate standard errors of transformed estimates using analytic or finite-difference slopes, check them against simulation and bootstrap, and diagnose when curvature or flat slopes break the tangent line."
+catalog_blurb: "Estimate standard errors for transformed quantities using local slopes and diagnostics."
 post_type: "LESSON"
 curriculum_id: "4.20.7"
-webr: true
-mathjax: false
-lesson_access: "pro"
 course_id: "res-estimation"
 course_title: "Estimation and the Bootstrap"
 course_lesson: "7"
 course_total: "7"
 course_landing: "Estimation-and-the-Bootstrap-Course.html"
-course_next: ""
 course_prev: "Estimating-Error-by-Leaving-One-Out.html"
+course_next: ""
+webr: true
+mathjax: false
+lesson_access: "pro"
+target_minutes: "12"
 ---
 
 === step === cover
 ## The Delta Method for Transformed Estimates
 
-Often you already have a standard error for one estimate, when what you actually need is the standard error for a function of that estimate. The delta method gets you there without refitting a model.
+<img src="www/lesson-scenes/Standard-Errors-for-Transformed-Estimates.webp" alt="An emerald city express bus rolling along a flat charcoal road that bends sharply upward, with a short amber bracket under the flat start and a tall stretched amber bracket beside the steep rise." class="lesson-scene-img">
 
-Start with a simple example: a coin flipped 40 times lands heads 12 times. The peak of this likelihood curve sits at the estimated chance of heads, and the curve's width gives you the standard error for that estimate directly, without needing a separate formula.
+Nadia manages scheduling for a city express bus route and wants to report its reliability as odds: on-time buses for every late bus. Her route runs on time 80 percent of trips with a standard error of 4 percentage points, putting the odds at 4 to 1.
 
-::widget likelihood-curve {"model": "bern", "n": 40}
+A coworker plugs that 4-point error straight into the odds formula and gets about 0.04. Yet when Nadia checks one standard error below and above 80 percent, the odds swing from about 3.2 to 5.3, roughly one full unit each way, twenty-five times larger.
 
-That standard error is for the chance of heads. Now suppose you need a function of that chance instead, such as its reciprocal or its square. The delta method carries the standard error over to the new quantity using just one number: the slope of the function at your estimate.
-
-=== step === concept
-## Why you cannot just start over
-
-A small online store's support desk logs the waiting gap, in minutes, before each of 40 tickets during one shift. Most gaps last a minute or two, while a few stretch much longer: ticket 23 waited 9.99 minutes after the ticket before it.
-
-Here are all 40 gaps, in arrival order.
-
-```r
-# Log the gap, in minutes, between each of 40 consecutive support tickets
-set.seed(42)
-gaps <- round(rexp(40, rate = 0.5), 2)
-gaps
-#>  [1] 0.40 1.32 0.57 0.08 0.95 2.93 0.63 0.82 2.38 1.43 2.69 4.82 0.19 0.11 2.51
-#> [16] 0.62 0.95 1.24 2.49 0.74 9.73 1.33 9.99 0.45 2.42 1.44 2.62 0.56 0.46 2.57
-#> [31] 1.14 6.04 1.00 0.71 3.51 1.47 0.06 0.70 0.79 3.80
-```
-
-Model those gaps with an exponential distribution, the standard choice for waiting times between events. Its sole parameter is the arrival rate, lambda, measured in tickets per minute, and the usual estimate is one over the mean gap. Compute that estimate and its standard error.
-
-```r
-# Estimate the ticket arrival rate and its standard error
-lambda_hat <- 1 / mean(gaps)
-se_lambda <- lambda_hat / sqrt(40)
-round(lambda_hat, 4)
-#> [1] 0.5085
-round(se_lambda, 4)
-#> [1] 0.0804
-```
-
-The estimated rate, lambda_hat, is 0.5085 tickets per minute, with a standard error, se_lambda, of 0.0804. That standard error tells you how much lambda_hat would typically shift from one 40-ticket shift to another. The formula used here, lambda_hat over the square root of n, is the standard asymptotic (large-sample) formula for an exponential rate, and it gives the same plug-in standard error you would read from the curvature of its log-likelihood.
-
-Management did not ask for tickets per minute, though. They want the mean wait in minutes between tickets, which is 1 over lambda_hat. Flipping the rate gives you that estimate right away, but it does not hand you its standard error.
-
-In principle, you could start over and derive a brand-new standard error formula for the mean wait from scratch, just as se_lambda was derived for the rate. For this specific transform a clean formula happens to exist, and you will check it shortly. Most functions of an estimate have no such shortcut, and deriving fresh estimation theory every time someone asks for a transformed quantity is rarely practical.
-
-You already have lambda_hat and se_lambda. Next, you will carry that standard error across to the mean wait without repeating the work.
+Why did plugging the standard error straight into the formula miss by a factor of twenty-five?
 
 === step === concept
-## The rule: multiply by the slope
+## Why You Cannot Transform a Standard Error
 
-Zoom in close enough to an estimate and almost any smooth function looks like a straight line. A derivative gives the slope of that best straight-line approximation at a single point. Call the transform function g and the original estimate theta_hat.
+Nadia defines `odds(p) = p / (1 - p)` on Route 14's `n = 100` weekday trips, where `p_hat = 0.80` arrived on time. She computes the proportion's standard error `sqrt(p_hat * (1 - p_hat) / n) = 0.04`, then compares her coworker's plug-in against stepping one standard error below and above `0.80`.
 
-Suppose theta_hat shifts by roughly SE(theta_hat) from one sample to the next. Near theta_hat, g behaves like a straight line with slope g_prime(theta_hat), turning a step of size SE(theta_hat) in theta into a step of size g_prime(theta_hat) times SE(theta_hat) in g(theta). Because a standard error can never be negative, take the absolute value of the slope:
+```r
+# Compare plugging SE into odds() against stepping +-1 SE around p_hat
+p_hat <- 0.80
+n <- 100
+se_p <- sqrt(p_hat * (1 - p_hat) / n)
+odds <- function(p) p / (1 - p)
 
-`SE(g(theta_hat)) = |g_prime(theta_hat)| x SE(theta_hat)`
+c(odds_hat = odds(p_hat), wrong_plugin = odds(se_p))
+#>     odds_hat wrong_plugin 
+#>   4.00000000   0.04166667 
 
-[KEY INSIGHT]
-The whole method is a single multiplication: evaluate the slope of your function at the estimate you already have, take its absolute value, and multiply by the original standard error.
+c(low = odds(p_hat - se_p), high = odds(p_hat + se_p))
+#>      low     high 
+#> 3.166667 5.250000 
 
-For the support desk, the transform from arrival rate to mean wait is g(lambda) = 1 / lambda, with derivative g_prime(lambda) = -1 / lambda^2. The minus sign makes physical sense, since a faster arrival rate means a shorter wait between tickets, and it shows why taking the absolute value is necessary.
+(odds(p_hat + se_p) - odds(p_hat - se_p)) / 2
+#> [1] 1.041667
+```
 
-You might wonder why you cannot simply take the rate's 95% interval, lambda_hat plus or minus 1.96 times se_lambda, and push both endpoints through g. Because g is one to one, that endpoint trick does give an interval for the mean wait, but it never gives you a standalone standard error you can carry into later calculations. Whenever g curves noticeably across that interval, the two methods also disagree: the delta method produces a symmetric interval around g(lambda_hat), whereas transforming the endpoints does not.
+The first line prints odds of `4.00` beside the coworker's plug-in of `0.042`. Stepping `0.04` below and above `0.80` instead gives `3.17` (a drop of `0.83`) and `5.25` (a jump of `1.25`), for an average half-spread of `1.04`.
+
+A standard error is a small step sideways around `0.80`, not a brand-new trip rate near `0.04`. Near `0.80`, `p / (1 - p)` climbs steeply, so a tiny sideways shift creates a wide vertical swing.
 
 === step === quiz
-## Quick check: the delta method's rule
+## Quick Check: Move to a Flatter Spot
 
-::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
-- SE(g(theta_hat)) = g_prime(theta_hat) x SE(theta_hat), with no absolute value. ::no
-- SE(g(theta_hat)) = the absolute value of g_prime(theta_hat), evaluated at theta_hat, multiplied by SE(theta_hat). ::ok Right. Evaluate the derivative at the estimate theta_hat, take its absolute value so the standard error stays nonnegative, and multiply by SE(theta_hat).
-- SE(g(theta_hat)) = the absolute value of g_prime, evaluated at SE(theta_hat) instead of at theta_hat, multiplied by SE(theta_hat). ::no
-- SE(g(theta_hat)) = g_prime(theta_hat) squared, multiplied by SE(theta_hat). ::no Evaluate the derivative at the estimate theta_hat, not at the standard error, so the slope measures how steeply g changes right where your estimate sits. Dropping the absolute value can produce a negative standard error, which is impossible. Squaring the derivative belongs to the variance formula, not the standard error formula: take the absolute value of the slope and multiply once.
+::predict {"correct":1, "gate":true, "code":"odds <- function(p) p / (1 - p); (odds(0.20 + 0.04) - odds(0.20 - 0.04)) / 2", "ok":"Near p = 0.20 the odds curve is much flatter: odds run from 0.190 to 0.316, so the same 0.04 step gives a half-spread of just 0.063 instead of 1.04.", "no":"Look at where the curve sits near p = 0.20. Because 1 - p is 0.80 instead of 0.20, a 0.04 change in p barely moves p / (1 - p)."}
+- About 0.06 (much smaller than 1.04)
+- About 1.04 (same as at p = 0.80, since the step is still 0.04)
+- About 4.00 (four times bigger than 1.04)
+::hint Compare the denominator 1 - p at 0.20 (about 0.80) versus at 0.80 (about 0.20).
+::hint Try the mental math: 0.16 / 0.84 is under 0.20, while 0.24 / 0.76 is just above 0.31.
+
+=== step === concept
+## Local Slope Stretches the Step
+
+Near `p = 0.20` the odds curve is flat, whereas at `p_hat = 0.80` it rises steeply.
+
+Zooming in at `p_hat = 0.80`, a sideways step of `0.04` rises `1.00` on the straight line just touching the odds curve (the **tangent line**): a rise of `1.00` over a run of `0.04` gives a slope of `25`, whose formula we will compute on the next slide.
+
+Multiplying `25 * 0.04 = 1.00` lands right beside the real curve's half-spread of `1.04`.
+
+<img src="www/lesson-diagrams/Standard-Errors-for-Transformed-Estimates/tangent-stretch.svg" alt="Odds curve p over 1 minus p plotted from 0.55 to 0.90 with a dashed amber tangent line of slope 25 touching at 0.80, showing the 0.04 standard error window stretching from 3.00 to 5.00 on the tangent and 3.17 to 5.25 on the curve." class="lesson-diagram">
+
+That local slope rule is the **univariate delta method**: for one smooth transformation `g` of a single estimate `theta_hat`,
+
+`SE(g(theta_hat)) ≈ |g'(theta_hat)| * SE(theta_hat)`
+
+Here `g'(theta_hat)` is the **derivative** (the exact slope of the tangent line at `theta_hat`). The absolute value bars `| |` keep the standard error positive even when `g` slopes downward.
+
+=== step === concept
+## Computing the Odds Slope in R
+
+For the odds formula `g(p) = p / (1 - p)`, the exact local slope is `g'(p) = 1 / (1 - p)^2`. At `p_hat = 0.80`, the denominator is `0.20^2 = 0.04`, giving a slope of `25`.
+
+Let us check that formula in R beside the average slope across Route 14's `±1 SE` window (the **secant slope** from `0.76` to `0.84`, where `2 * se_p` is the total width `0.84 - 0.76 = 0.08`).
+
+```r
+# Compare the window slope against the exact derivative for odds()
+p_hat <- 0.80
+se_p <- 0.04
+odds <- function(p) p / (1 - p)
+
+secant_slope <- (odds(p_hat + se_p) - odds(p_hat - se_p)) / (2 * se_p)
+slope_odds <- 1 / (1 - p_hat)^2
+se_odds_delta <- abs(slope_odds) * se_p
+
+c(secant = secant_slope, exact_slope = slope_odds, delta_se = se_odds_delta)
+#>      secant exact_slope    delta_se 
+#>    26.04167    25.00000     1.00000 
+```
+
+The average slope across `[0.76, 0.84]` is `26.04`, very close to the exact local slope `25.00`. Multiplying `|25|` by `0.04` gives `delta_se = 1.00`, nearly matching the real half-spread of `1.04`.
+
+=== step === quiz
+## Quick Check: Estimate a Calm Route
+
+A calmer crosstown route has `p_hat = 0.50` and `se_p = 0.05`. Using `1 / (1 - p)^2`, the local slope of odds at `0.50` is `4`.
+
+::slider-guess {"gate":true, "min":0, "max":1, "step":0.05, "start":0.5, "answer":0.2, "tol":0.05, "label":"Delta-method SE(odds) at p_hat = 0.50, SE = 0.05", "unit":"", "ok":"Exact match: |4| times 0.05 = 0.20, five times smaller than Route 14's 1.00 even though se_p is actually wider.", "no":"Multiply the local slope (4) by the base standard error (0.05)."}
+::hint Use |g'(p_hat)| * SE(p_hat) with g'(0.50) = 4 and SE = 0.05.
+::hint Four nickels (4 * 0.05) equals 0.20.
 
 === step === widget
-## Reading the rate's standard error off its curve
+## Same Error, Different Slope
 
-This interactive curve uses the waiting-time model instead of the coin flip from the opening. Its built-in waiting times are set to average 2 minutes, giving a rate of 0.5 rather than the support desk's exact 0.5085. Because both estimates sit near the same rate and share a sample size of 40, the curve behaves just like the one behind your support-desk data.
+Suppose four bus routes each track `n = 100` trips, with on-time rates `0.20`, `0.50`, `0.70`, and `0.80`. Notice that `p = 0.20` and `p = 0.80` share the exact same base error `SE(p) = 0.04` (while `p = 0.50` and `p = 0.70` have `SE = 0.050` and `0.046`).
 
-::widget likelihood-curve {"model": "expo", "n": 40}
+Toggle between `bar` and `point`, then compare the first value (`p = 0.20`) to the last (`p = 0.80`): both share `SE(p) = 0.04`, yet the odds SE jumps sixteen-fold.
 
-The peak marks the rate estimate, and the readout computes a standard error straight from how sharply the curve drops away on either side. Drag the sample-size slider upward: as the curve narrows, the reported standard error shrinks with it. You are seeing the same quantity as se_lambda, read off the curve's sharpness instead of a formula.
+::widget chart-plotter {"data":[{"x":"p = 0.20","y":0.0625},{"x":"p = 0.50","y":0.2},{"x":"p = 0.70","y":0.5092},{"x":"p = 0.80","y":1}],"geoms":["bar","point"],"x":"rate","y":"odds_se","code":{"bar":"ggplot(df, aes(factor(rate, levels = c(\"p = 0.20\", \"p = 0.50\", \"p = 0.70\", \"p = 0.80\")), odds_se)) + geom_col() + labs(x = \"On-time rate\", y = \"Delta-method SE(odds)\")","point":"ggplot(df, aes(factor(rate, levels = c(\"p = 0.20\", \"p = 0.50\", \"p = 0.70\", \"p = 0.80\")), odds_se)) + geom_point(size = 3) + labs(x = \"On-time rate\", y = \"Delta-method SE(odds)\")"}}
 
-=== step === concept
-## Turning the rate into a mean, by hand
-
-Now apply the rule to the support desk numbers. For g(lambda) = 1 / lambda, the derivative is g_prime(lambda) = -1 / lambda^2, so the delta method multiplies the absolute value of that derivative at lambda_hat by se_lambda.
-
-```r
-# Carry the rate's standard error over to the mean wait, g(lambda) = 1 / lambda
-g_prime <- 1 / lambda_hat^2
-se_mu <- g_prime * se_lambda
-mu_hat <- 1 / lambda_hat
-ci_mu <- mu_hat + c(-1.96, 1.96) * se_mu
-round(g_prime, 4)
-#> [1] 3.8671
-round(se_mu, 4)
-#> [1] 0.3109
-round(mu_hat, 4)
-#> [1] 1.9665
-round(ci_mu, 4)
-#> [1] 1.3571 2.5759
-```
-
-At lambda_hat, the absolute value of the slope of 1 / lambda is 3.8671, which is fairly steep because lambda_hat sits well below 1. Multiplying that magnitude by se_lambda (0.0804) gives se_mu = 0.3109 for the mean wait, mu_hat = 1.9665 minutes. Adding and subtracting 1.96 times se_mu around mu_hat produces a 95% interval of 1.3571 to 2.5759 minutes, built entirely from lambda_hat, se_lambda, and one derivative.
+Even with identical `SE(p) = 0.04`, the odds standard error climbs from `0.0625` at `p = 0.20` (slope `1.56`) to `1.00` at `p = 0.80` (slope `25`), a sixteen-fold jump driven purely by where the estimate sits on the curve.
 
 === step === concept
-## Checking the answer against a formula you already trust
+## When a Transform Squeezes Error: log()
 
-You can check the delta method's result against an independent formula. Because lambda_hat is one over the mean gap, flipping it back gives mu_hat, which is simply the sample mean of the 40 gaps. For an exponential distribution, the population standard deviation equals the population mean, so the textbook standard error of a sample mean, mu over the square root of n, becomes mu_hat over the square root of n once you plug in the estimate.
+Not every transformation stretches uncertainty. Suppose late buses on Route 14 wait an average of `w_hat = 8.0` minutes with `se_w = 1.2` minutes. Taking `log()` maps `6.8` to `9.2` minutes onto `1.92` to `2.22`, shrinking the half-spread to about `0.15`.
 
-```r
-# Compare against the exponential's own textbook standard error for its mean
-se_mu_known <- mu_hat / sqrt(40)
-round(se_mu_known, 4)
-#> [1] 0.3109
-round(mean(gaps), 4)
-#> [1] 1.9665
-```
+<img src="www/lesson-diagrams/Standard-Errors-for-Transformed-Estimates/log-squeeze.webp" alt="Emerald city express bus climbing a concave-down charcoal road that flattens out gently on the right, with a wide amber horizontal bracket beneath the bus and a short amber vertical bracket beside the right edge." data-caption="On a flattening curve like log(w), a wide horizontal error bar turns into a much smaller vertical swing." class="lesson-intuition-img">
 
-[KEY INSIGHT]
-se_mu_known is 0.3109, matching se_mu from the delta method exactly. The delta method reached that number using a general slope rule that works for any smooth transform, while se_mu_known relied on a special property of the exponential distribution, that its standard deviation equals its mean.
-
-=== step === widget
-## Checking the delta method against a bootstrap
-
-You can also run a check that relies on no exponential-distribution formula at all. Resample the 40 logged gaps with replacement, recompute the mean on each draw, and take the spread of those resampled means as the standard error.
-
-::widget bootstrap-sample {"n": 40, "seed": 42, "tail": "Each badge stands for one of the 40 logged gaps between tickets. Some of them turn up twice or more in a single draw below, and some do not turn up at all."}
-
-Now run 5,000 bootstrap resamples on the support desk's 40 gaps.
+For the natural log `g(w) = log(w)`, the slope is `1 / w`. At `w_hat = 8.0`, `|1 / 8.0| = 0.125` (below `1`, so it **squeezes** the error). Below, we check the delta method against `rnorm()`, which draws simulated normal values centered at `w_hat` with spread `se_w`.
 
 ```r
-# Bootstrap the mean wait: resample the 40 gaps and recompute the mean, 5000 times
-set.seed(42)
-boot_mu <- replicate(5000, mean(sample(gaps, 40, replace = TRUE)))
-round(sd(boot_mu), 4)
-#> [1] 0.3592
-round(quantile(boot_mu, c(0.025, 0.975)), 4)
-#>   2.5%  97.5%
-#> 1.3354 2.7437
+# Delta-method SE for log(wait time), checked with 5,000 normal draws
+w_hat <- 8.0
+se_w <- 1.2
+slope_log <- 1 / w_hat
+se_log_delta <- abs(slope_log) * se_w
+
+set.seed(204)
+w_sim <- rnorm(5000, mean = w_hat, sd = se_w)
+c(log_wait = log(w_hat), delta_se = se_log_delta, rel_se = se_w / w_hat, sim_sd = sd(log(w_sim)))
+#>  log_wait  delta_se    rel_se    sim_sd 
+#> 2.0794415 0.1500000 0.1500000 0.1536135 
 ```
 
-The bootstrap standard error, 0.3592, is close to the delta method's 0.3109, though visibly larger. Its 95% interval, 1.3354 to 2.7437 minutes, is also wider than the delta method's 1.3571 to 2.5759, especially at the upper end. That upper stretch reflects the right skew in these 40 gaps: a few long waits, such as the 9.99-minute gap, can pull a resampled mean up further than any short wait can pull it down, and a symmetric interval from the delta method cannot capture that asymmetry.
+The transformed estimate is `2.079` log-minutes, and its delta-method SE is `0.150`, matching both the relative error `1.2 / 8.0 = 0.15` (15 percent) and the simulated spread `0.154`. Notice `log(w)` works cleanly here because every simulated wait stays well above zero.
 
 === step === concept
-## A second case: turning an odds into a probability
+## Squeezing Log-Odds Back to Probabilities
 
-You can also chain the delta method across two transforms in a row.
+Another common squeezing transform turns log-odds back into a probability. A second bus route reports its reliability score in **log-odds** (`log(p / (1 - p))`): `x_hat = 1.4` with `se_x = 0.35`.
 
-A win-back email campaign reaches 150 lapsed customers, and 36 buy again. Fitting a logistic regression with no predictors estimates their reactivation on the log-odds scale.
+Stepping `0.35` below and above `1.4` maps `1.05` to `0.741` and `1.75` to `0.852` under the **inverse-logit** `g(x) = 1 / (1 + exp(-x))` (built into R as `plogis(x)`), shrinking the half-spread from `0.35` to `0.056`.
 
-```r
-# A reactivation campaign: 36 of 150 lapsed customers came back
-reactivated <- 36
-not_reactivated <- 114
-fit <- glm(cbind(reactivated, not_reactivated) ~ 1, family = binomial)
-beta0_hat <- coef(fit)[[1]]
-se_beta0 <- sqrt(vcov(fit)[1, 1])
-round(beta0_hat, 4)
-#> [1] -1.1527
-round(se_beta0, 4)
-#> [1] 0.1912
-```
-
-The model gives an estimated log-odds of beta0_hat = -1.1527, with standard error se_beta0 = 0.1912. First convert the log-odds to odds using g(x) = exp(x). Because the derivative of exp(x) is exp(x) itself, and always positive, the slope at beta0_hat is simply odds_hat.
+Its slope is `p * (1 - p)`, where `p = g(x)`, peaking at `0.5 * 0.5 = 0.25`, so the inverse-logit always squeezes uncertainty.
 
 ```r
-# Convert the log-odds to an odds: g(x) = exp(x), whose own derivative is exp(x)
-odds_hat <- exp(beta0_hat)
-se_odds <- odds_hat * se_beta0
-round(odds_hat, 4)
-#> [1] 0.3158
-round(se_odds, 4)
-#> [1] 0.0604
+# Delta-method SE for inverse-logit, checked against plogis() and simulation
+x_hat <- 1.4
+se_x <- 0.35
+inv_logit <- function(x) 1 / (1 + exp(-x))
+p2 <- inv_logit(x_hat)
+slope_il <- p2 * (1 - p2)
+se_p2_delta <- abs(slope_il) * se_x
+
+set.seed(304)
+x_sim <- rnorm(5000, mean = x_hat, sd = se_x)
+c(prob = p2, plogis_check = plogis(x_hat), slope = slope_il, delta_se = se_p2_delta, sim_sd = sd(inv_logit(x_sim)))
+#>         prob plogis_check        slope     delta_se       sim_sd 
+#>   0.80218389   0.80218389   0.15868490   0.05553971   0.05550702 
 ```
 
-Next convert the odds to a probability, the scale most teams want to report. The transform is g(x) = x / (1 + x), whose derivative is 1 / (1 + x)^2, also always positive.
+Both `inv_logit(1.4)` and `plogis(1.4)` return an on-time probability of `0.802`, giving `slope = 0.1587` (`0.802 * 0.198`). Multiplying `0.1587` by `0.35` produces a delta-method SE of `0.0555`, matching the simulated spread `0.0555` to four decimal places.
+
+=== step === quiz
+## Quick Check: Match Transform to Slope
+
+::match {"gate":true, "prompt":"Match each transformation to its local slope g'(x) and effect on standard errors.", "pairs":[["Odds: p / (1 - p)","1 / (1 - p)^2 (stretches sharply near 1)"],["Natural log: log(w)","1 / w (equals relative SE, squeezes when w is above 1)"],["Inverse-logit: 1 / (1 + exp(-x))","p * (1 - p) (always squeezes, at most 0.25)"]],"ok":"All three match cleanly: odds can explode as p nears 1, log(w) turns SE into a relative fraction, and inverse-logit always shrinks SE by at most a quarter.","no":"Check what happens to the size of each slope when the input changes: p near 1 makes 1 - p tiny, log(w) divides by w, and probabilities stay in [0, 1]."}
+::hint Odds grows steepest near p = 1 because 1 - p sits in the denominator.
+::hint Inverse-logit always maps the real line into [0, 1], so its slope tops out at 0.5 * 0.5 = 0.25.
+
+=== step === concept
+## No Calculus Needed: Numerical Slopes
+
+What if Nadia uses a formula whose derivative she does not remember? Remember the secant slope from Slide 5? Shrinking the window half-width from `se_p = 0.04` down to a tiny step `h = 0.00001` (`1e-5` in scientific notation) turns that window slope into a sharp local estimate.
+
+<img src="www/lesson-diagrams/Standard-Errors-for-Transformed-Estimates/central-difference.webp" alt="Emerald city express bus centered on a gently arched charcoal road tilted slightly upward, with two equal tan step brackets below and a straight amber chord linking two flanking dots under the curve." data-caption="Stepping equally left and right aligns a straight chord with the local slope at the center." class="lesson-intuition-img">
+
+That formula is the **central finite difference**: `(g(x + h) - g(x - h)) / (2 * h)`. Stepping equally on both sides balances out mild bending, making it far more accurate than stepping forward only.
+
+Notice we pass bare function names (`log`, not `log()`) into `num_slope()` so R can evaluate `g` at `x + h` and `x - h`. Let us test it on Route 14's on-time rate (`0.80`), average late wait time (`8.0` minutes), and the second route's log-odds (`1.4`).
 
 ```r
-# Convert the odds to a probability: g(x) = x / (1 + x)
-p_hat <- odds_hat / (1 + odds_hat)
-slope_p <- 1 / (1 + odds_hat)^2
-se_p <- slope_p * se_odds
-round(p_hat, 4)
-#> [1] 0.24
-round(se_p, 4)
-#> [1] 0.0349
+# Estimate slopes numerically with central finite difference (h = 0.00001)
+num_slope <- function(g, x, h = 1e-5) {
+  (g(x + h) - g(x - h)) / (2 * h)
+}
+odds <- function(p) p / (1 - p)
+inv_logit <- function(x) 1 / (1 + exp(-x))
+
+c(
+  odds = num_slope(odds, 0.80),
+  log = num_slope(log, 8.0),
+  inv_logit = num_slope(inv_logit, 1.4)
+)
+#>       odds        log  inv_logit 
+#> 25.0000001  0.1250000  0.1586849 
 ```
 
-p_hat lands on 0.24, matching the raw proportion of 36 out of 150 customers, with standard error se_p = 0.0349. Compare that against the textbook binomial formula for a sample proportion.
+The three numerical slopes print `25.0000001`, `0.1250000`, and `0.1586849`, matching our exact formulas (`25`, `1/8 = 0.125`, and `0.802 * (1 - 0.802) = 0.1587`) without a single derivative rule.
 
-```r
-# Compare against the textbook standard error of a sample proportion
-se_p_known <- sqrt(p_hat * (1 - p_hat) / 150)
-round(se_p_known, 4)
-#> [1] 0.0349
-```
+=== step === quiz
+## Quick Check: The Finite-Difference Recipe
 
-Both give 0.0349. The log-odds standard error passed through two transforms, exp and then x / (1 + x), each multiplying it by a slope. Across a two-stage chain, those slopes multiply together rather than add.
+::fill-blank {"gate":true, "prompt":"To estimate a slope without calculus, nudge x by h on both sides and divide g(x + h) - g(x - h) by ___ . Then multiply the ___ value of that slope by SE(theta_hat).","blanks":["2 * h","absolute"],"bank":["2 * h","absolute","h","squared"],"ok":"Exact match: going from x - h to x + h spans a total horizontal width of 2h, and taking the absolute value keeps SE positive.","no":"Check the total distance between x - h and x + h, and remember a standard error can never be negative."}
+::hint Subtract (x - h) from (x + h) to find the run.
+::hint A downward-sloping function has a negative derivative, so wrap it in | |.
 
 === step === tryit
-## Your turn: a transform you have not seen yet
+## Try It: Delta-Method SE Two Ways
 
-lambda_hat and se_lambda from the support desk's 40 gaps are still in your workspace. The exponential distribution's variance is also a function of lambda: sigma^2 = 1 / lambda^2. Find its standard error the same way you found se_mu, by taking the derivative and multiplying.
+Route 22 has `p_hat = 0.75` on-time trips out of `n = 100`. Complete both blanks below to compute the odds slope analytically (from the derivative of `p / (1 - p)` evaluated at `p_hat`) and numerically (using the central finite difference around `p_hat` with step `h` and `odds()`).
 
 ```r
-# lambda_hat and se_lambda already hold the rate estimate and its standard error.
-# The exponential's variance is g(lambda) = 1 / lambda^2.
-# Find g_prime, the derivative -2 / lambda_hat^3, then:
-#   se_var <- abs(g_prime) * se_lambda
-# Two lines. Press Check when you have them.
+# Compute the odds SE for Route 22 analytically and numerically
+p_hat <- 0.75
+n <- 100
+se_p <- sqrt(p_hat * (1 - p_hat) / n)
+odds <- function(p) p / (1 - p)
+
+slope_analytic <- ____
+se_analytic <- abs(slope_analytic) * se_p
+
+h <- 1e-5
+slope_numeric <- ____
+se_numeric <- abs(slope_numeric) * se_p
+
+c(analytic = se_analytic, numeric = se_numeric)
 ```
-::check {"regex": "-\\s*2\\s*/\\s*lambda_hat\\s*\\^\\s*3[\\s\\S]*?abs[(][\\s\\S]*?[)]\\s*[*]\\s*se_lambda", "gate": true, "difficulty": "intermediate", "ok": "Right: g_prime is about -15.2094 and se_var is about 1.2229. Near this rate, the variance changes much faster than the mean does, so its slope is far steeper than the 3.8671 slope magnitude you found for the mean wait.", "no": "Differentiate g(lambda) = 1 / lambda^2 just as you differentiated 1 / lambda earlier: g_prime is -2 / lambda_hat^3. Then take its absolute value and multiply by se_lambda."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(p_hat|n|se_p|h|odds|slope_analytic|se_analytic|slope_numeric|se_numeric)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:p_hat[ \\t]*(?:<-|=)[ \\t]*0?\\.75(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:[ \\t]*;[ \\t]*|[\\s\\S]*?\\n(?:[^#\\n]*;)?[ \\t]*)n[ \\t]*(?:<-|=)[ \\t]*100|n[ \\t]*(?:<-|=)[ \\t]*100(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:[ \\t]*;[ \\t]*|[\\s\\S]*?\\n(?:[^#\\n]*;)?[ \\t]*)p_hat[ \\t]*(?:<-|=)[ \\t]*0?\\.75)(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:[ \\t]*;[ \\t]*|[\\s\\S]*?\\n(?:[^#\\n]*;)?[ \\t]*)se_p[ \\t]*(?:<-|=)[ \\t]*(?:base::)?sqrt[ \\t]*[(]\\s*(?:p_hat\\s*\\*\\s*[(]\\s*1\\s*-\\s*(?:p_hat|0?\\.75)\\s*[)]|[(]\\s*1\\s*-\\s*(?:p_hat|0?\\.75)\\s*[)]\\s*\\*\\s*p_hat)\\s*/\\s*n\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*odds[ \\t]*(?:<-|=)[ \\t]*function[ \\t]*[(]\\s*p\\s*[)]\\s*p[ \\t]*/\\s*[(]\\s*1\\s*-\\s*p\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*slope_analytic[ \\t]*(?:<-|=)[ \\t]*(?:1\\s*/\\s*(?:[(]\\s*(?:[(]\\s*1\\s*-\\s*(?:p_hat|0?\\.75)\\s*[)]\\s*\\^\\s*2|[(]\\s*[(]\\s*1\\s*-\\s*(?:p_hat|0?\\.75)\\s*[)]\\s*\\*\\s*[(]\\s*1\\s*-\\s*(?:p_hat|0?\\.75)\\s*[)]\\s*[)])\\s*[)]|(?:[(]\\s*1\\s*-\\s*(?:p_hat|0?\\.75)\\s*[)]\\s*\\^\\s*2|[(]\\s*[(]\\s*1\\s*-\\s*(?:p_hat|0?\\.75)\\s*[)]\\s*\\*\\s*[(]\\s*1\\s*-\\s*(?:p_hat|0?\\.75)\\s*[)]\\s*[)]))|[(]\\s*1\\s*-\\s*(?:p_hat|0?\\.75)\\s*[)]\\s*\\^\\s*(?:[(]\\s*-2\\s*[)]|-2))(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:[ \\t]*;[ \\t]*|[\\s\\S]*?\\n(?:[^#\\n]*;)?[ \\t]*)se_analytic[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?abs[ \\t]*[(]\\s*slope_analytic\\s*[)]|slope_analytic)\\s*\\*\\s*se_p|se_p\\s*\\*\\s*(?:(?:base::)?abs[ \\t]*[(]\\s*slope_analytic\\s*[)]|slope_analytic))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*h[ \\t]*(?:<-|=)[ \\t]*(?:1e-5|1e-05|0\\.00001)(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:[ \\t]*;[ \\t]*|[\\s\\S]*?\\n(?:[^#\\n]*;)?[ \\t]*)slope_numeric[ \\t]*(?:<-|=)[ \\t]*[(]\\s*odds[ \\t]*[(]\\s*p_hat\\s*\\+\\s*h\\s*[)]\\s*-\\s*odds[ \\t]*[(]\\s*p_hat\\s*-\\s*h\\s*[)]\\s*[)]\\s*/\\s*[(]\\s*(?:2\\s*\\*\\s*h|h\\s*\\*\\s*2)\\s*[)](?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:[ \\t]*;[ \\t]*|[\\s\\S]*?\\n(?:[^#\\n]*;)?[ \\t]*)se_numeric[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?abs[ \\t]*[(]\\s*slope_numeric\\s*[)]|slope_numeric)\\s*\\*\\s*se_p|se_p\\s*\\*\\s*(?:(?:base::)?abs[ \\t]*[(]\\s*slope_numeric\\s*[)]|slope_numeric))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Both slopes equal 16, giving se_analytic = 0.6928 and se_numeric = 0.6928.", "no":"Evaluate the odds derivative 1 over (1 minus p_hat) squared in slope_analytic, and divide the change in odds across p_hat +- h by (2 times h) in slope_numeric."}
+::hint For the odds derivative, divide 1 by the square of the late-trip probability (1 - p_hat).
+::hint For the central finite difference, subtract odds at p_hat - h from odds at p_hat + h, wrap the numerator and 2 times h denominator in parentheses, and leave the setup and abs(...) times se_p lines intact.
 ::solution
 ```r
-# The standard error of the exponential's variance, via the delta method
-g_prime <- -2 / lambda_hat^3
-se_var <- abs(g_prime) * se_lambda
-round(g_prime, 4)
-#> [1] -15.2094
-round(se_var, 4)
-#> [1] 1.2229
+# Compute the odds SE for Route 22 analytically and numerically
+p_hat <- 0.75
+n <- 100
+se_p <- sqrt(p_hat * (1 - p_hat) / n)
+odds <- function(p) p / (1 - p)
+
+slope_analytic <- 1 / (1 - p_hat)^2
+se_analytic <- abs(slope_analytic) * se_p
+
+h <- 1e-5
+slope_numeric <- (odds(p_hat + h) - odds(p_hat - h)) / (2 * h)
+se_numeric <- abs(slope_numeric) * se_p
+
+c(analytic = se_analytic, numeric = se_numeric)
+#>  analytic   numeric 
+#> 0.6928203 0.6928203 
 ```
 
-=== step === quiz
-## Quick check: the delta method, start to finish
+=== step === concept
+## Checking Delta SE Against Bootstrap
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- The delta method gives an exact standard error for the transformed quantity, the same as fitting a brand new model for it would. ::no
-- The delta method's one-term Taylor expansion only gives an approximate standard error, which is exactly why it is worth checking against a bootstrap on real data, the way the support desk's resampling check did. ::ok Right. A straight-line approximation is still an approximation, so checking it against a bootstrap on the same data is a good way to see whether the two agree.
-- Once you have SE(theta_hat), you can reuse that same number unchanged as the standard error of g(theta_hat), on any new scale. ::no
-- When a transform is applied twice in a row, like log-odds to odds to probability, the overall slope is the sum of the two slopes from each stage. ::no The delta method is a first-order approximation rather than an exact answer, which is why checking it against a bootstrap on the same data is worthwhile. You cannot reuse SE(theta_hat) unchanged on a new scale; you have to multiply it by the absolute value of the transform's slope at the estimate. When a transform runs in two stages, such as log-odds to odds to probability, the two slopes multiply together instead of adding.
+Let us return to Route 14 (`80` on-time trips, `20` late trips) and check the delta-method SE against 4,000 bootstrap resamples. `rep(c(1, 0), c(80, 20))` builds the 100 weekday trips, and each loop iteration resamples 100 trips with replacement and computes the odds.
+
+```r
+# Compare delta-method SE against 4,000 bootstrap resamples for Route 14
+set.seed(104)
+p_hat <- 0.80
+n <- 100
+se_p <- 0.04
+odds <- function(p) p / (1 - p)
+delta_se <- abs(1 / (1 - p_hat)^2) * se_p
+trips <- rep(c(1, 0), c(80, 20))
+
+boot_odds <- numeric(4000)
+for (i in 1:4000) boot_odds[i] <- odds(mean(sample(trips, n, replace = TRUE)))
+c(delta_se = delta_se, boot_sd = sd(boot_odds))
+#> delta_se  boot_sd 
+#> 1.000000 1.199387 
+```
+
+Multiplying the slope `25` by `0.04` gives `delta_se = 1.00`. The bootstrap SD is `1.20`, close to `1.00` though slightly larger because the upper tail bends steeper than the tangent line.
 
 === step === concept
-::prose-only the sources are text, not a visual
+## Comparing Three 95 Percent Intervals
+
+A standard error tells you typical spread, but a 95 percent interval also reveals skew. We can build one in three ways: a symmetric **delta interval** (`odds(p_hat) +- 1.96 * delta_se`), or an **endpoint-transform interval** (`odds(p_hat + c(-1.96, 1.96) * se_p)`), passing Route 14's 95 percent proportion bounds straight through `odds()` to preserve asymmetry.
+
+The third option is a **bootstrap interval**, using `quantile()` to pull the middle 95 percent of resampled odds.
+
+Below, `rbind()` stacks all three rows together so we can compare their lower and upper bounds side by side.
+
+```r
+# Compare symmetric delta, endpoint-transform, and bootstrap 95% intervals
+set.seed(104)
+p_hat <- 0.80
+n <- 100
+se_p <- 0.04
+odds <- function(p) p / (1 - p)
+delta_se <- abs(1 / (1 - p_hat)^2) * se_p
+trips <- rep(c(1, 0), c(80, 20))
+
+boot_odds <- numeric(4000)
+for (i in 1:4000) boot_odds[i] <- odds(mean(sample(trips, n, replace = TRUE)))
+
+rbind(
+  delta = odds(p_hat) + c(-1.96, 1.96) * delta_se,
+  endpoint = odds(p_hat + c(-1.96, 1.96) * se_p),
+  bootstrap = quantile(boot_odds, c(0.025, 0.975))
+)
+#>               2.5%    97.5%
+#> delta     2.040000 5.960000
+#> endpoint  2.591954 7.223684
+#> bootstrap 2.571429 7.333333
+```
+
+The symmetric delta interval `[2.04, 5.96]` shifts left of the bootstrap interval `[2.57, 7.33]`, cutting off over a full unit of upper odds. By contrast, transforming Route 14's proportion endpoints produces `[2.59, 7.22]`, tracking the bootstrap bounds closely on both ends.
+
+=== step === quiz
+## Quick Check: Order the Workflow
+
+::reorder {"gate":true, "prompt":"Put the four steps of applying and checking the univariate delta method in order.","ok":"Solid workflow: get the base estimate and SE first, find the local slope, scale SE by |slope|, then check curvature across +-2 SE or against resampling.","no":"Start from the base estimate and finish by checking whether the straight-line approximation actually held up."}
+- Compute the base estimate theta_hat and its SE(theta_hat)
+- Find the local slope g'(theta_hat) analytically or with a central finite difference
+- Multiply |g'(theta_hat)| by SE(theta_hat) to get the approximate transformed SE
+- Check g across +-1.96 to +-2 SE around theta_hat or compare with bootstrap or simulation
+::hint You cannot evaluate the slope g'(theta_hat) before knowing theta_hat.
+::hint Verification against curvature or simulation comes last.
+
+=== step === concept
+## Failure 1: Strong Curvature Across +-2 SE
+
+Now suppose Nadia monitors a smaller pilot route with just `n = 25` trips (`20` on time, `5` late). `p_hat` is still `0.80`, so `se_p` doubles to `0.08`, and the delta-method SE doubles to `25 * 0.08 = 2.00`.
+
+With a wider window, the odds curve bends dramatically. Below, `is.finite()` filters out bootstrap draws where all 25 resampled trips happened to be on time (`1 / 0 = Inf`), and `sum(!is.finite(...))` counts them.
+
+```r
+# Small sample (n = 25): watch delta interval diverge from endpoints and bootstrap
+set.seed(404)
+p_hat <- 0.80; n <- 25; se_p <- sqrt(p_hat * (1 - p_hat) / n)
+odds <- function(p) p / (1 - p)
+delta_se <- abs(1 / (1 - p_hat)^2) * se_p
+trips <- rep(c(1, 0), c(20, 5))
+
+boot_odds <- numeric(4000)
+for (i in 1:4000) boot_odds[i] <- odds(mean(sample(trips, n, replace = TRUE)))
+c(se_p = se_p, delta_se = delta_se, finite_boot_sd = sd(boot_odds[is.finite(boot_odds)]), inf_count = sum(!is.finite(boot_odds)))
+#>           se_p       delta_se finite_boot_sd      inf_count 
+#>       0.080000       2.000000       3.786981      17.000000 
+
+rbind(
+  delta = odds(p_hat) + c(-1.96, 1.96) * delta_se,
+  endpoint = odds(p_hat + c(-1.96, 1.96) * se_p),
+  bootstrap = quantile(boot_odds, c(0.025, 0.975))
+)
+#>               2.5%    97.5%
+#> delta     0.080000  7.92000
+#> endpoint  1.802691 22.14815
+#> bootstrap 1.777778 24.00000
+```
+
+Even ignoring `17` infinite resamples, the bootstrap SD is `3.79`, nearly double `delta_se = 2.00`. Notice that `quantile()` still returns finite 95 percent bounds because only `17` of `4,000` draws hit `Inf`, well outside the `97.5`th percentile.
+
+Worse, the symmetric delta interval `[0.08, 7.92]` completely misses the true upper range: both endpoint transformation (`[1.80, 22.15]`) and bootstrap (`[1.78, 24.00]`) show odds can easily climb past `22`.
+
+=== step === quiz
+## Quick Check: Predict a Flat Slope
+
+Curvature is only one failure mode. What if the slope itself goes flat? Suppose Route 14's average schedule miss is exactly `d_hat = 0` minutes (actual minus scheduled), with `SE(d_hat) = 1.5` minutes. Nadia squares the miss, `g(d) = d^2`, to penalize early and late buses equally, giving a derivative of `g'(d) = 2 * d`.
+
+::predict {"correct":1, "gate":true, "code":"d_hat <- 0; se_d <- 1.5; abs(2 * d_hat) * se_d", "ok":"Right! At d_hat = 0, the slope 2 times 0 is zero, so the delta method reports SE = 0, falsely claiming zero uncertainty even though real draws vary by +-1.5 minutes.", "no":"Plug d_hat = 0 straight into |2 times d_hat| times se_d. A flat bottom makes the local tangent line completely horizontal."}
+- 0 (the formula predicts zero uncertainty)
+- 2.25 (se_d squared)
+- 3.00 (2 times se_d)
+::hint Evaluate the slope g'(0) = 2 * 0 before multiplying by se_d.
+::hint Multiplying anything by 0 gives 0.
+
+=== step === concept
+## Failure 2: A Flat Slope Near Zero
+
+A flat slope breaks the delta method even when the estimate is only *near* zero. Suppose Route 14 averages `d_hat = 0.1` minutes late with `se_d = 1.5` minutes, and Nadia evaluates squared miss `g(d) = d^2`.
+
+At `d_hat = 0.1`, the slope is `2 * 0.1 = 0.2`, so the delta method gives `SE = 0.2 * 1.5 = 0.30`. Let us compare that against 5,000 simulated draws squared.
+
+```r
+# Near-zero slope: compare delta SE against 5,000 squared normal draws
+set.seed(504)
+d_hat <- 0.1
+se_d <- 1.5
+se_delta <- abs(2 * d_hat) * se_d
+d_sim <- rnorm(5000, mean = d_hat, sd = se_d)
+sq_sim <- d_sim^2
+
+c(est = d_hat^2, delta_se = se_delta, sim_sd = sd(sq_sim))
+#>      est delta_se   sim_sd 
+#> 0.010000 0.300000 3.099425 
+
+rbind(
+  delta = d_hat^2 + c(-1.96, 1.96) * se_delta,
+  simulated = quantile(sq_sim, c(0.025, 0.975))
+)
+#>                   2.5%    97.5%
+#> delta     -0.578000000  0.59800
+#> simulated  0.002702295 11.12817
+```
+
+The simulated standard deviation is `3.10`, over **ten times bigger** than `delta_se = 0.30`. The delta interval `[-0.58, 0.60]` even predicts impossible negative squared minutes while cutting off `11.13` at the top end of the real simulated 95 percent range `[0.003, 11.13]`.
+
+=== step === concept
+## Two Ways the Tangent Line Breaks
+
+Put both failures side by side and the geometry explains everything: a straight line pinned at one point cannot follow a curve that bends sharply inside `±2 SE`.
+
+<img src="www/lesson-diagrams/Standard-Errors-for-Transformed-Estimates/curvature-and-flat-slope.svg" alt="Two-panel plot comparing delta-method tangent lines against exact curves: Panel A shows odds for n equal to 25 curving up to 24.0 while the tangent stops at 8.0; Panel B shows d squared near 0.1 curving up to 8.4 and 9.6 while the tangent stays flat near zero." class="lesson-diagram">
+
+- **Strong curvature (Panel A):** across `[0.64, 0.96]`, the tangent stops at `8.0` while the real curve explodes to `24.0`. For a one-way (strictly increasing or decreasing) curve, transform the interval endpoints `[g(lo), g(hi)]` or use bootstrap.
+- **Near-zero slope (Panel B):** at `d_hat = 0.1`, the tangent hugs zero while the parabola jumps to `8.4` and `9.6` on both sides across `[-2.9, 3.1]`. Even endpoint transformation misses the bowl's bottom here, so simulate draws or bootstrap directly.
+
+=== step === quiz
+## Quick Check: Spot the Poor Fits
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct: odds with small n bends sharply across +-2 SE, and d^2 near 0 has a nearly flat slope. Both log(8.0) and inverse-logit(1.4) curve gently over their error bars.","no":"Check whether g bends sharply or flattens out across the +-2 SE window around each estimate."}
+- Route odds p / (1 - p) at p_hat = 0.80 with n = 25 (SE = 0.08)
+- Natural log of late wait log(w) at w_hat = 8.0 min (SE = 1.2)
+- Squared schedule miss d^2 at d_hat = 0.1 min (SE = 1.5)
+- Inverse-logit probability at log-odds x_hat = 1.4 (SE = 0.35)
+::hint For the odds example, compute 0.80 + 2 * 0.08 = 0.96 and picture how steep p / (1 - p) gets there.
+::hint For d^2 at d_hat = 0.1, notice the window [-2.9, 3.1] passes right through the flat bottom at 0.
+
+=== step === tryit
+## Try It: Diagnose a Flat-Slope Transform
+
+A night-express route averages `d_hat = 0.05` minutes off schedule with `se_d = 1.2` minutes. Using `g(d) = d^2` (slope `2 * d`), compute `se_delta` via the delta method and `se_sim` as the standard deviation of the **squared** simulated misses.
+
+```r
+# Compare delta-method SE against Monte Carlo simulation for d^2
+set.seed(604)
+d_hat <- 0.05
+se_d <- 1.2
+
+se_delta <- ____
+
+d_sim <- rnorm(5000, mean = d_hat, sd = se_d)
+se_sim <- ____
+
+c(delta = se_delta, simulated = se_sim)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(d_hat|se_d|se_delta|d_sim|se_sim)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:base::)?set\\.seed[ \\t]*[(]\\s*604\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*d_hat[ \\t]*(?:<-|=)[ \\t]*0?\\.05(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:[ \\t]*;[ \\t]*|[\\s\\S]*?\\n(?:[^#\\n]*;)?[ \\t]*)se_d[ \\t]*(?:<-|=)[ \\t]*1\\.20?(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:[ \\t]*;[ \\t]*|[\\s\\S]*?\\n(?:[^#\\n]*;)?[ \\t]*)se_delta[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?abs[ \\t]*[(]\\s*(?:2\\s*\\*\\s*d_hat|d_hat\\s*\\*\\s*2)\\s*[)]|2\\s*\\*\\s*(?:base::)?abs[ \\t]*[(]\\s*d_hat\\s*[)]|[(]\\s*(?:2\\s*\\*\\s*d_hat|d_hat\\s*\\*\\s*2)\\s*[)]|(?:2\\s*\\*\\s*d_hat|d_hat\\s*\\*\\s*2))\\s*\\*\\s*se_d|se_d\\s*\\*\\s*(?:(?:base::)?abs[ \\t]*[(]\\s*(?:2\\s*\\*\\s*d_hat|d_hat\\s*\\*\\s*2)\\s*[)]|2\\s*\\*\\s*(?:base::)?abs[ \\t]*[(]\\s*d_hat\\s*[)]|[(]\\s*(?:2\\s*\\*\\s*d_hat|d_hat\\s*\\*\\s*2)\\s*[)]|(?:2\\s*\\*\\s*d_hat|d_hat\\s*\\*\\s*2))|(?:base::)?abs[ \\t]*[(]\\s*(?:2\\s*\\*\\s*(?:d_hat\\s*\\*\\s*se_d|se_d\\s*\\*\\s*d_hat)|d_hat\\s*\\*\\s*(?:2\\s*\\*\\s*se_d|se_d\\s*\\*\\s*2)|se_d\\s*\\*\\s*(?:2\\s*\\*\\s*d_hat|d_hat\\s*\\*\\s*2))\\s*[)]|(?:2\\s*\\*\\s*(?:d_hat\\s*\\*\\s*se_d|se_d\\s*\\*\\s*d_hat)|d_hat\\s*\\*\\s*(?:2\\s*\\*\\s*se_d|se_d\\s*\\*\\s*2)|se_d\\s*\\*\\s*(?:2\\s*\\*\\s*d_hat|d_hat\\s*\\*\\s*2)))(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:[ \\t]*;[ \\t]*|[\\s\\S]*?\\n(?:[^#\\n]*;)?[ \\t]*)d_sim[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?rnorm[ \\t]*[(]\\s*5000\\s*,\\s*(?:mean[ \\t]*=[ \\t]*)?d_hat\\s*,\\s*(?:sd[ \\t]*=[ \\t]*)?se_d\\s*[)](?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:(?:[ \\t]*;[ \\t]*|[\\s\\S]*?\\n(?:[^#\\n]*;)?[ \\t]*)se_sim[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?sd[ \\t]*[(]\\s*(?:(?:[(]\\s*d_sim\\s*[)]|d_sim)\\s*\\^\\s*2|d_sim\\s*\\*\\s*d_sim)\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))|(?=(?:[ \\t]*;[^#\\n]*?;|[\\s\\S]*?\\n(?:[^#\\n]*?;)?)[ \\t]*se_sim[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?sd[ \\t]*[(]\\s*([A-Za-z.][A-Za-z0-9_.]*)\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:[ \\t]*;[ \\t]*|[\\s\\S]*?\\n(?:[^#\\n]*;)?[ \\t]*)\\2[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:[(]\\s*d_sim\\s*[)]|d_sim)\\s*\\^\\s*2|d_sim\\s*\\*\\s*d_sim)\\s*[)]|(?:(?:[(]\\s*d_sim\\s*[)]|d_sim)\\s*\\^\\s*2|d_sim\\s*\\*\\s*d_sim))(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![^#\\n]*?;[ \\t]*\\2[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*?\\n(?:[^#\\n]*?;)?[ \\t]*\\2[ \\t]*(?:<-|=)(?![=]))(?:[ \\t]*;(?:[^#\\n]*?;)?[ \\t]*|[\\s\\S]*?\\n(?:[^#\\n]*?;)?[ \\t]*)se_sim[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?sd[ \\t]*[(]\\s*\\2\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))[\\s\\S]*$", "gate":true, "ok":"Spot on: delta SE is just 0.12 while the true simulated spread is 2.04, a seventeen-fold miss caused by the flat slope near 0.", "no":"Use the absolute value of twice d_hat times se_d for se_delta, and square d_sim inside sd(d_sim^2) for se_sim."}
+::hint For g(d) = d^2, the slope is 2 * d_hat.
+::hint Square the simulated draws BEFORE calling sd(): write sd(d_sim^2), not sd(d_sim)^2.
+::solution
+```r
+# Compare delta-method SE against Monte Carlo simulation for d^2
+set.seed(604)
+d_hat <- 0.05
+se_d <- 1.2
+
+se_delta <- abs(2 * d_hat) * se_d
+
+d_sim <- rnorm(5000, mean = d_hat, sd = se_d)
+se_sim <- sd(d_sim^2)
+
+c(delta = se_delta, simulated = se_sim)
+#>     delta simulated 
+#>  0.120000  2.035365 
+```
+
+=== step === concept
+## Choosing the Right Uncertainty Tool
+
+Before trusting any delta-method number, run a two-second sanity check: plug `theta_hat ± 2 * SE` into `g` and compare the lower and upper swings from `g(theta_hat)`.
+
+| Situation | Delta SE reliable? | Better next step |
+|---|---|---|
+| Mild curve across +-2 SE (e.g., log(8.0), plogis(1.4)) | Yes | Multiply abs(slope) by SE |
+| Steep one-way curve (e.g., odds at small n) | Poor for intervals | Transform endpoints `[g(lo), g(hi)]` or bootstrap |
+| Flat slope near a bottom or peak (e.g., d^2 near 0) | No | Simulate draws or bootstrap directly |
+
+Unsure of the exact derivative? Verify it numerically with `(g(x + h) - g(x - h)) / (2 * h)` using `h = 1e-5`.
+
+When the lower drop and upper jump move in opposite directions by nearly equal amounts and the local slope is well away from zero, the tangent line is a fast, trustworthy shortcut. When they diverge sharply or flatten out, switch to endpoints or resampling.
+
+=== step === quiz
+## Final Check: Asymmetric Intervals
+
+You have a 95 percent interval `[p_lo, p_hi]` for a proportion and apply a smooth, strictly increasing function `g(p)` that bends sharply upward across `[p_lo, p_hi]`. Which interval captures that asymmetry directly?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Correct! Passing the endpoints through a strictly increasing curve preserves the 95 percent ordering and captures the steeper upper tail without assuming symmetry.", "no":"Only transforming the actual interval endpoints [p_lo, p_hi] lets the upper and lower sides move different distances."}
+- Transform the margin of error: `g(1.96 * SE)`
+- Transform both endpoints: `[g(p_lo), g(p_hi)]`
+- Add a symmetric tangent band: `g(p_hat) +- 1.96 * |g'(p_hat)| * SE`
+::hint Remember Slide 2: plugging a standard error straight into g() fails.
+::hint A symmetric +- band around g(p_hat) forces both sides to have the same length.
+
+=== step === concept
 ## References
 
-- [Casella, G. and Berger, R. L., *Statistical Inference* (2nd ed., Duxbury/Chapman and Hall)](https://www.routledge.com/Statistical-Inference/Berger-Casella/p/book/9781032593036), the delta method and its derivation from a one-term Taylor expansion.
-- [Efron, B. and Tibshirani, R. J., *An Introduction to the Bootstrap* (Chapman and Hall/CRC, 1993)](https://doi.org/10.1201/9780429246593), the bootstrap used here as a resampling check on a delta-method standard error.
-- Agresti, A. *Categorical Data Analysis* (3rd ed.). Wiley. Standard errors for log-odds, odds and proportions under logistic regression.
-- Oehlert, G. W. (1992). "A note on the delta method." *The American Statistician*, 46(1), 27-29.
-- Ver Hoef, J. M. (2012). "Who invented the delta method?" *The American Statistician*, 66(2), 124-140.
-- [Wikipedia, "Delta method"](https://en.wikipedia.org/wiki/Delta_method), the general statement of the rule and its derivation from a one-term Taylor expansion.
+::prose-only the sources are text, not a visual
+
+- [Delta method overview (Wikipedia)](https://en.wikipedia.org/wiki/Delta_method): definition, univariate statement, and limitations when the derivative vanishes.
+- [Delta method lecture notes (StatLect)](https://www.statlect.com/asymptotic-theory/delta-method): asymptotic normality and standard errors for transformed estimators.
+- [R Logistic distribution docs (stat.ethz.ch)](https://stat.ethz.ch/R-manual/R-release/library/stats/html/Logistic.html): reference for `plogis()` and `qlogis()` in base R `stats`.
+- [Finite difference approximations (Wikipedia)](https://en.wikipedia.org/wiki/Finite_difference): central finite difference formula and error order.
 
 === step === complete
-## What the delta method gives you
+## You Can Transform Uncertainty Safely
 
-- The rule: multiply a standard error you already have by the absolute value of the transform's slope at the estimate.
-- For the support desk, that turned se_lambda, 0.0804, into se_mu, 0.3109, by multiplying by the absolute slope of 1 / lambda at lambda_hat, 3.8671.
-- For the reactivation campaign, the same rule ran twice in a row, carrying a log-odds standard error through odds to a probability, with the two slopes multiplying rather than adding.
-- When you have no closed-form textbook formula to check the delta method against, run a bootstrap on the same data and compare the two. If they agree, trust the shortcut. If they do not, trust the bootstrap.
+You can now propagate standard errors through smooth transformations with `SE(g(theta_hat)) ≈ |g'(theta_hat)| * SE(theta_hat)` in pure base R, using either an exact derivative or a central finite difference.
 
-When a quantity combines two estimates at once, such as a ratio or a difference of two rates, you extend this same slope rule to multiple inputs.
+Before trusting that shortcut, check `g` across `theta_hat ± 2 SE` against simulation or bootstrap so you catch strong curvature and flat slopes early.
