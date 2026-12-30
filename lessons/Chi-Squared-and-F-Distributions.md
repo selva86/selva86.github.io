@@ -1,325 +1,464 @@
 ---
 title: "Probability and Estimation Lesson 3: Chi-Squared and F Distributions"
-post_type: "LESSON"
+slug: Chi-Squared-and-F-Distributions
+post_type: LESSON
 curriculum_id: "4.10.2b"
-webr: true
-mathjax: false
-lesson_access: "pro"
-target_minutes: "6"
-course_id: "res-probability"
+course_id: res-probability
 course_title: "Probability and Estimation, from the ground up"
 course_lesson: "3"
 course_total: "8"
-course_landing: "Probability-and-Estimation-Course.html"
-course_next: "Counting-Outcomes-Binomial-and-Poisson.html"
-course_prev: "The-Four-Distributions-Inference-Runs-On.html"
-catalog_blurb: "Use chi-squared and F cutoffs to judge spread in one or two groups."
-description: "Build intuition for the chi-squared and F distributions from squared z-scores and variance ratios, then use qchisq() and qf() in R to compare sample spread against 95% cutoffs."
-keywords: "chi-squared distribution, F distribution, qchisq, qf, sample variance, variance ratio, degrees of freedom, R tutorial"
+course_landing: Probability-and-Estimation-Course.html
+course_prev: The-Four-Distributions-Inference-Runs-On.html
+course_next: Counting-Outcomes-Binomial-and-Poisson.html
+webr: true
+mathjax: false
+lesson_access: pro
+target_minutes: "12"
+catalog_blurb: "Test whether spread exceeds a target or differs across two groups."
+description: "Learn how squaring standard normal errors builds the chi-squared distribution and taking a ratio of sample variances builds the F distribution, then test spread in base R."
+keywords: "chi-squared distribution, F distribution, variance test, qchisq, pchisq, qf, pf, R"
 ---
 
 === step === cover
 ## Chi-Squared and F Distributions
 
-<img src="www/lesson-scenes/Chi-Squared-and-F-Distributions.svg" alt="Minimalist still-life of a blank kraft coffee bag, a flat bench scale with an emerald platform, two ochre calibration weights, and three coffee beans" class="lesson-scene-img">
+<img src="www/lesson-scenes/Chi-Squared-and-F-Distributions.webp" alt="Cutaway bearing sleeve block holding three steel bolts: a thick top bolt jammed halfway in amber, a snug middle bolt seated cleanly through in green, and a thin bottom bolt sitting loosely in tan" class="lesson-scene-img">
 
-A coffee roaster's packing line fills 250-gram bags. On Monday and Tuesday, the average bag weight hits 250 grams right on the nose.
+Harborline Hardware turns 10.00 mm steel axle bolts meant to slide snugly inside bearing sleeves. A morning check of ten bolts from a leased lathe, Machine A, averages right on 10.00 mm, so the line supervisor almost clears the batch.
 
-Yet Tuesday's buyers complain about noticeably light and overstuffed bags. The average stayed steady, while the spread jumped.
+At assembly, though, bolts keep failing: some jam halfway into the sleeve and others rattle loosely inside it. Later that week, the shop compares Machine A against its older, trusted lathe, Machine B, which hits the exact same 10.00 mm average without the jamming.
 
-Even a healthy machine wobbles a little from bag to bag by luck. That raises two practical questions:
-
-- How wide can one batch's spread get before you suspect the machine drifted?
-- When you compare two lines side by side, how big must their spread ratio get before one line is genuinely noisier?
+How do you tell when a batch's spread around its target is worse than normal random jitter, or when one machine truly cuts less consistently than another?
 
 === step === concept
-## Same Average, Very Different Spread
+## Why the Average Misses Spread
 
-::prose-only the four-bag contrast is shown directly in R numbers
+To zoom in on tiny cutting errors, Harborline measures each bolt in **microns** (thousandths of a millimeter) away from 10.000 mm. A reading of `0` is exact, `+10` is slightly wide, and `-10` is slightly narrow.
 
-Before picking a cutoff rule, look at just four bags from a steady batch beside four bags from an erratic batch. Every bag aims for 250 grams.
+Compare four bolts from a steady cut against four bolts from a wild cut:
 
-Both samples average exactly 250 grams, so `mean()` misses the problem completely. Computing `var()` (sample variance, the sum of squared gaps from the mean divided by `n - 1`) exposes the gap immediately.
+| Batch | Bolt errors (microns) | Average | Squared errors |
+|---|---|---|---|
+| Steady | -2, +2, -2, +2 | 0 | 4, 4, 4, 4 |
+| Wild | -20, +20, -20, +20 | 0 | 400, 400, 400, 400 |
 
-```r
-# Compare the mean and variance of four steady vs four erratic coffee bags
-steady <- c(249, 251, 250, 250)
-erratic <- c(244, 256, 245, 255)
+Both batches average `0` because positive and negative errors cancel each other out. **Squaring** each error stops that cancellation and magnifies big misses: a bolt that is 10 times farther off produces a squared error 100 times larger.
 
-c(steady_mean = mean(steady), erratic_mean = mean(erratic))
-round(c(steady_var = var(steady), erratic_var = var(erratic)), 2)
-#>  steady_mean erratic_mean 
-#>          250          250 
-#>  steady_var erratic_var 
-#>        0.67       40.67
-```
+=== step === concept
+## Standardizing, Then Squaring
 
-The erratic batch has a variance over 60 times larger than the steady batch, even though both averages read 250 grams. Now we need a benchmark for how large sample spread can climb from plain luck.
+Suppose Harborline's normal cutting jitter follows a bell curve with target standard deviation `sigma0 = 10` microns (variance `sigma0^2 = 100`). Dividing each error by `10` converts it to a standard normal `z`-score, just like in Lesson 2.
+
+| Bolt | Error (microns) | z = Error / 10 | z squared (`z^2`) |
+|---|---|---|---|
+| 1 | -10 | -1 | 1 |
+| 2 | +10 | +1 | 1 |
+| 3 | +20 | +2 | 4 |
+| 4 | -20 | -2 | 4 |
+
+Adding those squared `z`-scores gives `1 + 1 + 4 + 4 = 10`. Notice two traits right away: the total can never be negative, and a single big `z` like `+2` drives up the sum fast, pulling extreme totals far to the right of a distribution.
+
+When you draw `df` independent standard normal `z`-scores, square each one, and add them together, the resulting distribution is the **chi-squared distribution** with **degrees of freedom** (`df`).
+
+Here, summing 4 independent `z^2` scores gives `df = 4` (no sample mean is estimated yet; we will see `n - 1` once we switch to a real sample). In R, `^ 2` squares every element of a vector and `sum()` adds them up.
 
 === step === quiz
-## Predict What Happens When You Square z-Scores
+## Quick Check: Predict the Squared Sum
 
-To build that benchmark, start with the standardized building block behind variance: squaring each bag's `z`-score and adding them up.
+Suppose a bolt check produces three independent `z`-scores: `-1`, `0`, and `+3`. What does `sum(c(-1, 0, 3)^2)` return?
 
-Suppose a healthy packing line keeps bags around 250 grams with a target standard deviation of 2 grams. Each bag's `z`-score is `(weight - 250) / 2`, so typical values sit near 0 (some negative, some positive).
-
-Watch what squaring single `z`-scores does: `z = -0.5, 1, 2.5` squares to `0.25, 1, 6.25`. Squaring erases minus signs, crowds small values near 0, and lets rare large values spike right.
-
-If you take 9 independent bags, square each `z`-score, and add them together, what kind of number will `sum(z^2)` produce?
-
-::predict {"correct":2, "gate":true, "code":"sum(z^2)  # 9 standard normal z-scores", "ok":"Yes. Squaring removes minus signs, so the sum stays zero or positive. Since a standard normal z has mean 0 and variance 1, z^2 averages 1, so nine of them usually total near 9, with occasional larger spikes.", "no":"Think about what squaring does to negative numbers. Every term is zero or positive, and nine of them add up instead of shrinking below 1."}
-- Negative or positive numbers centered around 0
-- Zero or positive numbers, usually near 9, with occasional larger spikes
-- Always between 0 and 1, shrinking as more bags are added
-::hint Squaring any negative z-score turns it positive, so negative totals are impossible.
-::hint Since a standard normal z has mean 0 and variance 1, z^2 averages 1, and here you add 9 of them.
+::predict {"correct":3, "gate":true, "code":"sum(c(-1, 0, 3)^2)", "ok":"Right! Squaring turns -1, 0, and 3 into 1, 0, and 9, and adding them gives 10.", "no":"Square each z-score first before adding, keeping in mind that negative values become positive."}
+- 2
+- 4
+- 10
+::hint Remember that `(-1)^2` is `+1`, not `-1`.
+::hint Add the three squared values: `1 + 0 + 9`.
 
 === step === concept
-## The Chi-Squared Distribution
+## Watch Squaring Build the Curve in R
 
-That sum of squared standard normal `z`-scores is called the **chi-squared distribution**. How many squared terms you add is its **degrees of freedom (`df`)**.
-
-Because squares can never turn negative, the curve always starts at 0 and leans right, with an average equal to `df`. Drag `df` down to `1` and up to `20` on the **Chi-squared** tab below to watch the hump pull away from zero and spread out as more terms get added.
-
-::widget dist-shapes {"dist":"chisq","df":9}
-
-At `df = 1`, most values crowd right against zero. At `df = 9`, the curve forms a hill that peaks left of `9` (at `7`) and pulls right toward rare spikes, with an average of `9`.
-
-=== step === concept
-## Finding the 95% Cutoff with qchisq()
-
-::prose-only comparing simulated percentiles directly against the R cutoff
-
-Simulating 10,000 draws shows that the curve's exact shape matches real squared `z`-scores. Three small R helpers do the work below:
-
-- `set.seed(42)` locks the random draws so everyone gets the same numbers.
-- `rnorm(9)^2` draws 9 standard normal `z`-scores and squares all 9 before `sum()` adds them.
-- `replicate()` repeats that total 10,000 times.
-
-The **95% cutoff** is the mark only 5% of lucky draws climb past.
-
-Below, `quantile(chi_sim, 0.95)` finds the 95th percentile of our 10,000 simulated totals. Then `qchisq(0.95, df = 9)` returns R's exact 95% cutoff directly (`q` stands for quantile, or cutoff) without needing a simulation every time.
+Instead of trusting that recipe on paper, let us build a chi-squared distribution with `df = 4` right in base R. The loop below uses `set.seed(12)` so your random draws match ours, `numeric(5000)` to create a placeholder vector of 5,000 zeros, and `round()` to tidy the output.
 
 ```r
-# Simulate 10,000 sums of 9 squared z-scores and compare with qchisq()
-set.seed(42)
-chi_sim <- replicate(10000, sum(rnorm(9)^2))
-
-round(c(min = min(chi_sim), mean = mean(chi_sim)), 2)
-round(quantile(chi_sim, 0.95), 2)
-round(qchisq(0.95, df = 9), 2)
-#>  min mean 
-#> 0.59 9.06 
-#>   95% 
-#> 16.97 
-#> [1] 16.92
+# Simulate 5,000 sums of 4 squared standard normal values
+set.seed(12)
+sims_chi <- numeric(5000)
+for (i in 1:5000) {
+  z <- rnorm(4)
+  sims_chi[i] <- sum(z^2)
+}
+round(c(min = min(sims_chi), mean = mean(sims_chi),
+        median = median(sims_chi), max = max(sims_chi)), 2)
+#>    min   mean median    max
+#>   0.08   4.00   3.42  19.14
 ```
 
-Every simulated draw stayed above 0, the average landed near 9, and the 95th percentile (`16.97`) lines up closely with the exact cutoff (`16.92`). Only 5% of draws from a healthy process climb past `16.92`.
+Read each printed number from left to right. The smallest total (`min`) is `0.08`, staying at or above zero because squared values are never negative.
+
+The average (`mean`) lands right on `4.00`, matching `df = 4` because each standard normal `z^2` averages `1` (since `z` has mean 0 and variance 1, its squared values average 1).
+
+Meanwhile, the middle value (`median`, `3.42`) sits below the mean, and the largest draw (`max`) stretches to `19.14`: that long upper tail is classic right skew.
 
 === step === concept
-## Turning var() into a Chi-Squared Statistic
+## Explore How Degrees of Freedom Reshape the Curve
 
-::prose-only the three-bag bridge sets up the chi-squared diagram on the next step
+Drag the **df** slider below to see what happens when you add more squared `z`-scores together. Start at `df = 4` (our simulation), then slide up toward `10` and `20`.
 
-Now put real bag weights from the roastery's main packing line (**Line A**) on that scale. The spec sheet promises a target standard deviation of 2 grams, so the target variance is `target_var = 2^2 = 4`.
+::widget dist-shapes {"dist":"chisq","df":4}
 
-In math shorthand, `s^2` means the sample variance `var()`. Picture three quick bags, `[248, 250, 252]`: their squared gaps from the mean of `250` are `[4, 0, 4]`, summing to `8`, so `var()` returns `8 / 2 = 4`.
+At low `df`, the curve hugs zero and leans hard to the right. As `df` rises, the hump slides rightward, the mean climbs step for step with `df`, and the curve turns gentler and more balanced.
 
-Multiplying `var()` by `n - 1 = 2` cancels the division inside `var()` to recover `8`. Dividing by `target_var = 4` then gives `8 / 4 = 2`, the exact same total as turning gaps `(-2, 0, 2)` into `z`-scores `(-1, 0, 1)` and squaring them: `1 + 0 + 1 = 2`.
+You can also click **Normal** and **t** to revisit Lesson 2's curves, or preview **F** (we will meet it shortly). Focus strictly on how df reshapes the curve.
 
-For `n = 10` bags, estimating the sample mean uses up one piece of freedom, leaving `df = n - 1 = 9`.
+=== step === quiz
+## Quick Check: Center of a Chi-Squared Curve
 
-Multiplying `var(batch) / target_var` by `df` produces the **scaled variance statistic**, `(n - 1) * s^2 / target_var`. Whenever Line A still meets its spec and weights are roughly bell-shaped, this statistic follows a chi-squared curve with `df = 9`.
+Imagine adding 9 independent squared standard normal `z`-scores together (`df = 9`). Slide to where the mean of that chi-squared distribution sits.
+
+::slider-guess {"gate":true, "min":0, "max":20, "step":0.5, "start":4, "answer":9, "tol":0.5, "label":"Mean of chi-squared with df = 9", "unit":"", "ok":"Spot on! Each squared standard normal contributes an average of 1, so summing 9 of them gives a mean of 9.", "no":"Not quite. Each independent squared z-score averages 1, so add 1 for every degree of freedom."}
+::hint Recall from the df = 4 simulation that the mean landed right on 4.00.
+::hint The mean of a chi-squared distribution always equals its degrees of freedom.
 
 === step === concept
-## Checking Batch 1 and Batch 2 Against 16.92
+## From Squared z-Scores to a Real Sample
 
-We weigh two 10-bag batches from Line A: **Batch 1** and **Batch 2**. Using `df = 9` and `target_var = 4`, only one batch crosses the `16.92` warning line.
+For a real batch of `n` bolts, we measure spread with the sample variance `s^2` (`var()` in R), which divides the sum of squared gaps from the sample mean by `n - 1` (not `n`).
 
-<img src="www/lesson-diagrams/Chi-Squared-and-F-Distributions/chisq-variance-cutoff.svg" alt="Chi-squared distribution with 9 degrees of freedom showing Batch 1 at 10.22 inside the typical range and Batch 2 at 21.00 inside the upper 5 percent tail past the 16.92 cutoff" class="lesson-diagram">
+To turn `s^2` into a chi-squared statistic against target variance `sigma0^2`, multiply by `(n - 1)` to undo `var()`'s division and recover the sum of squared gaps. Then divide by `sigma0^2` to switch into `z^2` units.
+
+Quick 3-bolt check (`sigma0^2 = 100`): errors `-10`, `0`, `+10` have mean `0` and `var(c(-10, 0, 10)) = 200 / 2 = 100`. That gives `(3 - 1) * 100 / 100 = 2`, recovering `(-1)^2 + 0^2 + (+1)^2 = 2`.
+
+```text
+chi_stat = (n - 1) * s^2 / sigma0^2
+```
+
+Because estimating the sample mean uses one piece of freedom (just like `t` in Lesson 2), this statistic follows a **chi-squared distribution** with **df = n - 1** under roughly normal errors with variance `sigma0^2`.
+
+=== step === concept
+## Finding Upper-Tail Cutoffs With qchisq() and pchisq()
+
+In Lesson 2, `qnorm()` and `pnorm()` gave cutoffs and tail areas for the normal curve. Base R offers the exact same pair for chi-squared: `qchisq()` finds a cutoff value, and `pchisq()` finds the area under the curve.
+
+For Harborline's 10-bolt morning batch (`df = 10 - 1 = 9`), here are the two calls:
+
+| Question you ask | Base R call |
+|---|---|
+| Where does the top 5% start? | `qchisq(0.95, df = 9)` |
+| How much area lies past `stat`? | `pchisq(stat, df = 9, lower.tail = FALSE)` |
+
+Harborline only wants to sound the alarm when bolt spread *exceeds* the 10-micron target (smaller spread means tighter, better bolts). That is why we look at the **right tail** only, setting `lower.tail = FALSE` (which equals `1 - pchisq(stat, df = 9)`).
+
+=== step === concept
+## Checking Machine A's Morning Batch
+
+Now let us run Machine A's 10-bolt morning errors (in microns) against Harborline's target standard deviation `sigma0 = 10` (so target variance is `100`). Here `length()` counts how many bolts are in `lathe_a`, and `sd()` prints the sample standard deviation alongside `var()`.
 
 ```r
-# Score two 10-bag batches (df = 9) against target variance = 4
-target_var <- 4
-batch_1 <- c(249, 253, 250, 247, 251, 252, 248, 250, 247, 252)
-batch_2 <- c(246, 252, 251, 246, 254, 249, 252, 247, 254, 249)
-
-round(c(mean_1 = mean(batch_1), mean_2 = mean(batch_2)), 2)
-round(c(var_1 = var(batch_1), var_2 = var(batch_2)), 2)
-stat_1 <- 9 * var(batch_1) / target_var
-stat_2 <- 9 * var(batch_2) / target_var
-round(c(stat_1 = stat_1, stat_2 = stat_2, cutoff = qchisq(0.95, df = 9)), 2)
-#> mean_1 mean_2 
-#>  249.9  250.0 
-#> var_1 var_2 
-#>  4.54  9.33 
-#> stat_1 stat_2 cutoff 
-#>  10.22  21.00  16.92
+# Machine A morning batch: 10 bolt errors in microns
+lathe_a <- c(-23, -16, -11, -5, -1, 2, 5, 11, 16, 22)
+sigma0 <- 10
+s2_a <- var(lathe_a)
+chi_stat <- (length(lathe_a) - 1) * s2_a / sigma0^2
+cut_a <- qchisq(0.95, df = length(lathe_a) - 1)
+p_a <- pchisq(chi_stat, df = length(lathe_a) - 1, lower.tail = FALSE)
+round(c(sd = sd(lathe_a), var = s2_a, stat = chi_stat, cutoff = cut_a, p = p_a), 4)
+#>       sd      var     stat   cutoff        p
+#>  14.2283 202.4444  18.2200  16.9190   0.0327
 ```
 
-Both batches average right around 250 grams (`249.9` and `250.0`).
+Each number tells a piece of the story. Machine A's sample SD is `14.23` microns (variance `202.44`), more than double the target variance of `100`. That gives a test statistic of `18.22`, which crosses the 5% cutoff of `16.92`.
 
-- **Batch 1 (`10.22`)** stays inside ordinary luck, even though its sample variance (`4.54`) drifted slightly above `4`.
-- **Batch 2 (`21.00`)** lands deep in the upper 5% tail past `16.92`, flagging a real jump in spread.
+The upper-tail p-value is `0.0327` (about 3.3%). If Machine A really were meeting its 10-micron target, a batch this scattered (or more so) would show up only 3.3% of the time, so Harborline flags Machine A for recalibration. The plot below marks that cutoff and Machine A's statistic inside the shaded upper tail.
 
-=== step === quiz
-## Lock In the One-Line Check
-
-You weigh 10 fresh bags from Line A and want to test whether the spread is unusually wide at a 95% cutoff compared with the target variance of 4.
-
-::fill-blank {"gate":true, "prompt":"With 10 bags, estimating the sample mean leaves ___ degrees of freedom. If the scaled variance statistic exceeds ___, the batch spread is unusually wide against the target.", "blanks":["9","qchisq(0.95, df = 9)"], "bank":["9","10","qchisq(0.95, df = 9)","qchisq(0.95, df = 10)","var()"], "ok":"Exactly right. Estimating the mean spends 1 degree of freedom (leaving 9), so you compare the statistic against qchisq(0.95, df = 9).", "no":"Remember to subtract 1 from the 10 bags for the estimated mean, then pass that same df into qchisq()."}
-::hint Subtract 1 from the sample size n = 10 because you estimate the mean from the same bags.
-::hint Match the df inside qchisq(0.95, df = ...) to the degrees of freedom in the first blank.
-
-=== step === concept
-## Comparing Two Lines Without a Spec Sheet
-
-::prose-only introducing the ratio idea before plotting the F curve
-
-Checking one line with `qchisq()` works only when you have a known target variance. Next week, the roaster adds a second machine, **Line B**, with no spec sheet yet. Now you only want to know whether Line A is genuinely noisier than Line B.
-
-Instead of dividing by a target spread, divide the two sample variances directly: `s1^2 / s2^2`. Here `s1^2` and `s2^2` are the two sample variances (`var()` of Line A and Line B), with bag counts `n1` and `n2`.
-
-Each line has its own degrees of freedom: `df1 = n1 - 1` on top and `df2 = n2 - 1` on the bottom.
-
-Recall how variance links to chi-squared: `df * s^2 / true_var = chi`, so `s^2 = true_var * chi / df`. Writing `chi1` and `chi2` for the two lines, if both share the same true variance (say `4`), then `(4 * chi1/df1) / (4 * chi2/df2)` cancels the `4`s.
-
-Any shared unknown variance drops right out, and the ratio follows the **F distribution**.
-
-If Line A and Line B share the same spread, `s1^2 / s2^2` hovers near `1`. The curve leans right because ratios below `1` squeeze into `0` to `1` (half the spread is `0.5`), while larger ratios stretch freely right (double is `2`, triple is `3`).
+<img src="www/lesson-diagrams/Chi-Squared-and-F-Distributions/cnc-chisq-variance-test.svg" alt="Chi-squared density curve for df equals 9 showing the mean at 9, the shaded upper 5 percent cutoff at 16.92, and Machine A's test statistic at 18.22 inside the tail" class="lesson-diagram">
 
 === step === quiz
-## Guess the F Cutoff Before Computing It
+## Quick Check: Reading the One-Sample Variance Test
 
-Suppose Line A and Line B actually have the exact same true spread. You weigh `10` bags from Line A (`df1 = 9`) and `13` bags from Line B (`df2 = 12`), then compute `var(Line A) / var(Line B)`.
+Fill in the three blanks to lock in the setup for testing a 10-bolt batch against an upper variance limit.
 
-Slide to your best estimate of the 95% cutoff where only the top 5% of lucky ratios land.
-
-::slider-guess {"gate":true, "min":0.5, "max":6.0, "step":0.1, "start":1.5, "answer":2.8, "tol":0.6, "label":"Roughly how large must var(Line A) / var(Line B) be to pass the 95% cutoff with 10 and 13 bags?", "unit":"x", "ok":"Good eye. With df1 = 9 and df2 = 12, the exact 95% cutoff is 2.80. Small samples wiggle easily, so Line A needs nearly triple Line B variance to stand out.", "no":"Equal lines center near 1, yet small samples often hit 1.5 or 1.8 by luck alone. Slide higher toward 3."}
-::hint Two identical lines hover near 1, so the top 5% cutoff has to sit well above 1 to absorb small-sample luck.
-::hint With only 10 and 13 bags, a ratio around 1.8 still happens fairly often by chance. Try a value close to 3.
-
-=== step === concept
-## Judging Two Lines with qf()
-
-R returns the exact 95% cutoff for a ratio of two variance estimates with `qf(0.95, df1, df2)`. Put the line you suspect is wider (Line A, `n1 = 10`, `df1 = 9`) in the numerator and the calmer baseline (Line B, `n2 = 13`, `df2 = 12`) in the denominator.
-
-<img src="www/lesson-diagrams/Chi-Squared-and-F-Distributions/f-ratio-cutoff.svg" alt="F distribution with df1 equals 9 and df2 equals 12 showing Batch 1 over Line B at 1.82 inside the typical range and Batch 2 over Line B at 3.73 inside the upper 5 percent tail past the 2.80 cutoff" class="lesson-diagram">
-
-Reusing the same Batch 1 and Batch 2 samples from Line A against 13 steady bags from Line B (`var = 2.50`) gives a crisp verdict without any spec sheet.
-
-```r
-# Compare Batch 1 and Batch 2 (df1 = 9) against Line B (df2 = 12)
-batch_1 <- c(249, 253, 250, 247, 251, 252, 248, 250, 247, 252)
-batch_2 <- c(246, 252, 251, 246, 254, 249, 252, 247, 254, 249)
-line_b <- c(251, 249, 250, 248, 252, 250, 249, 253, 248, 250, 251, 248, 251)
-
-round(c(var_1 = var(batch_1), var_2 = var(batch_2), var_line_b = var(line_b)), 2)
-round(c(
-  ratio_1 = var(batch_1) / var(line_b),
-  ratio_2 = var(batch_2) / var(line_b),
-  cutoff = qf(0.95, df1 = 9, df2 = 12)
-), 2)
-#>      var_1      var_2 var_line_b 
-#>       4.54       9.33       2.50 
-#> ratio_1 ratio_2  cutoff 
-#>    1.82    3.73    2.80
-```
-
-Batch 1 over Line B (`1.82`) stays below `2.80`, so nearly double the variance could still be small-sample luck. Batch 2 over Line B (`3.73`) pushes past `2.80`, pointing to a genuinely noisier line.
-
-=== step === quiz
-## Match Each Piece to Its Job
-
-Match each description or R call to its matching concept.
-
-::match {"gate":true, "prompt":"Match each description or R call to its matching concept.", "pairs":[["Sum of df squared z-scores","Chi-squared distribution"],["Ratio of two sample variances","F distribution"],["qchisq(0.95, df = 9)","Upper cutoff for one line vs target spread"],["qf(0.95, df1 = 9, df2 = 12)","Upper cutoff for Line A vs Line B spread"]], "ok":"Clean match across the board. Sums of squares build chi-squared; ratios of two variance estimates build F.", "no":"Keep the two jobs separate: chi-squared checks one line against a known target, while F divides two sample variances."}
-::hint One function takes a single df; the other takes df1 for the numerator and df2 for the denominator.
-::hint A variance ratio compares two groups, while summing squared z-scores measures one group against a fixed scale.
-
-=== step === concept
-## Three Guardrails: Order, Sample Size, and Shape
-
-::prose-only comparing three numeric F cutoffs directly in R
-
-Three quick habits keep these cutoffs honest in real work:
-
-- **Order matters:** `df1` always belongs to the top variance and `df2` to the bottom variance, so swapping them changes the cutoff.
-- **Larger samples shrink the cutoff toward 1:** big samples leave far less room for lucky spikes.
-
-```r
-# Check how df order and larger sample sizes shift the 95% F cutoff
-round(c(
-  df_9_12 = qf(0.95, df1 = 9, df2 = 12),
-  df_12_9 = qf(0.95, df1 = 12, df2 = 9),
-  df_49_49 = qf(0.95, df1 = 49, df2 = 49)
-), 2)
-#>  df_9_12  df_12_9 df_49_49 
-#>     2.80     3.07     1.61
-```
-
-Swapping `df1 = 9` and `df2 = 12` to `df1 = 12` and `df2 = 9` raises the cutoff from `2.80` to `3.07`, proving that order matters. With 50 bags per line (`df1 = 49`, `df2 = 49`), a ratio of just `1.61` clears the bar instead of `2.80`.
-
-- **Shape matters too:** both `qchisq()` and `qf()` assume the underlying bag weights are roughly bell-shaped (normal), so inspect your measurements before trusting a sharp cutoff.
-
-=== step === quiz
-## Check What Holds for Both Curves
-
-Select every statement that is true about the chi-squared and F curves and their 95% cutoffs.
-
-::multi-select {"correct":[1,3], "gate":true, "ok":"Spot on. Both curves stay at or above zero, and larger samples pull the 95% F cutoff closer to 1. Swapping df1 and df2 changes the cutoff, and a ratio near 1 means similar spread.", "no":"Check each claim against the two curves: can squared values turn negative, does swapping df1 and df2 leave qf() unchanged, and what happens to luck as samples grow?"}
-- Neither the chi-squared curve nor the F curve can go below zero.
-- Swapping df1 and df2 in qf(0.95, df1, df2) always gives the same cutoff.
-- With larger samples, the 95% F cutoff moves closer to 1.
-- An F ratio near 1 means one packing line is dramatically noisier than the other.
-::hint Remember how variances are computed: squaring prevents negative values.
-::hint Recall the output comparing df_9_12 (2.80), df_12_9 (3.07), and df_49_49 (1.61).
+::fill-blank {"gate":true, "prompt":"With n = 10 bolts you use ___ degrees of freedom. To test whether variance exceeds the target, you read the ___ tail using lower.tail = ___.", "blanks":["9","right","FALSE"], "bank":["9","10","left","right","TRUE","FALSE"], "ok":"Exactly right! Estimating the sample mean leaves n - 1 = 9 degrees of freedom, and excess spread sits in the right tail where lower.tail = FALSE.", "no":"Check how many degrees of freedom remain after estimating the mean, and which side of the curve holds larger-than-target variance."}
+::hint Subtract 1 from the batch size `n = 10` to get `df`.
+::hint Larger spread gives a bigger statistic, so `pchisq()` needs the upper tail.
 
 === step === tryit
-## Your Turn: Compare Line C Against Line D
+## Your Turn: Test a Recalibrated 12-Bolt Batch
 
-Two new samples arrive from the roastery: **Line C** has 8 bags (suspected to be noisier) and **Line D** has 11 bags (steady baseline).
-
-Compute the ratio of Line C's sample variance to Line D's sample variance using `var()`, find the 95% F cutoff with `qf()` using `n - 1` degrees of freedom for each line, and compare the two values to see if Line C is genuinely noisier.
+A technician tightens Machine A's tool holder and cuts 12 fresh bolts (`recal_a`). Using the same target SD `sigma0 = 10`, compute `chi_stat` with `(n - 1) * var(recal_a) / sigma0^2` and compute the upper-tail p-value `p_val` with `pchisq(..., lower.tail = FALSE)`.
 
 ```r
-# Line C (8 bags, df1 = 7) and Line D (11 bags, df2 = 10)
-line_c <- c(247, 254, 246, 252, 254, 248, 253, 247)
-line_d <- c(250, 248, 251, 249, 252, 250, 249, 253, 248, 251, 249)
-
-# Compute the variance ratio, the 95% F cutoff, and compare them
-
+# Test recalibrated 12-bolt batch from Machine A
+recal_a <- c(-18, -13, -8, -5, -2, 0, 1, 3, 6, 9, 12, 15)
+sigma0 <- 10
+chi_stat <- ____
+p_val <- ____
+round(c(var = var(recal_a), chi = chi_stat, cutoff = qchisq(0.95, df = 11), p = p_val), 3)
 ```
 
-::check {"regex":"^(?=(?:[\\s\\S]*(?:^|[^A-Za-z0-9._])var\\s*[(]\\s*line_c\\s*[)]\\s*\\/\\s*var\\s*[(]\\s*line_d\\s*[)]|(?=[\\s\\S]*(?:^|[;\\n])[ \\t]*([A-Za-z.][A-Za-z0-9._]*)[ \\t]*(?:\\x3c-|=(?!=))[ \\t]*var\\s*[(]\\s*line_c\\s*[)])(?=[\\s\\S]*(?:^|[;\\n])[ \\t]*(?!\\1(?![A-Za-z0-9._]))([A-Za-z.][A-Za-z0-9._]*)[ \\t]*(?:\\x3c-|=(?!=))[ \\t]*var\\s*[(]\\s*line_d\\s*[)])[\\s\\S]*(?:^|[^A-Za-z0-9._])\\1\\s*\\/\\s*\\2(?![A-Za-z0-9._])|(?=[\\s\\S]*(?:^|[;\\n])[ \\t]*([A-Za-z.][A-Za-z0-9._]*)[ \\t]*(?:\\x3c-|=(?!=))[ \\t]*var\\s*[(]\\s*line_c\\s*[)])[\\s\\S]*(?:^|[^A-Za-z0-9._])\\3\\s*\\/\\s*var\\s*[(]\\s*line_d\\s*[)]|(?=[\\s\\S]*(?:^|[;\\n])[ \\t]*([A-Za-z.][A-Za-z0-9._]*)[ \\t]*(?:\\x3c-|=(?!=))[ \\t]*var\\s*[(]\\s*line_d\\s*[)])[\\s\\S]*(?:^|[^A-Za-z0-9._])var\\s*[(]\\s*line_c\\s*[)]\\s*\\/\\s*\\4(?![A-Za-z0-9._])))(?=(?:[\\s\\S]*(?:^|[^A-Za-z0-9._])qf\\s*[(]\\s*(?:(?:p\\s*=\\s*)?0?\\.95(?![0-9.])\\s*,\\s*(?:df1\\s*=\\s*)?(?:7|8\\s*-\\s*1|length\\s*[(]\\s*line_c\\s*[)]\\s*-\\s*1)(?![0-9.])\\s*,\\s*(?:df2\\s*=\\s*)?(?:10|11\\s*-\\s*1|length\\s*[(]\\s*line_d\\s*[)]\\s*-\\s*1)(?![0-9.])|(?:p\\s*=\\s*)?0?\\.95(?![0-9.])\\s*,\\s*df2\\s*=\\s*(?:10|11\\s*-\\s*1|length\\s*[(]\\s*line_d\\s*[)]\\s*-\\s*1)(?![0-9.])\\s*,\\s*df1\\s*=\\s*(?:7|8\\s*-\\s*1|length\\s*[(]\\s*line_c\\s*[)]\\s*-\\s*1)(?![0-9.])|df1\\s*=\\s*(?:7|8\\s*-\\s*1|length\\s*[(]\\s*line_c\\s*[)]\\s*-\\s*1)(?![0-9.])\\s*,\\s*(?:p\\s*=\\s*)?0?\\.95(?![0-9.])\\s*,\\s*df2\\s*=\\s*(?:10|11\\s*-\\s*1|length\\s*[(]\\s*line_d\\s*[)]\\s*-\\s*1)(?![0-9.])|df1\\s*=\\s*(?:7|8\\s*-\\s*1|length\\s*[(]\\s*line_c\\s*[)]\\s*-\\s*1)(?![0-9.])\\s*,\\s*df2\\s*=\\s*(?:10|11\\s*-\\s*1|length\\s*[(]\\s*line_d\\s*[)]\\s*-\\s*1)(?![0-9.])\\s*,\\s*p\\s*=\\s*0?\\.95(?![0-9.])|df2\\s*=\\s*(?:10|11\\s*-\\s*1|length\\s*[(]\\s*line_d\\s*[)]\\s*-\\s*1)(?![0-9.])\\s*,\\s*(?:p\\s*=\\s*)?0?\\.95(?![0-9.])\\s*,\\s*df1\\s*=\\s*(?:7|8\\s*-\\s*1|length\\s*[(]\\s*line_c\\s*[)]\\s*-\\s*1)(?![0-9.])|df2\\s*=\\s*(?:10|11\\s*-\\s*1|length\\s*[(]\\s*line_d\\s*[)]\\s*-\\s*1)(?![0-9.])\\s*,\\s*df1\\s*=\\s*(?:7|8\\s*-\\s*1|length\\s*[(]\\s*line_c\\s*[)]\\s*-\\s*1)(?![0-9.])\\s*,\\s*p\\s*=\\s*0?\\.95(?![0-9.]))\\s*[)]|(?=[\\s\\S]*(?:^|[;\\n])[ \\t]*df1[ \\t]*(?:\\x3c-|=(?!=))[ \\t]*(?:7|8\\s*-\\s*1|length\\s*[(]\\s*line_c\\s*[)]\\s*-\\s*1)(?![0-9.]))[\\s\\S]*(?:^|[^A-Za-z0-9._])qf\\s*[(]\\s*(?:(?:p\\s*=\\s*)?0?\\.95(?![0-9.])\\s*,\\s*(?:df1\\s*=\\s*)?df1(?![A-Za-z0-9._])\\s*,\\s*(?:df2\\s*=\\s*)?(?:10|11\\s*-\\s*1|length\\s*[(]\\s*line_d\\s*[)]\\s*-\\s*1)(?![0-9.])|(?:p\\s*=\\s*)?0?\\.95(?![0-9.])\\s*,\\s*df2\\s*=\\s*(?:10|11\\s*-\\s*1|length\\s*[(]\\s*line_d\\s*[)]\\s*-\\s*1)(?![0-9.])\\s*,\\s*df1\\s*=\\s*df1(?![A-Za-z0-9._])|df1\\s*=\\s*df1(?![A-Za-z0-9._])\\s*,\\s*(?:p\\s*=\\s*)?0?\\.95(?![0-9.])\\s*,\\s*df2\\s*=\\s*(?:10|11\\s*-\\s*1|length\\s*[(]\\s*line_d\\s*[)]\\s*-\\s*1)(?![0-9.])|df1\\s*=\\s*df1(?![A-Za-z0-9._])\\s*,\\s*df2\\s*=\\s*(?:10|11\\s*-\\s*1|length\\s*[(]\\s*line_d\\s*[)]\\s*-\\s*1)(?![0-9.])\\s*,\\s*p\\s*=\\s*0?\\.95(?![0-9.])|df2\\s*=\\s*(?:10|11\\s*-\\s*1|length\\s*[(]\\s*line_d\\s*[)]\\s*-\\s*1)(?![0-9.])\\s*,\\s*(?:p\\s*=\\s*)?0?\\.95(?![0-9.])\\s*,\\s*df1\\s*=\\s*df1(?![A-Za-z0-9._])|df2\\s*=\\s*(?:10|11\\s*-\\s*1|length\\s*[(]\\s*line_d\\s*[)]\\s*-\\s*1)(?![0-9.])\\s*,\\s*df1\\s*=\\s*df1(?![A-Za-z0-9._])\\s*,\\s*p\\s*=\\s*0?\\.95(?![0-9.]))\\s*[)]|(?=[\\s\\S]*(?:^|[;\\n])[ \\t]*df2[ \\t]*(?:\\x3c-|=(?!=))[ \\t]*(?:10|11\\s*-\\s*1|length\\s*[(]\\s*line_d\\s*[)]\\s*-\\s*1)(?![0-9.]))[\\s\\S]*(?:^|[^A-Za-z0-9._])qf\\s*[(]\\s*(?:(?:p\\s*=\\s*)?0?\\.95(?![0-9.])\\s*,\\s*(?:df1\\s*=\\s*)?(?:7|8\\s*-\\s*1|length\\s*[(]\\s*line_c\\s*[)]\\s*-\\s*1)(?![0-9.])\\s*,\\s*(?:df2\\s*=\\s*)?df2(?![A-Za-z0-9._])|(?:p\\s*=\\s*)?0?\\.95(?![0-9.])\\s*,\\s*df2\\s*=\\s*df2(?![A-Za-z0-9._])\\s*,\\s*df1\\s*=\\s*(?:7|8\\s*-\\s*1|length\\s*[(]\\s*line_c\\s*[)]\\s*-\\s*1)(?![0-9.])|df1\\s*=\\s*(?:7|8\\s*-\\s*1|length\\s*[(]\\s*line_c\\s*[)]\\s*-\\s*1)(?![0-9.])\\s*,\\s*(?:p\\s*=\\s*)?0?\\.95(?![0-9.])\\s*,\\s*df2\\s*=\\s*df2(?![A-Za-z0-9._])|df1\\s*=\\s*(?:7|8\\s*-\\s*1|length\\s*[(]\\s*line_c\\s*[)]\\s*-\\s*1)(?![0-9.])\\s*,\\s*df2\\s*=\\s*df2(?![A-Za-z0-9._])\\s*,\\s*p\\s*=\\s*0?\\.95(?![0-9.])|df2\\s*=\\s*df2(?![A-Za-z0-9._])\\s*,\\s*(?:p\\s*=\\s*)?0?\\.95(?![0-9.])\\s*,\\s*df1\\s*=\\s*(?:7|8\\s*-\\s*1|length\\s*[(]\\s*line_c\\s*[)]\\s*-\\s*1)(?![0-9.])|df2\\s*=\\s*df2(?![A-Za-z0-9._])\\s*,\\s*df1\\s*=\\s*(?:7|8\\s*-\\s*1|length\\s*[(]\\s*line_c\\s*[)]\\s*-\\s*1)(?![0-9.])\\s*,\\s*p\\s*=\\s*0?\\.95(?![0-9.]))\\s*[)]|(?=[\\s\\S]*(?:^|[;\\n])[ \\t]*df1[ \\t]*(?:\\x3c-|=(?!=))[ \\t]*(?:7|8\\s*-\\s*1|length\\s*[(]\\s*line_c\\s*[)]\\s*-\\s*1)(?![0-9.]))(?=[\\s\\S]*(?:^|[;\\n])[ \\t]*df2[ \\t]*(?:\\x3c-|=(?!=))[ \\t]*(?:10|11\\s*-\\s*1|length\\s*[(]\\s*line_d\\s*[)]\\s*-\\s*1)(?![0-9.]))[\\s\\S]*(?:^|[^A-Za-z0-9._])qf\\s*[(]\\s*(?:(?:p\\s*=\\s*)?0?\\.95(?![0-9.])\\s*,\\s*(?:df1\\s*=\\s*)?df1(?![A-Za-z0-9._])\\s*,\\s*(?:df2\\s*=\\s*)?df2(?![A-Za-z0-9._])|(?:p\\s*=\\s*)?0?\\.95(?![0-9.])\\s*,\\s*df2\\s*=\\s*df2(?![A-Za-z0-9._])\\s*,\\s*df1\\s*=\\s*df1(?![A-Za-z0-9._])|df1\\s*=\\s*df1(?![A-Za-z0-9._])\\s*,\\s*(?:p\\s*=\\s*)?0?\\.95(?![0-9.])\\s*,\\s*df2\\s*=\\s*df2(?![A-Za-z0-9._])|df1\\s*=\\s*df1(?![A-Za-z0-9._])\\s*,\\s*df2\\s*=\\s*df2(?![A-Za-z0-9._])\\s*,\\s*p\\s*=\\s*0?\\.95(?![0-9.])|df2\\s*=\\s*df2(?![A-Za-z0-9._])\\s*,\\s*(?:p\\s*=\\s*)?0?\\.95(?![0-9.])\\s*,\\s*df1\\s*=\\s*df1(?![A-Za-z0-9._])|df2\\s*=\\s*df2(?![A-Za-z0-9._])\\s*,\\s*df1\\s*=\\s*df1(?![A-Za-z0-9._])\\s*,\\s*p\\s*=\\s*0?\\.95(?![0-9.]))\\s*[)]))[\\s\\S]*$", "gate":true, "ok":"Nice work. Line C has a variance ratio of 4.55 against a 95% cutoff of 3.14 (4.55 is above 3.14), so Line C is genuinely more erratic than Line D.", "no":"Put Line C on top in var(line_c) / var(line_d), and call qf(0.95, df1 = 7, df2 = 10) using n - 1 for each line."}
-::hint Line C goes in the numerator (var(line_c) / var(line_d)), so its degrees of freedom (8 - 1 = 7) go into df1.
-::hint Call qf(0.95, df1 = 7, df2 = 10) and check whether the observed ratio exceeds that cutoff.
+::check {"regex":"^(?=[\\s\\S]*\\bchi_stat\\b)(?=[\\s\\S]*\\bp_val\\b)(?![\\s\\S]*(?:#>|____|(?:^|\\n)(?:[ \\t]*> |[^#\\n]*(?:->>?[ \\t]*(?:recal_a|sigma0|chi_stat|p_val|n)\\b|<<-|\\bassign[ \\t]*[(]|\\b(?:recal_a|sigma0|chi_stat|p_val|n)[ \\t]*[[][^#\\n]{0,80}\\x5D(?:[ \\t]*[[][^#\\n]{0,40}\\x5D)?[ \\t]*(?:<<?-|=(?!=)))|(?:[^#\\n]*;)?[ \\t]*(?:[^ \\t#\\n;][^#\\n;]*\\b(?:recal_a|sigma0|chi_stat|p_val|n)[ \\t]*(?:<<?-|=(?!=))|p_val[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bchi_stat\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*chi_stat[ \\t]*(?:<-|=)(?![=])|chi_stat[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\brecal_a\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*recal_a[ \\t]*(?:<-|=)(?![=])|chi_stat[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bsigma0\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*sigma0[ \\t]*(?:<-|=)(?![=])|chi_stat[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bn\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*n[ \\t]*(?:<-|=)(?![=])|p_val[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bn\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*n[ \\t]*(?:<-|=)(?![=])|n[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\brecal_a\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*recal_a[ \\t]*(?:<-|=)(?![=])))))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(recal_a|sigma0|chi_stat|p_val|n)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?:(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:chi_stat|p_val)[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bn\\b)|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*n[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:12|length[(]\\s*recal_a\\s*[)])\\s*[)]|(?:12|length[(]\\s*recal_a\\s*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*chi_stat[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:[(]\\s*(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1))\\s*[)]|(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1)))\\s*\\*\\s*(?:var[(]\\s*recal_a\\s*[)]|sd[(]\\s*recal_a\\s*[)]\\s*\\^\\s*2)\\s*/\\s*(?:[(]\\s*(?:100|(?:[(]\\s*(?:sigma0|10)\\s*[)]|(?:sigma0|10))\\s*\\^\\s*2|(?:sigma0|10)\\s*\\*\\s*(?:sigma0|10))\\s*[)]|(?:100|(?:[(]\\s*(?:sigma0|10)\\s*[)]|(?:sigma0|10))\\s*\\^\\s*2|(?:sigma0|10)\\s*/\\s*(?:sigma0|10)))|(?:var[(]\\s*recal_a\\s*[)]|sd[(]\\s*recal_a\\s*[)]\\s*\\^\\s*2)\\s*\\*\\s*(?:[(]\\s*(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1))\\s*[)]|(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1)))\\s*/\\s*(?:[(]\\s*(?:100|(?:[(]\\s*(?:sigma0|10)\\s*[)]|(?:sigma0|10))\\s*\\^\\s*2|(?:sigma0|10)\\s*\\*\\s*(?:sigma0|10))\\s*[)]|(?:100|(?:[(]\\s*(?:sigma0|10)\\s*[)]|(?:sigma0|10))\\s*\\^\\s*2|(?:sigma0|10)\\s*/\\s*(?:sigma0|10)))|[(]\\s*(?:[(]\\s*(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1))\\s*[)]|(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1)))\\s*\\*\\s*(?:var[(]\\s*recal_a\\s*[)]|sd[(]\\s*recal_a\\s*[)]\\s*\\^\\s*2)\\s*[)]\\s*/\\s*(?:[(]\\s*(?:100|(?:[(]\\s*(?:sigma0|10)\\s*[)]|(?:sigma0|10))\\s*\\^\\s*2|(?:sigma0|10)\\s*\\*\\s*(?:sigma0|10))\\s*[)]|(?:100|(?:[(]\\s*(?:sigma0|10)\\s*[)]|(?:sigma0|10))\\s*\\^\\s*2|(?:sigma0|10)\\s*/\\s*(?:sigma0|10)))|(?:[(]\\s*(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1))\\s*[)]|(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1)))\\s*\\*\\s*[(]\\s*(?:var[(]\\s*recal_a\\s*[)]|sd[(]\\s*recal_a\\s*[)]\\s*\\^\\s*2)\\s*/\\s*(?:[(]\\s*(?:100|(?:[(]\\s*(?:sigma0|10)\\s*[)]|(?:sigma0|10))\\s*\\^\\s*2|(?:sigma0|10)\\s*\\*\\s*(?:sigma0|10))\\s*[)]|(?:100|(?:[(]\\s*(?:sigma0|10)\\s*[)]|(?:sigma0|10))\\s*\\^\\s*2|(?:sigma0|10)\\s*/\\s*(?:sigma0|10)))\\s*[)]|(?:[(]\\s*(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1))\\s*[)]|(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1)))\\s*\\*\\s*[(]\\s*sd[(]\\s*recal_a\\s*[)]\\s*/\\s*(?:[(]\\s*(?:(?:sigma0|10))\\s*[)]|(?:(?:sigma0|10)))\\s*[)]\\s*\\^\\s*2|[(]\\s*sd[(]\\s*recal_a\\s*[)]\\s*/\\s*(?:[(]\\s*(?:(?:sigma0|10))\\s*[)]|(?:(?:sigma0|10)))\\s*[)]\\s*\\^\\s*2\\s*\\*\\s*(?:[(]\\s*(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1))\\s*[)]|(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1)))))\\s*[)]|(?:(?:(?:[(]\\s*(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1))\\s*[)]|(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1)))\\s*\\*\\s*(?:var[(]\\s*recal_a\\s*[)]|sd[(]\\s*recal_a\\s*[)]\\s*\\^\\s*2)\\s*/\\s*(?:[(]\\s*(?:100|(?:[(]\\s*(?:sigma0|10)\\s*[)]|(?:sigma0|10))\\s*\\^\\s*2|(?:sigma0|10)\\s*\\*\\s*(?:sigma0|10))\\s*[)]|(?:100|(?:[(]\\s*(?:sigma0|10)\\s*[)]|(?:sigma0|10))\\s*\\^\\s*2|(?:sigma0|10)\\s*/\\s*(?:sigma0|10)))|(?:var[(]\\s*recal_a\\s*[)]|sd[(]\\s*recal_a\\s*[)]\\s*\\^\\s*2)\\s*\\*\\s*(?:[(]\\s*(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1))\\s*[)]|(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1)))\\s*/\\s*(?:[(]\\s*(?:100|(?:[(]\\s*(?:sigma0|10)\\s*[)]|(?:sigma0|10))\\s*\\^\\s*2|(?:sigma0|10)\\s*\\*\\s*(?:sigma0|10))\\s*[)]|(?:100|(?:[(]\\s*(?:sigma0|10)\\s*[)]|(?:sigma0|10))\\s*\\^\\s*2|(?:sigma0|10)\\s*/\\s*(?:sigma0|10)))|[(]\\s*(?:[(]\\s*(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1))\\s*[)]|(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1)))\\s*\\*\\s*(?:var[(]\\s*recal_a\\s*[)]|sd[(]\\s*recal_a\\s*[)]\\s*\\^\\s*2)\\s*[)]\\s*/\\s*(?:[(]\\s*(?:100|(?:[(]\\s*(?:sigma0|10)\\s*[)]|(?:sigma0|10))\\s*\\^\\s*2|(?:sigma0|10)\\s*\\*\\s*(?:sigma0|10))\\s*[)]|(?:100|(?:[(]\\s*(?:sigma0|10)\\s*[)]|(?:sigma0|10))\\s*\\^\\s*2|(?:sigma0|10)\\s*/\\s*(?:sigma0|10)))|(?:[(]\\s*(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1))\\s*[)]|(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1)))\\s*\\*\\s*[(]\\s*(?:var[(]\\s*recal_a\\s*[)]|sd[(]\\s*recal_a\\s*[)]\\s*\\^\\s*2)\\s*/\\s*(?:[(]\\s*(?:100|(?:[(]\\s*(?:sigma0|10)\\s*[)]|(?:sigma0|10))\\s*\\^\\s*2|(?:sigma0|10)\\s*\\*\\s*(?:sigma0|10))\\s*[)]|(?:100|(?:[(]\\s*(?:sigma0|10)\\s*[)]|(?:sigma0|10))\\s*\\^\\s*2|(?:sigma0|10)\\s*/\\s*(?:sigma0|10)))\\s*[)]|(?:[(]\\s*(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1))\\s*[)]|(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1)))\\s*\\*\\s*[(]\\s*sd[(]\\s*recal_a\\s*[)]\\s*/\\s*(?:[(]\\s*(?:(?:sigma0|10))\\s*[)]|(?:(?:sigma0|10)))\\s*[)]\\s*\\^\\s*2|[(]\\s*sd[(]\\s*recal_a\\s*[)]\\s*/\\s*(?:[(]\\s*(?:(?:sigma0|10))\\s*[)]|(?:(?:sigma0|10)))\\s*[)]\\s*\\^\\s*2\\s*\\*\\s*(?:[(]\\s*(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1))\\s*[)]|(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1))))))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*p_val[ \\t]*(?:<-|=)[ \\t]*(?:(?=(?:[(]\\s*)?1\\s*-\\s*(?:[(]\\s*)?(?:stats::)?pchisq[ \\t]*[(](?=\\s*(?:(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+\\s*[)]|(?:(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*){0,2}lower\\.tail\\s*=\\s*(?:TRUE|T)\\s*[,)])))|(?=(?:[(]\\s*)?(?:stats::)?pchisq[ \\t]*[(](?=\\s*(?:(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*){0,2}lower\\.tail\\s*=\\s*(?:FALSE|F)\\s*[,)])\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+\\s*[)]))(?:[(]\\s*(?:1\\s*-\\s*)?(?:stats::)?pchisq[ \\t]*[(](?=\\s*(?:chi_stat\\s*[,)]|(?:(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*){0,2}q\\s*=\\s*chi_stat\\s*[,)]))(?=\\s*(?:(?:[^,=()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[(]\\s*(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1))\\s*[)]|(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1)))\\s*[,)]|(?:(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*){0,2}df\\s*=\\s*(?:[(]\\s*(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1))\\s*[)]|(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1)))\\s*[,)]))\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+(?:,\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+)?\\s*[)]\\s*[)]|(?:1\\s*-\\s*)?(?:stats::)?pchisq[ \\t]*[(](?=\\s*(?:chi_stat\\s*[,)]|(?:(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*){0,2}q\\s*=\\s*chi_stat\\s*[,)]))(?=\\s*(?:(?:[^,=()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[(]\\s*(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1))\\s*[)]|(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1)))\\s*[,)]|(?:(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*){0,2}df\\s*=\\s*(?:[(]\\s*(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1))\\s*[)]|(?:(?:11|(?:12|length[(]\\s*recal_a\\s*[)]|n)\\s*-\\s*1)))\\s*[,)]))\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+(?:,\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+)?\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$","gate":true,"ok":"Nice work! With 12 bolts (df = 11), chi_stat is 10.82, far below the 19.68 cutoff (p = 0.458), so there is no evidence of excess spread after recalibration.","no":"Check both lines: use n - 1 = 11 degrees of freedom, divide by sigma0^2 (not sigma0), and pass lower.tail = FALSE to pchisq()."}
+::hint For `chi_stat`, multiply `(length(recal_a) - 1)` by `var(recal_a)` and divide by `sigma0^2`.
+::hint For `p_val`, call `pchisq(chi_stat, df = 11, lower.tail = FALSE)`.
 ::solution
 ```r
-# Line C (8 bags, df1 = 7) and Line D (11 bags, df2 = 10)
-line_c <- c(247, 254, 246, 252, 254, 248, 253, 247)
-line_d <- c(250, 248, 251, 249, 252, 250, 249, 253, 248, 251, 249)
-
-f_obs <- var(line_c) / var(line_d)
-f_cut <- qf(0.95, df1 = 7, df2 = 10)
-round(c(f_obs = f_obs, f_cut = f_cut), 2)
-f_obs > f_cut
+# Test recalibrated 12-bolt batch from Machine A
+recal_a <- c(-18, -13, -8, -5, -2, 0, 1, 3, 6, 9, 12, 15)
+sigma0 <- 10
+chi_stat <- (length(recal_a) - 1) * var(recal_a) / sigma0^2
+p_val <- pchisq(chi_stat, df = length(recal_a) - 1, lower.tail = FALSE)
+round(c(var = var(recal_a), chi = chi_stat, cutoff = qchisq(0.95, df = 11), p = p_val), 3)
+#>    var    chi cutoff      p
+#> 98.364 10.820 19.675  0.458
 ```
+
+Notice that `recal_a` lands at `var = 98.364`, giving `chi = 10.820` against the 5% cutoff of `19.675` (`p = 0.458`). Unlike the morning batch, this recalibrated batch shows no sign of excess spread.
+
+=== step === concept
+## Comparing Two Machines With a Ratio
+
+Now suppose Harborline has no preset target `sigma0` and wants to compare two lathes head to head: Machine A (`10` bolts) against trusted Machine B (`13` bolts). Instead of subtracting variances, we take their **ratio**: `s1^2 / s2^2`.
+
+| Case | Machine 1 `s1^2` | Machine 2 `s2^2` | Ratio `s1^2 / s2^2` |
+|---|---|---|---|
+| Same true spread (random jitter) | 120 | 80 | 1.50 |
+| Machine A vs Machine B | 202.44 | 49.67 | 4.08 |
+
+Machine B's `49.67` variance comes from its 13-bolt batch (whose readings we will inspect in R shortly).
+
+Why does a ratio work so cleanly? Subtracting (`s1^2 - s2^2`) keeps the unknown scale of `sigma^2` in the result, whereas dividing cancels a shared `sigma^2` out of the top and bottom, leaving a ratio hovering near `1`.
+
+=== step === concept
+## Meet the F Distribution
+
+Remember each scaled variance `(n - 1) * s^2 / sigma^2` follows a chi-squared curve. Call Machine A's and Machine B's scaled chi-squared values `X1` and `X2`, divide each by its own `df` to bring its average back to `1`, and divide the two:
+
+```text
+F = (X1 / df1) / (X2 / df2) = (s1^2 / sigma^2) / (s2^2 / sigma^2) = s1^2 / s2^2
+```
+
+Inside each group, `df1` and `df2` cancel out; then the shared `sigma^2` cancels from top and bottom. When two independent normal groups share the same true variance, that ratio follows an **F distribution**, written `F(df1, df2)`, where `df1 = n1 - 1` is the numerator's degrees of freedom and `df2 = n2 - 1` is the denominator's.
+
+| Key trait | What it means for `s1^2 / s2^2` |
+|---|---|
+| Never negative | Both variances are squared quantities |
+| Centered near 1 | Equal true spread pulls ratios close to 1 |
+| Right-skewed | A tiny denominator variance creates a big spike |
+| Order matters | `F(9, 12)` and `F(12, 9)` differ (`9 = 10 - 1`, `12 = 13 - 1`): a smaller denominator `df` lets tiny `s2^2` draws happen more often, stretching the right tail further |
+
+=== step === quiz
+## Quick Check: Properties of F(df1, df2)
+
+Select every statement that is true about `F(df1, df2)` when two independent normal groups share the same true variance.
+
+::multi-select {"correct":[1,2,3], "gate":true, "ok":"Right! An F ratio cannot be negative, hovers near 1 under equal spread, and changes shape if you swap unequal df1 and df2, while its long upper tail makes it right-skewed rather than symmetric.", "no":"Think about dividing two positive squared spreads: can the ratio go below zero, and does a small denominator inflate the right side more than the left?"}
+- Values can never fall below zero.
+- Typical ratios cluster near 1 rather than 0.
+- Swapping `df1` and `df2` changes the curve when sample sizes differ.
+- The curve is perfectly symmetric around 1.
+::hint A ratio of two positive numbers can shrink close to 0, or grow very large when the bottom number is tiny.
+::hint Order matters: the first df always belongs to the numerator.
+
+=== step === concept
+## Simulate the F Ratio From Scratch in R
+
+Let us simulate 5,000 pairs of bolt batches from two *identical* machines (`n1 = 10`, `n2 = 13`, both with true SD `10`) and divide `var(x1) / var(x2)`.
+
+Two helper functions tidy the simulation output: `quantile()` finds the cutoff holding 95% of simulated ratios below it, and `unname()` drops its `"95%"` label. Alongside them, `qf()` gives the exact theoretical F cutoff.
+
+```r
+# Simulate 5,000 variance ratios when both machines share sd = 10
+set.seed(12)
+sims_f <- numeric(5000)
+for (i in 1:5000) {
+  x1 <- rnorm(10, mean = 0, sd = 10)
+  x2 <- rnorm(13, mean = 0, sd = 10)
+  sims_f[i] <- var(x1) / var(x2)
+}
+round(c(median = median(sims_f), mean = mean(sims_f),
+        sim_95 = unname(quantile(sims_f, 0.95)),
+        exact_95 = qf(0.95, df1 = 9, df2 = 12)), 2)
+#>   median     mean   sim_95 exact_95
+#>     0.99     1.20     2.76     2.80
+```
+
+Look how closely the simulation matches theory. Half of all ratios (`median`) fall near `0.99`, right beside `1`, while the long right tail pulls the average (`mean`) slightly higher to `1.20`.
+
+And the simulated 95th percentile (`sim_95 = 2.76`) lands right next to `qf(0.95, df1 = 9, df2 = 12)` (`exact_95 = 2.80`). We never need to guess a cutoff: `qf()` gives it directly.
+
+=== step === concept
+## Testing Machine A Against Machine B
+
+Now let us plug in Harborline's actual bolts from Machine A (`10` bolts, `df1 = 9`) and trusted Machine B (`13` bolts, `df2 = 12`). We put the suspected noisier lathe on top and use `pf()` with `lower.tail = FALSE` to read the upper-tail p-value.
+
+```r
+# Compare variance of Machine A (10 bolts) to Machine B (13 bolts)
+lathe_a <- c(-23, -16, -11, -5, -1, 2, 5, 11, 16, 22)
+lathe_b <- c(-13, -10, -7, -4, -2, 0, 0, 2, 4, 5, 7, 8, 10)
+s2_a <- var(lathe_a)
+s2_b <- var(lathe_b)
+f_stat <- s2_a / s2_b
+f_cut <- qf(0.95, df1 = 9, df2 = 12)
+p_f <- pf(f_stat, df1 = 9, df2 = 12, lower.tail = FALSE)
+round(c(var_a = s2_a, var_b = s2_b, f = f_stat, cutoff = f_cut, p = p_f), 4)
+#>    var_a    var_b        f   cutoff        p
+#> 202.4444  49.6667   4.0761   2.7964   0.0133
+```
+
+Machine A's variance (`202.44`) is just over four times Machine B's (`49.67`), giving `f = 4.08`, well past the 5% cutoff of `2.80`. The right-tail p-value is `0.0133` (1.3%): if both lathes truly shared the same spread, a ratio this large (or larger) would happen only 1.3% of the time.
+
+If you wanted a *two-sided* test ("different spread in either direction"), you would check both outer 2.5% tails using `qf(0.025, 9, 12) = 0.26` and `qf(0.975, 9, 12) = 3.44` (notice they are not mirror images around `1`).
+
+The plot below marks that cutoff and Machine A's statistic inside the shaded upper tail.
+
+<img src="www/lesson-diagrams/Chi-Squared-and-F-Distributions/cnc-f-variance-ratio.svg" alt="F(9, 12) density curve marking equal spread at ratio 1, the shaded upper 5 percent cutoff at 2.80, and Machine A over Machine B at 4.08 inside the tail" class="lesson-diagram">
+
+=== step === quiz
+## Quick Check: Order the F-Test Steps
+
+Drag these four steps into the order you run them to test whether Machine A has greater spread than Machine B.
+
+::reorder {"gate":true, "prompt":"Order the steps for a one-sided two-sample F test.", "ok":"That is the exact workflow: compute both variances, form the ratio, match df1 and df2 to numerator and denominator, then read the upper tail with pf().", "no":"Start by measuring each sample's spread before dividing, and make sure the degrees of freedom are assigned before calling pf()."}
+- Compute each machine's sample variance with `var()`.
+- Divide the suspected noisier machine's variance by the comparison machine's variance.
+- Match `df1 = n1 - 1` to the numerator and `df2 = n2 - 1` to the denominator.
+- Call `pf(f_stat, df1, df2, lower.tail = FALSE)` for the upper-tail p-value.
+::hint You cannot form the variance ratio until both individual variances exist.
+::hint The final step turns your ratio and degrees of freedom into a p-value.
+
+=== step === tryit
+## Your Turn: Compare Machine C to Machine B
+
+Harborline brings in a third lathe, Machine C (`lathe_c`, `8` bolts), and compares it to trusted Machine B (`lathe_b`, `13` bolts). Compute `f_stat` with Machine C's variance on top, then compute the upper-tail p-value `p_val` with `pf()` and `lower.tail = FALSE`.
+
+```r
+# Compare Machine C (8 bolts) to Machine B (13 bolts)
+lathe_c <- c(-21, -14, -7, -1, 3, 7, 13, 20)
+lathe_b <- c(-13, -10, -7, -4, -2, 0, 0, 2, 4, 5, 7, 8, 10)
+f_stat <- ____
+p_val <- ____
+round(c(var_c = var(lathe_c), var_b = var(lathe_b), f = f_stat,
+        cutoff = qf(0.95, df1 = 7, df2 = 12), p = p_val), 3)
+```
+
+::check {"regex":"^(?=[\\s\\S]*\\bf_stat\\b)(?=[\\s\\S]*\\bp_val\\b)(?![\\s\\S]*(?:#>|____|(?:^|\\n)(?:[ \\t]*> |[^#\\n]*(?:->>?[ \\t]*(?:lathe_c|lathe_b|f_stat|p_val)\\b|<<-|\\bassign[ \\t]*[(]|\\b(?:lathe_c|lathe_b|f_stat|p_val)[ \\t]*[[][^#\\n]{0,80}\\x5D(?:[ \\t]*[[][^#\\n]{0,40}\\x5D)?[ \\t]*(?:<<?-|=(?!=)))|(?:[^#\\n]*;)?[ \\t]*(?:[^ \\t#\\n;][^#\\n;]*\\b(?:lathe_c|lathe_b|f_stat|p_val)[ \\t]*(?:<<?-|=(?!=))|p_val[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bf_stat\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*f_stat[ \\t]*(?:<-|=)(?![=])|f_stat[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\blathe_c\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*lathe_c[ \\t]*(?:<-|=)(?![=])|f_stat[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\blathe_b\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*lathe_b[ \\t]*(?:<-|=)(?![=])))))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(lathe_c|lathe_b|f_stat|p_val)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*f_stat[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:[(]\\s*(?:var[(]\\s*lathe_c\\s*[)]|sd[(]\\s*lathe_c\\s*[)]\\s*\\^\\s*2)\\s*[)]|(?:var[(]\\s*lathe_c\\s*[)]|sd[(]\\s*lathe_c\\s*[)]\\s*\\^\\s*2))\\s*/\\s*(?:[(]\\s*(?:var[(]\\s*lathe_b\\s*[)]|sd[(]\\s*lathe_b\\s*[)]\\s*\\^\\s*2)\\s*[)]|(?:var[(]\\s*lathe_b\\s*[)]|sd[(]\\s*lathe_b\\s*[)]\\s*\\^\\s*2))|[(]\\s*sd[(]\\s*lathe_c\\s*[)]\\s*/\\s*sd[(]\\s*lathe_b\\s*[)]\\s*[)]\\s*\\^\\s*2)\\s*[)]|(?:(?:[(]\\s*(?:var[(]\\s*lathe_c\\s*[)]|sd[(]\\s*lathe_c\\s*[)]\\s*\\^\\s*2)\\s*[)]|(?:var[(]\\s*lathe_c\\s*[)]|sd[(]\\s*lathe_c\\s*[)]\\s*\\^\\s*2))\\s*/\\s*(?:[(]\\s*(?:var[(]\\s*lathe_b\\s*[)]|sd[(]\\s*lathe_b\\s*[)]\\s*\\^\\s*2)\\s*[)]|(?:var[(]\\s*lathe_b\\s*[)]|sd[(]\\s*lathe_b\\s*[)]\\s*\\^\\s*2))|[(]\\s*sd[(]\\s*lathe_c\\s*[)]\\s*/\\s*sd[(]\\s*lathe_b\\s*[)]\\s*[)]\\s*\\^\\s*2))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*f_stat[ \\t]*(?:<-|=)[ \\t]*(?=(?:[(]\\s*[A-Za-z.][A-Za-z0-9_.]*\\s*/\\s*[A-Za-z.][A-Za-z0-9_.]*\\s*[)]|(?:[(]\\s*[A-Za-z.][A-Za-z0-9_.]*\\s*[)]|[A-Za-z.][A-Za-z0-9_.]*)\\s*/\\s*(?:[(]\\s*[A-Za-z.][A-Za-z0-9_.]*\\s*[)]|[A-Za-z.][A-Za-z0-9_.]*))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:[(]\\s*){0,2}([A-Za-z.][A-Za-z0-9_.]*)(?:\\s*[)])?\\s*/\\s*(?:[(]\\s*)?([A-Za-z.][A-Za-z0-9_.]*)(?:\\s*[)]){0,2}[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*(?:->>?[ \\t]*(?:\\2|\\3)\\b|\\b(?:\\2|\\3)[ \\t]*[[][^#\\n]{0,80}\\x5D(?:[ \\t]*[[][^#\\n]{0,40}\\x5D)?[ \\t]*(?:<<?-|=(?!=)))|(?:[^#\\n]*;)?[ \\t]*(?:[^ \\t#\\n;][^#\\n;]*\\b(?:\\2|\\3)[ \\t]*<<?-|(?:\\2)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*(?:\\2|lathe_c)[ \\t]*(?:<-|=)(?![=])|(?:\\3)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*(?:\\3|lathe_b)[ \\t]*(?:<-|=)(?![=]))))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*\\2[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:var[(]\\s*lathe_c\\s*[)]|(?:[(]\\s*sd[(]\\s*lathe_c\\s*[)]\\s*[)]|sd[(]\\s*lathe_c\\s*[)])\\s*\\^\\s*2)\\s*[)]|(?:var[(]\\s*lathe_c\\s*[)]|(?:[(]\\s*sd[(]\\s*lathe_c\\s*[)]\\s*[)]|sd[(]\\s*lathe_c\\s*[)])\\s*\\^\\s*2))(?:[ \\t]*;(?:[^#\\n]*;)?[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)f_stat[ \\t]*(?:<-|=))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*\\3[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:var[(]\\s*lathe_b\\s*[)]|(?:[(]\\s*sd[(]\\s*lathe_b\\s*[)]\\s*[)]|sd[(]\\s*lathe_b\\s*[)])\\s*\\^\\s*2)\\s*[)]|(?:var[(]\\s*lathe_b\\s*[)]|(?:[(]\\s*sd[(]\\s*lathe_b\\s*[)]\\s*[)]|sd[(]\\s*lathe_b\\s*[)])\\s*\\^\\s*2))(?:[ \\t]*;(?:[^#\\n]*;)?[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)f_stat[ \\t]*(?:<-|=)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*p_val[ \\t]*(?:<-|=)[ \\t]*(?:(?=(?:[(]\\s*)?1\\s*-\\s*(?:[(]\\s*)?(?:stats::)?pf[ \\t]*[(](?=\\s*(?:(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+\\s*[)]|(?:(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*){0,3}lower\\.tail\\s*=\\s*(?:TRUE|T)\\s*[,)])))|(?=(?:[(]\\s*)?(?:stats::)?pf[ \\t]*[(](?=\\s*(?:(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*){0,3}lower\\.tail\\s*=\\s*(?:FALSE|F)\\s*[,)])\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+\\s*[)]))(?:[(]\\s*(?:1\\s*-\\s*)?(?:stats::)?pf[ \\t]*[(](?=\\s*(?:f_stat\\s*[,)]|(?:(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*){0,3}q\\s*=\\s*f_stat\\s*[,)]))(?=\\s*(?:(?:[^,=()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[(]\\s*(?:7|(?:8|length[(]\\s*lathe_c\\s*[)])\\s*-\\s*1)\\s*[)]|(?:7|(?:8|length[(]\\s*lathe_c\\s*[)])\\s*-\\s*1))\\s*[,)]|(?:(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*){0,3}df1\\s*=\\s*(?:[(]\\s*(?:7|(?:8|length[(]\\s*lathe_c\\s*[)])\\s*-\\s*1)\\s*[)]|(?:7|(?:8|length[(]\\s*lathe_c\\s*[)])\\s*-\\s*1))\\s*[,)]))(?=\\s*(?:(?:[^,=()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[^,=()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[(]\\s*(?:12|(?:13|length[(]\\s*lathe_b\\s*[)])\\s*-\\s*1)\\s*[)]|(?:12|(?:13|length[(]\\s*lathe_b\\s*[)])\\s*-\\s*1))\\s*[,)]|(?:(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*){0,3}df2\\s*=\\s*(?:[(]\\s*(?:12|(?:13|length[(]\\s*lathe_b\\s*[)])\\s*-\\s*1)\\s*[)]|(?:12|(?:13|length[(]\\s*lathe_b\\s*[)])\\s*-\\s*1))\\s*[,)]))\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+(?:,\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+)?\\s*[)]\\s*[)]|(?:1\\s*-\\s*)?(?:stats::)?pf[ \\t]*[(](?=\\s*(?:f_stat\\s*[,)]|(?:(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*){0,3}q\\s*=\\s*f_stat\\s*[,)]))(?=\\s*(?:(?:[^,=()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[(]\\s*(?:7|(?:8|length[(]\\s*lathe_c\\s*[)])\\s*-\\s*1)\\s*[)]|(?:7|(?:8|length[(]\\s*lathe_c\\s*[)])\\s*-\\s*1))\\s*[,)]|(?:(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*){0,3}df1\\s*=\\s*(?:[(]\\s*(?:7|(?:8|length[(]\\s*lathe_c\\s*[)])\\s*-\\s*1)\\s*[)]|(?:7|(?:8|length[(]\\s*lathe_c\\s*[)])\\s*-\\s*1))\\s*[,)]))(?=\\s*(?:(?:[^,=()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[^,=()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[(]\\s*(?:12|(?:13|length[(]\\s*lathe_b\\s*[)])\\s*-\\s*1)\\s*[)]|(?:12|(?:13|length[(]\\s*lathe_b\\s*[)])\\s*-\\s*1))\\s*[,)]|(?:(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*){0,3}df2\\s*=\\s*(?:[(]\\s*(?:12|(?:13|length[(]\\s*lathe_b\\s*[)])\\s*-\\s*1)\\s*[)]|(?:12|(?:13|length[(]\\s*lathe_b\\s*[)])\\s*-\\s*1))\\s*[,)]))\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+,\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+(?:,\\s*(?:[^,()#\\n;]|[(](?:[^,()#\\n;]|[(][^,()#\\n;]*[)])*[)])+)?\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$","gate":true,"ok":"Well done! Machine C's variance is 3.78 times Machine B's, clearing the 2.91 cutoff (p = 0.021) with df1 = 7 and df2 = 12.","no":"Put var(lathe_c) over var(lathe_b), pass df1 = 7 first and df2 = 12 second, and set lower.tail = FALSE in pf()."}
+::hint For `f_stat`, divide `var(lathe_c)` by `var(lathe_b)`.
+::hint For `p_val`, call `pf(f_stat, df1 = 7, df2 = 12, lower.tail = FALSE)`.
+::solution
+```r
+# Compare Machine C (8 bolts) to Machine B (13 bolts)
+lathe_c <- c(-21, -14, -7, -1, 3, 7, 13, 20)
+lathe_b <- c(-13, -10, -7, -4, -2, 0, 0, 2, 4, 5, 7, 8, 10)
+f_stat <- var(lathe_c) / var(lathe_b)
+p_val <- pf(f_stat, df1 = length(lathe_c) - 1, df2 = length(lathe_b) - 1, lower.tail = FALSE)
+round(c(var_c = var(lathe_c), var_b = var(lathe_b), f = f_stat,
+        cutoff = qf(0.95, df1 = 7, df2 = 12), p = p_val), 3)
+#>   var_c   var_b       f  cutoff       p
+#> 187.714  49.667   3.779   2.913   0.021
+```
+
+Machine C logs `var = 187.714`, producing `f = 3.779`, above the `2.913` cutoff (`p = 0.021`). Like Machine A, Machine C shows clear evidence of larger spread than Machine B.
+
+=== step === concept
+## Chi-Squared False Alarms Under Heavy Tails
+
+Both variance tests assume roughly **normal** errors, because squaring magnifies rare spikes. Most bolts fall within +/- 10 microns, yet an occasional chip causes a +/- 50 micron outlier whose squared gap is 25 times larger.
+
+<img src="www/lesson-diagrams/Chi-Squared-and-F-Distributions/heavy-tail-outlier-square.webp" alt="Four matching steel axle bolts on tiny emerald square tiles beside one thicker bolt with a curled tan metal chip on a giant amber square tile" data-caption="One rare chip-damaged outlier bolt creates an oversized squared error (amber) that dwarfs four normal bolts (green), driving false alarms." class="lesson-intuition-img">
+
+We simulate 5,000 healthy batches (`n1 = 10`, `df = 9`, `sigma0^2 = 100`, true SD `10`) under normal and heavy-tailed `t(df = 3)` errors. A `t(df = 3)` curve has SD `sqrt(3)`, so dividing by `sqrt(3)` rescales its SD to `1` before multiplying by `10`.
+
+Each `if (...)` adds `1` to a counter whenever a batch clears the 5% cutoff; dividing by `5000` turns counts into rates.
+
+```r
+# Chi-squared false alarms at a 5% cutoff (df = 9, true SD = 10)
+set.seed(42)
+cut_chi <- qchisq(0.95, df = 9)
+chi_n <- 0
+chi_h <- 0
+for (i in 1:5000) {
+  xn <- rnorm(10, mean = 0, sd = 10)
+  if (9 * var(xn) / 100 > cut_chi) chi_n <- chi_n + 1
+  xh <- rt(10, df = 3) * (10 / sqrt(3))
+  if (9 * var(xh) / 100 > cut_chi) chi_h <- chi_h + 1
+}
+round(c(chi_normal = chi_n, chi_heavy = chi_h) / 5000, 3)
+#> chi_normal  chi_heavy
+#>      0.043      0.088
+```
+
+With normal errors, false alarms land at `4.3%` (`chi_normal = 0.043`), near the 5% target. Under heavy tails at the same true SD, they jump to `8.8%` (`chi_heavy = 0.088`), more than double the normal baseline.
+
+=== step === concept
+## F-Test False Alarms Under Heavy Tails
+
+Now run the same stress test on the F test comparing healthy batches of size `n1 = 10` (`df1 = 9`) and `n2 = 13` (`df2 = 12`), both with true SD `10`.
+
+Again, each `if (...)` counts pairs clearing `qf(0.95, df1 = 9, df2 = 12)`, and dividing by `5000` gives the rate.
+
+```r
+# F-test false alarms at a 5% cutoff (df1 = 9, df2 = 12, true SD = 10)
+set.seed(42)
+cut_f <- qf(0.95, df1 = 9, df2 = 12)
+f_n <- 0
+f_h <- 0
+for (i in 1:5000) {
+  xn <- rnorm(10, mean = 0, sd = 10)
+  yn <- rnorm(13, mean = 0, sd = 10)
+  if (var(xn) / var(yn) > cut_f) f_n <- f_n + 1
+  xh <- rt(10, df = 3) * (10 / sqrt(3))
+  yh <- rt(13, df = 3) * (10 / sqrt(3))
+  if (var(xh) / var(yh) > cut_f) f_h <- f_h + 1
+}
+round(c(f_normal = f_n, f_heavy = f_h) / 5000, 3)
+#> f_normal  f_heavy
+#>    0.048    0.148
+```
+
+With normal errors, the F test stays right near 5% (`f_normal = 0.048`, or `4.8%`). With heavy-tailed errors at the exact same true SD, false alarms leap to `14.8%` (`f_heavy = 0.148`), more than tripling the normal rate.
+
+| Test | Normal errors (target 5%) | Heavy-tailed errors (same true SD = 10) |
+|---|---|---|
+| Chi-squared variance test | 4.3% | 8.8% |
+| F variance-ratio test | 4.8% | 14.8% |
+
+On normal data, both tests behave honestly (`4.3%` and `4.8%`). On heavy-tailed data with identical true spread, the chi-squared test more than doubles its false alarms (`8.8%`), and the F test more than triples them (`14.8%`). Always inspect your data for strong skew or extreme outliers before trusting either test.
+
+=== step === quiz
+## Quick Check: Match Each Tool to Its Job
+
+Match each expression on the left with what it computes on the right.
+
+::match {"gate":true, "prompt":"Match each variance-testing tool to its role.", "pairs":[["(n - 1) * s^2 / sigma0^2","One-sample statistic against a target variance"],["s1^2 / s2^2","Two-sample ratio comparing two spreads"],["qchisq(0.95, df = 9)","Upper 5% cutoff for df = 9"],["pf(f_stat, 9, 12, lower.tail = FALSE)","Upper-tail p-value for a variance ratio"]], "ok":"All four matched cleanly! You can tell the statistic from the cutoff and the p-value for both tests.", "no":"Look at which expressions take data variances (test statistics), which starts with q (a cutoff), and which starts with p (a probability)."}
+::hint R functions starting with `q` return a cutoff value; functions starting with `p` return a tail area.
+::hint A single variance compared to `sigma0^2` is the chi-squared statistic; a ratio of two sample variances is the F statistic.
+
+=== step === concept
+## Quick Guide: Choosing Between Chi-Squared and F
+
+Now that you have built, simulated, and tested both curves, keep this side-by-side map handy:
+
+| Feature | Chi-squared | F |
+|---|---|---|
+| Built from | Sum of `df` squared standard normals | Ratio of two scaled chi-squared variables |
+| Parameters | One (`df = n - 1` for a sample) | Two (`df1 = n1 - 1`, `df2 = n2 - 1`, order matters) |
+| Shape and center | Non-negative, right-skewed, mean equals `df` | Non-negative, right-skewed, centered near `1` |
+| Test statistic | `(n - 1) * s^2 / sigma0^2` | `s1^2 / s2^2` |
+| Cutoff and tail in R | `qchisq()` and `pchisq()` | `qf()` and `pf()` |
+| Question answered | Does one sample exceed a target variance? | Does one group have larger spread than another? |
+| Shared caution | Sensitive to heavy tails and strong skew | Sensitive to heavy tails and strong skew |
 
 === step === concept
 ## References
 
 ::prose-only the sources are text, not a visual
 
-- [R Documentation: The Chi-Squared Distribution (`qchisq`)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Chisquare.html)
-- [R Documentation: The F Distribution (`qf`)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Fdist.html)
-- [NIST/SEMATECH e-Handbook: Chi-Square Distribution](https://www.itl.nist.gov/div898/handbook/eda/section3/eda3666.htm)
-- [NIST/SEMATECH e-Handbook: F Distribution](https://www.itl.nist.gov/div898/handbook/eda/section3/eda3665.htm)
+- [R Documentation: The (Non-Central) Chi-Squared Distribution](https://stat.ethz.ch/R-manual/R-patched/library/stats/html/Chisquare.html) for `dchisq()`, `pchisq()`, `qchisq()`, and `rchisq()`.
+- [R Documentation: The F Distribution](https://stat.ethz.ch/R-manual/R-patched/library/stats/html/Fdist.html) for `df()`, `pf()`, `qf()`, and `rf()`.
+- [NIST Engineering Statistics Handbook: 1.3.5.8 Chi-Square Test for the Variance](https://www.itl.nist.gov/div898/handbook/eda/section3/eda358.htm) covering the one-sample variance statistic and critical regions.
+- [NIST Engineering Statistics Handbook: 1.3.5.9 F-Test for Equality of Two Variances](https://www.itl.nist.gov/div898/handbook/eda/section3/eda359.htm) covering the two-sample variance ratio and normality sensitivity.
 
 === step === complete
-## You Can Now Judge Spread with Confidence
+## You Can Now Judge Spread With Chi-Squared and F
 
-You now know how the chi-squared distribution tracks sums of squared `z`-scores and how to check one sample's scaled variance against `qchisq(0.95, df)` when a target spread is known.
+You saw how squaring independent standard normal errors produces the non-negative, right-skewed chi-squared curve centered at `df`, and you used `qchisq()` and `pchisq()` to test one machine's spread against a target variance.
 
-You can also divide two sample variances with `var()` and compare the ratio against `qf(0.95, df1, df2)` to spot when one group is genuinely more variable than another, keeping `df1` on top and checking sample size.
+You also saw how dividing two independent sample variances builds `F(df1, df2)` near `1`, used `qf()` and `pf()` to compare two machines directly, and measured how strongly heavy tails inflate false alarms on both tests.
