@@ -1,376 +1,510 @@
 ---
 title: "Generalized Linear Models Lesson 7: Zero-Inflated and Hurdle Models"
-catalog_blurb: "Tell apart two reasons a count variable has too many zeros."
-description: "Some counts carry far more zeros than Poisson or negative binomial can explain. Fit a zero-inflated model and a hurdle model by hand, and learn to tell the two stories apart."
-keywords: "zero-inflated poisson regression, hurdle model, excess zeros count data, pscl package in r, zeroinfl function, structural zeros, negative binomial regression, overdispersion, aic model comparison, count data regression"
+description: "Learn why plain Poisson and Negative Binomial models miss excess zeros, how to tell Zero-Inflated and Hurdle stories apart, and how to fit both models in base R."
+catalog_blurb: "Diagnose excess zeros and fit zero-inflated and hurdle Poisson models."
+keywords: "zero-inflated poisson, hurdle model, excess zeros, structural zeros, count regression, R, base R"
 post_type: "LESSON"
-curriculum_id: "4.80.7"
 webr: true
 mathjax: true
+target_minutes: "14"
 lesson_access: "pro"
+curriculum_id: "4.80.7"
 course_id: "res-glm"
 course_title: "Generalized Linear Models"
 course_lesson: "7"
 course_total: "8"
 course_landing: "Generalized-Linear-Models-Course.html"
-course_next: "Checking-a-GLM-with-Simulated-Residuals"
 course_prev: "Outcomes-with-an-Order-and-Outcomes-Without"
+course_next: "Checking-a-GLM-with-Simulated-Residuals"
 ---
 
 === step === cover
 ## Zero-Inflated and Hurdle Models
 
-Today let's understand why some count data carry far more zeros than any standard model expects, and the two different stories that explain where all those zeros actually come from.
+<img src="www/lesson-scenes/Too-Many-Zeros-and-the-Two-Ways-to-Model-Them.webp" alt="A tilted balance scale weighed down on the left by four empty woven fishing baskets, outweighing two deep-emerald trout on the raised right pan" class="lesson-scene-img">
 
-300 adults took part in a health survey. One question asked how many alcoholic drinks each of them had in the past week. Here are eight of the 300 respondents.
+At Silver Pine Lake, a park biologist checks weekend exit cards from 400 visitors. Nearly half of them, 175 visitors, went home with 0 trout.
 
-::widget styled-table {"cols": ["respondent", "drinks last week"], "rows": [[1, 3], [2, 3], [3, 4], [4, 0], [5, 4], [6, 1], [7, 0], [8, 5]], "formats": {}, "title": "Eight of the 300 respondents", "note": "All 300 respondents answered the same survey question: how many alcoholic drinks did you have in the past week."}
+She fits an ordinary Poisson count model using time spent at the lake. That model expects only about 71 visitors to go home empty-handed, missing the real tally by a wide margin.
 
-Two of these eight reported zero. Across all 300 respondents, let's see the full picture.
+Walk the shoreline, though, and the gap makes sense. Many visitors come only to picnic or hike and never cast a line, while actual anglers fish for hours and still sometimes catch nothing.
 
-```r
-# Build 300 respondents' drink counts and see how often each count occurs
-library(ggplot2)
-
-set.seed(1204)
-weekly_pattern <- rpois(300, 3.5)
-never_drinker <- rbinom(300, 1, 0.35)
-drinks <- ifelse(never_drinker == 1, 0, weekly_pattern)
-
-drinks_capped <- ifelse(drinks > 8, 9, drinks)
-drinks_capped <- factor(drinks_capped, levels = 0:9, labels = c(as.character(0:8), "9+"))
-drink_counts <- as.data.frame(table(drinks_capped))
-names(drink_counts) <- c("drinks", "respondents")
-
-ggplot(drink_counts, aes(x = drinks, y = respondents)) +
-  geom_col(fill = "#2b6cb0") +
-  labs(x = "Drinks last week", y = "Number of respondents",
-       title = "300 respondents' drink counts")
-
-cat(sprintf("Respondents reporting zero drinks: %d out of 300\n", sum(drinks == 0)))
-cat(sprintf("Fraction reporting zero drinks: %.2f\n", mean(drinks == 0)))
-#> Respondents reporting zero drinks: 111 out of 300
-#> Fraction reporting zero drinks: 0.37
-```
-
-Look at that chart. The bar at zero towers over every other bar: 111 of the 300 respondents, 37%, report no drinks at all last week. That is a lot of zeros for one count variable to carry.
+How can a count model handle all those extra zeros when zeros happen for two completely different reasons?
 
 === step === concept
-## Why a plain Poisson cannot match this many zeros
+## Checking Silver Pine Lake in R
 
-A Poisson model is usually the first model anyone reaches for with a count outcome like this one. It assumes every respondent's weekly drink count comes from the same process, a process fully described by one number, its mean.
+Let us recreate the Silver Pine Lake survey so we can inspect the counts directly. Each simulated visitor has three values: `hours` is how long they stayed, `non_angler` marks visitors who never fished, and `trout` is the fish they caught.
 
-Let's fit that model to the drinks data and see what it predicts at zero.
+The simulation uses five base R helpers: `set.seed()` locks the random draw, `runif()` samples trip lengths between 1 and 5 hours, `rbinom()` flags non-anglers with a 40 percent chance, and `rpois()` draws fish counts for anglers. `ifelse()` assigns 0 to every non-angler.
 
 ```r
-# Fit a Poisson model to drinks and read off its predicted P(Y = 0)
-poisson_fit <- glm(drinks ~ 1, family = poisson)
-mu_hat <- unname(exp(coef(poisson_fit)))
-round(mu_hat, 3)
-#> [1] 2.273
+# Simulate 400 Silver Pine Lake exit cards and summarize the trout counts
+set.seed(42)
+n <- 400
+hours <- round(runif(n, 1, 5), 1)
+non_angler <- rbinom(n, 1, 0.40)
+trout <- ifelse(non_angler == 1, 0, rpois(n, exp(0.2 + 0.3 * hours)))
 
-poisson_zero_pred <- exp(-mu_hat)
-observed_zero_frac <- mean(drinks == 0)
-round(c(poisson_predicted = poisson_zero_pred, observed = observed_zero_frac), 3)
-#> poisson_predicted          observed 
-#>             0.103             0.370 
+table(trout)
+#> trout
+#>   0   1   2   3   4   5   6   7   8   9 
+#> 175  45  39  48  44  21  14   8   5   1 
+round(c(mean = mean(trout), var = var(trout), zeros = sum(trout == 0)), 2)
+#>   mean    var  zeros 
+#>   1.84   4.51 175.00 
 ```
 
-The Poisson model's fitted mean is 2.273 drinks a week. For a Poisson distribution, the chance of landing on exactly zero is \(e^{-\mu}\), and with mu_hat at 2.273 that works out to 0.103, about 10%. The real data put 37% of respondents at zero, not 10%, and a Poisson model with a single mean parameter cannot close that gap without also changing the mean itself.
+`table(trout)` counts how many visitors caught each number of fish. Look at the jump from `175` zeros down to `45` ones and `39` twos, then a second rise to `48` threes and `44` fours.
 
-This widget fits a Poisson model to a different count variable with its own pile of structural zeros, not this survey's drinks data, so you can watch the same kind of failure happen on a second example.
+The average catch is `1.84` trout, while the variance `var(trout)` is `4.51`. Remember that a plain Poisson model forces variance to equal the mean at each trip length, so a gap this wide signals trouble right away.
 
-::widget wrong-family-fit {"mode": "zero-inflation"}
+=== step === widget
+## Explore the Spike and the Hump
 
-The gap you see here is the same shape as the 0.103-versus-0.370 gap you just computed: the data pile up at zero far more than the Poisson model's single mean can explain, on two completely different count variables.
+Below are the exact Silver Pine Lake counts from 0 through 9 trout. Switch between `bar` and `line` to see the tall spike at 0 drop sharply before climbing back into a rounded hump around 3 and 4 fish.
 
-[NOTE]
-This is not a case of the Poisson being the wrong family entirely. It is the right starting point for a count outcome. It is just missing a piece that lets some respondents sit at zero for a different reason than ordinary low counts do.
+::widget chart-plotter {"data":[{"x":0,"y":175},{"x":1,"y":45},{"x":2,"y":39},{"x":3,"y":48},{"x":4,"y":44},{"x":5,"y":21},{"x":6,"y":14},{"x":7,"y":8},{"x":8,"y":5},{"x":9,"y":1}],"geoms":["bar","line"],"x":"trout","y":"visitors","code":{"bar":"ggplot(df, aes(factor(trout), visitors)) +\n  geom_col(fill = \"#1f7a55\") +\n  labs(x = \"Trout caught\", y = \"Visitors\")","line":"ggplot(df, aes(trout, visitors)) +\n  geom_line(color = \"#1f7a55\", linewidth = 1) +\n  geom_point(color = \"#1f7a55\", size = 2.5) +\n  labs(x = \"Trout caught\", y = \"Visitors\")"}}
+
+Notice why no single smooth Poisson curve can match that silhouette. Pushing the curve down to stay under 1 and 2 trout ruins the hump at 3 and 4, while lifting the zero bar distorts the rest.
+
+=== step === quiz
+## Check: Mean vs. Variance Clue
+
+A trail ranger logs fallen branches blocking 60 campsites after summer storms. The mean is `2.4` branches per site, while the variance is `7.1`. What does that gap tell you before fitting any count model?
+
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Correct. Plain Poisson forces the variance to equal the mean, so a variance nearly three times the mean warns you right away to expect poor fit or excess zeros.", "no":"Think about the core Poisson assumption linking mean and variance. A wide gap warns you away from plain Poisson, without yet proving which separate process created the extra zeros."}
+- Plain Poisson will likely struggle because variance should roughly equal the mean
+- The data are guaranteed to come from one specific zero-count model
+- Ordinary linear regression is required whenever variance exceeds the mean
+- The sample mean of 2.4 must have been computed incorrectly
+::hint Recall the relationship between a Poisson distribution's mean and its variance.
+::hint Summary statistics alone cannot prove which underlying process created the extra zeros.
 
 === step === concept
-## Negative binomial narrows the gap, but two stories are what is left
+## Why Plain Poisson and Negative Binomial Miss the Zeros
 
-The next model anyone reaches for is the negative binomial. It still has one process generating every count, but it adds a second parameter that lets the variance grow faster than the mean, the usual fix for overdispersion, counts that are more spread out than a Poisson allows.
+Back at Silver Pine Lake, to check how badly standard GLMs miss the zero spike, compare observed zeros against expected zeros. `fitted(m_pois)` returns each visitor's predicted mean catch, so `dpois(0, fitted(m_pois))` gives each visitor's predicted chance of catching 0.
 
-Let's fit it and see how far it closes the gap.
+Summing those probabilities gives the expected total number of zeros. For the Negative Binomial model, `dnbinom()` does the same calculation using the fitted mean and the dispersion parameter `m_nb$theta`.
 
 ```r
-# Fit a negative binomial model to drinks and compare its predicted P(Y = 0)
+# Compare observed zeros and AIC for plain Poisson and Negative Binomial
 library(MASS)
+set.seed(42)
+n <- 400
+hours <- round(runif(n, 1, 5), 1)
+non_angler <- rbinom(n, 1, 0.40)
+trout <- ifelse(non_angler == 1, 0, rpois(n, exp(0.2 + 0.3 * hours)))
 
-nb_fit <- glm.nb(drinks ~ 1)
-mu_nb <- unname(exp(coef(nb_fit)))
-theta_nb <- nb_fit$theta
-round(c(mu_nb = mu_nb, theta_nb = theta_nb), 3)
-#>    mu_nb theta_nb 
-#>    2.273    1.053 
+m_pois <- glm(trout ~ hours, family = poisson)
+m_nb <- glm.nb(trout ~ hours)
 
-nb_zero_pred <- dnbinom(0, mu = mu_nb, size = theta_nb)
-round(c(poisson_predicted = poisson_zero_pred, nb_predicted = nb_zero_pred, observed = observed_zero_frac), 3)
-#> poisson_predicted      nb_predicted          observed 
-#>             0.103             0.298             0.370 
+obs_0 <- sum(trout == 0)
+pois_0 <- sum(dpois(0, fitted(m_pois)))
+nb_0 <- sum(dnbinom(0, size = m_nb$theta, mu = fitted(m_nb)))
+round(c(observed = obs_0, poisson = pois_0, neg_bin = nb_0), 1)
+#> observed  poisson  neg_bin 
+#>    175.0     70.5    155.2 
+round(c(aic_pois = AIC(m_pois), aic_nb = AIC(m_nb), theta = m_nb$theta), 1)
+#> aic_pois   aic_nb    theta 
+#>   1686.6   1460.8      0.8 
+round(coef(m_pois), 3)
+#> (Intercept)       hours 
+#>      -0.090       0.223 
 ```
 
-The negative binomial's dispersion parameter, theta_nb at 1.053, lifts the predicted zero probability from 0.103 up to 0.298. That is real progress, nearly four times closer to the observed 0.370 than the Poisson managed.
+Plain Poisson expects `70.5` zeros when `175.0` actually occurred, falling short by more than 104 visitors (AIC `1686.6`).
 
-But it still falls short, and it always will, because nothing in a negative binomial distribution is a point mass sitting right on zero. It just has a longer, fatter left tail that happens to put more weight near zero than a Poisson does. Overdispersion and excess zeros are two different problems, and fixing the first one does not fix the second.
+Its intercept drops to `-0.090`, pulled down toward non-anglers' zeros, while the `0.223` `hours` slope blends anglers and non-anglers together. We reuse both later to compare predicted catches.
 
-So where do the extra zeros actually come from? There are two different, equally believable stories.
-
-1. **Zero-inflated.** Some respondents are never-drinkers. Nothing about this week, or any week, will ever get them to report a positive count. They are structurally zero, and mixed in among them are ordinary drinkers whose weekly count follows a Poisson process.
-2. **Hurdle.** Nobody is structurally zero. Instead, drinking at all is one decision, and how much you drink given that you decided to is a second, separate decision.
-
-This widget shows how a Poisson, negative binomial, and zero-inflated fit each handle a similar pile of excess zeros, on its own built-in count data.
-
-::widget count-dist {}
-
-Flip through the three fits. The Poisson line undershoots the zero bar every time, the negative binomial line gets closer but still undershoots, and the zero-inflated line is the only one that can sit right on top of it. That is the same shape of problem you just measured with the drinks data, on a second example.
+Adding overdispersion with `glm.nb()` estimates `theta` at `0.8` (well below plain Poisson's implicit `theta = infinity`, signaling strong overdispersion) and drops AIC sharply to `1460.8`. Even so, Negative Binomial expects only `155.2` zeros, still nearly 20 short.
 
 === step === concept
-## Building and fitting the zero-inflated model by hand
+## Seeing the Whole Curve Misfit
 
-The zero-inflated model turns the never-drinker story into two equations. Call \(\pi\) the fraction of respondents who are structural never-drinkers, and \(\lambda\) the average weekly count among everyone else.
+Expected zeros tell only half the story. Plotting the expected visitor counts across every trout tally from 0 through 8+ shows where both single-process models break down.
 
-A respondent can land on zero in two different ways: being a structural never-drinker, or being an ordinary drinker whose Poisson draw happened to come out zero. A positive count can only come from an ordinary drinker.
+<img src="www/lesson-diagrams/Too-Many-Zeros-and-the-Two-Ways-to-Model-Them/poisson-nb-misfit.svg" alt="Bar chart of observed trout counts from 0 to 8 plus with dashed amber Poisson curve and dotted blue Negative Binomial curve showing both models miss the zero spike and overshoot 1 trout" class="lesson-diagram">
 
-\[P(Y=0) = \pi + (1-\pi)e^{-\lambda}\]
-\[P(Y=k>0) = (1-\pi)\dfrac{e^{-\lambda}\lambda^k}{k!}\]
+Look closely at the count of 1 trout. Only `45` visitors caught a single fish, yet plain Poisson expects `115.5` (more than double) and Negative Binomial expects `86.5` (nearly double).
 
-Let's write that mixture as a log-likelihood and maximize it with optim(), the same way you would maximize any likelihood by hand.
-
-```r
-# Write the zero-inflated Poisson log-likelihood and maximize it with optim()
-zip_negloglik <- function(par, y) {
-  pi <- plogis(par[1])      # back-transform so pi stays between 0 and 1
-  lambda <- exp(par[2])     # back-transform so lambda stays positive
-  p_zero <- pi + (1 - pi) * exp(-lambda)
-  log_lik <- ifelse(y == 0,
-                     log(p_zero),
-                     log(1 - pi) + dpois(y, lambda, log = TRUE))
-  -sum(log_lik)
-}
-
-zip_fit <- optim(c(0, log(3)), zip_negloglik, y = drinks, method = "BFGS")
-pi_hat <- unname(plogis(zip_fit$par[1]))
-lambda_hat <- unname(exp(zip_fit$par[2]))
-round(c(pi_hat = pi_hat, lambda_hat = lambda_hat), 3)
-#>     pi_hat lambda_hat 
-#>      0.350      3.499 
-```
-
-optim() is searching over two numbers, written on the logit and log scales so the search can never wander outside what \(\pi\) and \(\lambda\) are allowed to be. At each candidate pair it adds up the log-likelihood from every one of the 300 respondents, and the pair it lands on, pi_hat at 0.350 and lambda_hat at 3.499, is the one that makes the observed drinks data most likely under this mixture.
-
-Those numbers recover the truth almost exactly. This survey really was built from 35% never-drinkers mixed with a Poisson(3.5) process, and the hand-fit model found both numbers back from nothing but the counts.
-
-[TIP]
-In production you would not write this likelihood by hand. One line, `pscl::zeroinfl(drinks ~ 1 | 1, dist = "poisson")`, fits the identical mixture. Shown here rather than run, so the hand-written fit above stays the one you interact with:
-
-```r-static
-# The production shortcut: fits the identical zero-inflated mixture
-library(pscl)
-zip_prod <- zeroinfl(drinks ~ 1 | 1, dist = "poisson")
-coef(zip_prod)
-```
-
-It solves the exact same likelihood, so it lands on the same pi_hat and lambda_hat you just found by hand.
+Worse, Negative Binomial stretches the upper tail to absorb the extra zeros, predicting `16.0` visitors with 8 or more trout when only `6` happened. The problem is not just extra variance: the data contain a separate zero-generating process.
 
 === step === quiz
-## Quick check: reading the zero-inflated model
+## Check: Reading Excess Zeros
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- pi_hat is simply the fraction of the 300 respondents who happened to report zero drinks last week. ::no
-- lambda_hat is the average weekly drink count among the respondents who are not structurally zero, the at-risk drinkers' own mean. ::ok Right. lambda_hat, about 3.5, is the Poisson mean among respondents who can drink at all. pi_hat, about 0.35, is the separate, structural never-drinker fraction, close to but not the same number as the 0.37 that simply counts every zero in the data.
-- pi_hat is the drinkers' average weekly count, and lambda_hat is the never-drinker fraction. ::no
-- lambda_hat is the probability that any one respondent reports zero drinks that week. ::no Neither parameter is a probability of zero on its own. pi_hat, about 0.35, is the fraction who can never report a positive count. lambda_hat, about 3.5, is the Poisson mean among everyone else. The chance of an actual zero mixes both of them together: pi_hat plus (1 minus pi_hat) times the chance that Poisson draw itself lands on zero.
+A campground biologist fits a Poisson model to raccoons spotted per campsite. For four campsites, every fitted mean is `2` raccoons. What does this expression return?
 
-=== step === concept
-## Gym visits: zeros from one source, not two
-
-The same 300 respondents answered a second question: how many times did you visit the gym last month? Let's look at that count the same way.
-
-```r
-# Build the same 300 respondents' gym-visit counts and plot them
-library(ggplot2)
-
-set.seed(1204)
-crossed_hurdle <- rbinom(300, 1, 0.55)
-positive_u <- runif(sum(crossed_hurdle), dpois(0, 6), 1)
-positive_visits <- qpois(positive_u, 6)
-gym_visits <- replace(rep(0, 300), crossed_hurdle == 1, positive_visits)
-
-gym_capped <- ifelse(gym_visits > 8, 9, gym_visits)
-gym_capped <- factor(gym_capped, levels = 0:9, labels = c(as.character(0:8), "9+"))
-gym_counts <- as.data.frame(table(gym_capped))
-names(gym_counts) <- c("visits", "respondents")
-
-ggplot(gym_counts, aes(x = visits, y = respondents)) +
-  geom_col(fill = "#2b6cb0") +
-  labs(x = "Gym visits last month", y = "Number of respondents",
-       title = "300 respondents' gym-visit counts")
-
-cat(sprintf("Respondents with zero gym visits: %d out of 300\n", sum(gym_visits == 0)))
-cat(sprintf("Fraction crossing the hurdle: %.2f\n", mean(gym_visits > 0)))
-#> Respondents with zero gym visits: 135 out of 300
-#> Fraction crossing the hurdle: 0.55
-```
-
-Put this chart next to the drinks chart from the first step. The shape is different: the bar at zero is tall, 45% of respondents, but the bars right after it climb quickly instead of fading out the way the drinks counts did.
-
-That difference matters. Ask yourself whether a genuinely never-at-risk group exists among these 135 people who logged zero gym visits. For drinking, a real never-drinker group exists, people who do not drink at all, for any reason, in any week. For the gym, that is much harder to argue, since every one of the 135 people who logged zero visits could, in principle, have gone.
-
-So the zeros here come from one source, not two. 55% of respondents crossed the hurdle into going at all, and the other 45% simply did not go. None of that 45% is a person who is incapable of ever setting foot in a gym. They are only zero this month, by choice or circumstance, not by any permanent trait.
+::predict {"correct":2, "gate":true, "code":"mu <- c(2, 2, 2, 2); round(sum(dpois(0, mu)), 2)", "ok":"Correct. At mean 2, dpois(0, 2) is about 0.135 per campsite, and summing across all 4 campsites gives an expected count of 0.54 zeros.", "no":"Remember dpois(0, mu) gives a zero probability between 0 and 1 for each row, and sum() adds those four probabilities into an expected count of zeros."}
+- 0.14
+- 0.54
+- 2.00
+- 8.00
+::hint Each campsite has probability exp(-2), which is roughly 0.135, of seeing 0 raccoons.
+::hint Multiply that single-site probability by 4 campsites because sum() adds all four values.
 
 === step === concept
-## Building and fitting the hurdle model by hand
+## Two Stories Behind Extra Zeros
 
-The hurdle model turns that one-source story into two separate equations instead of one mixture. Call \(p\) the fraction of respondents who cross the hurdle at all, and \(\lambda\) the average visit count among those who do, counting only the positive values.
+Before writing any new R code, look at two everyday ways extra zeros show up in count data:
 
-\[P(Y=0) = 1-p\]
-\[P(Y=k>0) = p\cdot\dfrac{e^{-\lambda}\lambda^k/k!}{1-e^{-\lambda}}\]
+- **Silver Pine Lake (two paths to 0):** A picnicker never casts a line and always gets `0`. An angler casts a line and can still get unlucky and catch `0`. Looking at a `0` card alone, you cannot tell which path produced it.
+- **Harborview Bookshop (one gate to pass):** A shopper either decides to buy (leaving with `1, 2, 3, ...` books) or leaves empty-handed (`0` books). Nobody completes a checkout and walks out with `0` books.
 
-The second equation is an ordinary Poisson probability divided by \(1-e^{-\lambda}\), the chance that Poisson itself avoids zero. That division rescales the positive-count probabilities so they add up to 1 across 1, 2, 3, and onward, since zero is no longer part of what this half of the model describes. Statisticians call this a truncated Poisson.
+Statisticians give these two stories two distinct names: **Zero-Inflated Poisson (ZIP)** models a mixture with *two* sources of zeros (structural zeros plus sampling zeros from a Poisson process), whereas **Hurdle Poisson** models a *single* binary gate separating `0` from strictly positive counts (`1, 2, 3, ...`).
 
-Because the hurdle model treats crossing and counting as two separate decisions, you can fit each one on its own instead of maximizing one joint mixture.
+<img src="www/lesson-diagrams/Too-Many-Zeros-and-the-Two-Ways-to-Model-Them/zip-vs-hurdle-paths.svg" alt="Side by side flowchart comparing Zero-Inflated Poisson with two arrows feeding into observed zero versus Hurdle Poisson with a single binary gate feeding zero and a zero-truncated Poisson feeding positive counts" class="lesson-diagram">
 
-```r
-# Fit the hurdle model in two separate pieces: who crosses, then how much
-p_hat <- mean(gym_visits > 0)
-round(p_hat, 3)
-#> [1] 0.55
-
-positive_counts <- gym_visits[gym_visits > 0]
-
-trunc_pois_negloglik <- function(log_lambda, y) {
-  lambda <- exp(log_lambda)       # back-transform so lambda stays positive
-  log_lik <- dpois(y, lambda, log = TRUE) - log(1 - exp(-lambda))
-  -sum(log_lik)
-}
-
-hurdle_fit <- optim(log(5), trunc_pois_negloglik, y = positive_counts,
-                     method = "Brent", lower = log(0.5), upper = log(20))
-lambda_hat_hurdle <- unname(exp(hurdle_fit$par))
-round(c(p_hat = p_hat, lambda_hat_hurdle = lambda_hat_hurdle), 3)
-#>             p_hat lambda_hat_hurdle 
-#>              0.55              5.56 
-```
-
-p_hat has a closed form: it is simply the share of respondents who logged any gym visits at all, no optimizer needed. lambda_hat_hurdle does need optim(), maximizing the truncated-Poisson log-likelihood on only the 165 respondents who crossed the hurdle, the ones in positive_counts.
-
-Both numbers land close to the truth this survey was built from: 55% crossing the hurdle, and a Poisson(6) among them. The small gap between lambda_hat_hurdle at 5.56 and the true 6 is just sampling noise from asking only 165 people.
-
-[TIP]
-In production, `pscl::hurdle(gym_visits ~ 1 | 1, dist = "poisson", zero.dist = "binomial")` fits this identical two-part model in one line. Shown here rather than run, so the two fits above stay the ones you interact with:
-
-```r-static
-# The production shortcut: fits the identical two-part hurdle model
-library(pscl)
-hurdle_prod <- hurdle(gym_visits ~ 1 | 1, dist = "poisson", zero.dist = "binomial")
-coef(hurdle_prod)
-```
-
-It solves the same two pieces, so it lands on the same p_hat and lambda_hat_hurdle you just found by hand.
-
-=== step === concept
-## Fitting both models to both datasets, and reading the AIC table
-
-You have now fit the zero-inflated model to drinks, its own matching data, and the hurdle model to gym_visits, its own matching data. To compare them properly, fit each model to the other dataset too, the one it was not built for.
-
-```r
-# Cross-fit: zero-inflated on gym_visits, hurdle on drinks
-zip_fit_gym <- optim(c(0, log(5)), zip_negloglik, y = gym_visits, method = "BFGS")
-aic_zip_gym <- 2 * zip_fit_gym$value + 2 * 2
-aic_zip_drinks <- 2 * zip_fit$value + 2 * 2
-
-p_hat_drinks <- mean(drinks > 0)
-positive_drinks <- drinks[drinks > 0]
-hurdle_fit_drinks <- optim(log(3), trunc_pois_negloglik, y = positive_drinks,
-                            method = "Brent", lower = log(0.5), upper = log(20))
-
-n0_drinks <- sum(drinks == 0)
-npos_drinks <- sum(drinks > 0)
-loglik_hurdle_drinks <- n0_drinks * log(1 - p_hat_drinks) +
-  npos_drinks * log(p_hat_drinks) - hurdle_fit_drinks$value
-aic_hurdle_drinks <- -2 * loglik_hurdle_drinks + 2 * 2
-
-n0_gym <- sum(gym_visits == 0)
-npos_gym <- sum(gym_visits > 0)
-loglik_hurdle_gym <- n0_gym * log(1 - p_hat) +
-  npos_gym * log(p_hat) - hurdle_fit$value
-aic_hurdle_gym <- -2 * loglik_hurdle_gym + 2 * 2
-
-cat(sprintf("AIC, zero-inflated model: drinks = %.1f, gym_visits = %.1f\n", aic_zip_drinks, aic_zip_gym))
-cat(sprintf("AIC, hurdle model:        drinks = %.1f, gym_visits = %.1f\n", aic_hurdle_drinks, aic_hurdle_gym))
-#> AIC, zero-inflated model: drinks = 1130.8, gym_visits = 1151.9
-#> AIC, hurdle model:        drinks = 1130.8, gym_visits = 1151.9
-```
-
-zip_fit$value is already a negative log-likelihood, straight from optim(), so its AIC is just twice that plus twice the parameter count. The hurdle model's log-likelihood has to be built from its two separate pieces instead: n0 * log(1 - p_hat) plus npos * log(p_hat) is the log-likelihood of the crossing decision alone, the same binomial counting that gave you p_hat in the first place, and hurdle_fit$value is the truncated-Poisson piece already fit on the positive counts. Add those two pieces together and you have the hurdle model's full log-likelihood, ready for the same AIC formula.
-
-Here is the same comparison as a table.
-
-::widget styled-table {"cols": ["dataset", "zero-inflated AIC", "hurdle AIC"], "rows": [["drinks", 1130.8, 1130.8], ["gym visits", 1151.9, 1151.9]], "formats": {"zero-inflated AIC": "1dp", "hurdle AIC": "1dp"}, "title": "AIC, both models fit to both datasets", "note": "Every number here comes from the four fits in the code above: the zero-inflated and hurdle log-likelihoods, each fit to drinks and to gym_visits."}
-
-Now look at that table. Within each row, the two AIC numbers are exactly equal: 1130.8 and 1130.8 for drinks, 1151.9 and 1151.9 for gym_visits.
-
-That is not a coincidence, and it is not a rounding accident either. Without any covariate to tell respondents apart, the zero-inflated model and the hurdle model are the same family of distributions wearing two different names. Both of them only ever have two things to decide: how many zeros there are overall, and what shape the positive counts take. Whatever \((\pi, \lambda)\) pair the zero-inflated model would pick, there is always some \((p, \lambda)\) pair in the hurdle model, with the exact same \(\lambda\), that describes that same distribution exactly, and the other direction holds too.
-
-[KEY INSIGHT]
-AIC compares how well two models fit the same data. It cannot prefer the zero-inflated story over the hurdle story, or the other way round, when the two models are mathematically the same thing. That is exactly what you are seeing here: an intercept-only comparison has no way to settle which story is right, no matter which dataset you point it at.
-
-So how do you ever tell the two stories apart? Not from the fit, from the question you ask about where the zeros come from. Does a group exist that genuinely could not have logged a positive count, separate from ordinary bad luck?
-
-For drinks, yes, the never-drinkers. For gym visits, no, everyone who logged zero could, in principle, have gone. That question, not the AIC table, is what decided the right model for each dataset all along.
+Keep this rule front and center: the **histogram shape** alone cannot tell you which model belongs on your problem. You choose between ZIP and Hurdle from how the data are actually produced.
 
 === step === quiz
-## Your turn: which model fits the story?
+## Check: Spot the Zero-Inflated Stories
 
-A factory logs how many defects each of 400 machines produced today. This morning, maintenance recalibrated 120 of the machines, and a freshly recalibrated machine cannot produce a single defect until it has run for at least an hour, so all 120 of them log a guaranteed zero today. The other 280 machines were not touched and could log anywhere from 0 defects upward, depending on how the day goes. Which model fits this defect count?
+Select every scenario where observed zeros come from **two separate sources** (a Zero-Inflated story, rather than a clean one-way Hurdle).
 
-::quiz {"correct": 2, "gate": true, "difficulty": "advanced"}
-- Hurdle: whether a machine logs any defects today is one decision and how many is a second, so a count with extra zeros always calls for the hurdle model. ::no
-- Zero-inflated: the 120 recalibrated machines are a separate, genuinely never-at-risk group today, structurally zero, mixed in with the 280 machines' ordinary defect-generating process. ::ok Right. The recalibrated machines are not merely unlucky enough to log zero, they cannot log anything else today. That is exactly the never-at-risk group the zero-inflated model is built for.
-- Whichever model gives the lower AIC once both are fit to the data, since AIC always settles it outright. ::no
-- Negative binomial, since it already handles overdispersion and so avoids having to choose between the two stories. ::no None of the other three answers ask the one question that actually decides it: does a group exist that could not possibly produce a positive count today, separate from ordinary bad luck? Here the 120 recalibrated machines are exactly that group, which is why zero-inflated, not hurdle, fits. AIC cannot help without a covariate marking who was recalibrated, since without one its intercept-only zero-inflated and hurdle fits always tie exactly, as you just saw. And negative binomial fixes overdispersion, not which story explains the zeros.
+::multi-select {"correct":[1,4], "gate":true, "ok":"Spot on. Both trail-camera fox zones and pond-fish parasites mix impossible zeros with unlucky zeros from an active process. Shopper receipts and shoe purchases cross one clean buy-or-leave gate.", "no":"Ask yourself whether an active case can still produce a 0. If crossing the gate guarantees at least 1, that is a Hurdle, not Zero-Inflated."}
+- Fox photos per trail camera per night (nights no fox lives in that zone vs. nights a resident fox walks out of frame)
+- Items bought per grocery shopper (non-buyers leave with 0; buyers check out with 1 or more)
+- Pairs of shoes bought per mall visitor (leaves empty-handed vs. purchases 1 or more pairs)
+- Parasites counted per pond fish (immune fish can never host parasites, while susceptible fish sometimes pick up 0)
+::hint Ask which scenarios allow a subject in the active group to still record a 0.
+::hint A shopper who completes a purchase cannot buy 0 items.
+
+=== step === concept
+## How a Hurdle Poisson Builds Its Likelihood
+
+Start with the simpler story, Harborview Bookshop. Suppose a shopper has probability \(p = 0.60\) of buying at least one book, and among buyers the underlying Poisson rate (before removing zero) is \(\lambda = 2.0\).
+
+<img src="www/lesson-diagrams/Too-Many-Zeros-and-the-Two-Ways-to-Model-Them/ztp-rescale-slice.webp" alt="Two width-matched probability bars where the narrow amber far-left slice is lifted out and dashed lines show the four remaining emerald and tan slices expanding to fill the lower bar" data-caption="Removing the amber zero slice leaves 0.865, so the remaining emerald and tan positive slices widen proportionally to sum back to 1." class="lesson-intuition-img">
+
+Under a plain Poisson with mean `2.0`, the chance of `0` books is `dpois(0, 2) = 0.135`. Because buyers *must* buy at least 1 book, we remove that zero slice. The remaining positive counts hold probability \(1 - 0.135 = 0.865\).
+
+Dividing every positive Poisson probability by `0.865` rescales the `1, 2, 3, ...` piece so it sums back to `1`. That rescaled distribution is called a **zero-truncated Poisson (ZTP)**. For example (where plain `dpois(2, 2) = 0.271`), the chance a random shopper buys exactly `2` books is \(0.60 \times 0.271 / 0.865 = 0.188\).
+
+\[
+P(Y = 0) = 1 - p, \qquad P(Y = y) = p \cdot \frac{\text{Pois}(y;\,\lambda)}{1 - e^{-\lambda}} \quad (y \ge 1)
+\]
+
+Because zeros and positive counts never mix, the Hurdle log-likelihood splits cleanly into **two separate pieces**: a logistic regression on `y > 0` using `glm()`, and a zero-truncated Poisson on the positive rows `y >= 1` using `optim()`.
+
+=== step === quiz
+## Check: Rescaling the Positive Part
+
+At a small bakery counter, buyers follow a Poisson rate of `1.5` pastries before removing zero. Plain `dpois(1, 1.5)` is `0.335`, and `dpois(0, 1.5)` is `0.223`. Estimate the zero-truncated probability of buying `1` pastry among buyers.
+
+::slider-guess {"gate":true, "min":0.20, "max":0.70, "step":0.01, "start":0.30, "answer":0.43, "tol":0.04, "label":"Probability of 1 pastry given at least 1", "unit":"", "ok":"Right on target. Dividing 0.335 by (1 - 0.223) = 0.777 gives 0.431, boosting the share of 1-pastry orders once 0 is excluded.", "no":"Divide dpois(1, 1.5) by the probability of a positive count, which is 1 minus dpois(0, 1.5)."}
+::hint First compute 1 - 0.223 = 0.777, the probability left for positive counts.
+::hint Now compute 0.335 / 0.777. It should be larger than 0.335.
+
+=== step === concept
+## Fitting the Hurdle Binary Gate
+
+Now let us fit a Hurdle Poisson model to Silver Pine Lake, even though its story is ZIP, so we can compare both two-part models side by side on the exact same data. (Packages like `pscl::hurdle()` and `pscl::zeroinfl()` wrap these exact likelihoods into formula calls, though fitting them directly takes only a few lines of base R.)
+
+First, turn `trout > 0` into `1` or `0` with `as.integer()` and fit a logistic `glm()`. `logLik()` extracts its log-likelihood, and `as.numeric()` turns it into a plain number we can carry into the second step.
+
+```r
+# Step 1 of Hurdle: fit the binary zero-vs-positive gate with glm()
+set.seed(42)
+hours <- round(runif(400, 1, 5), 1)
+trout <- ifelse(rbinom(400, 1, 0.40) == 1, 0, rpois(400, exp(0.2 + 0.3 * hours)))
+
+y_pos <- as.integer(trout > 0)
+h_bin <- glm(y_pos ~ hours, family = binomial)
+round(coef(h_bin), 3)
+#> (Intercept)       hours 
+#>      -0.103       0.119 
+round(c(hurdle_0 = sum(1 - fitted(h_bin)), ll_bin = as.numeric(logLik(h_bin))), 2)
+#> hurdle_0   ll_bin 
+#>   175.00  -273.17 
+```
+
+The coefficients `(Intercept) = -0.103` and `hours = 0.119` show that longer trips slightly raise the log-odds of catching at least 1 fish.
+
+Since `fitted(h_bin)` is each visitor's predicted `P(trout > 0)`, `1 - fitted(h_bin)` is their chance of catching `0`. Summing it yields `hurdle_0 = 175.00`, matching the `175` observed zeros *exactly* (an intercept preserves the overall zero share), with log-likelihood `-273.17`.
+
+=== step === concept
+## Fitting the Hurdle Count Model
+
+Next, keep only the positive rows (`pos <- trout > 0`) and use `optim()` to minimize the zero-truncated Poisson negative log-likelihood. Dividing by `1 - dpois(0, lam)` becomes subtracting `log(1 - dpois(0, lam))` on the log scale.
+
+```r
+# Step 2 of Hurdle: fit the zero-truncated Poisson and compute total AIC
+set.seed(42)
+hours <- round(runif(400, 1, 5), 1)
+trout <- ifelse(rbinom(400, 1, 0.40) == 1, 0, rpois(400, exp(0.2 + 0.3 * hours)))
+
+pos <- trout > 0
+nll_ztp <- function(par) {
+  lam <- exp(par[1] + par[2] * hours[pos])
+  -sum(dpois(trout[pos], lam, log = TRUE) - log(1 - dpois(0, lam)))
+}
+h_cnt <- optim(c(0, 0), nll_ztp)
+hurdle_aic <- 2 * 4 - 2 * (-273.17 - h_cnt$value)
+
+round(c(b0 = h_cnt$par[1], b1 = h_cnt$par[2], conv = h_cnt$convergence), 3)
+#>    b0    b1  conv 
+#> 0.448 0.215 0.000 
+round(c(ll_ztp = -h_cnt$value, hurdle_aic = hurdle_aic), 1)
+#>     ll_ztp hurdle_aic 
+#>     -414.7     1383.7 
+```
+
+`conv = 0` confirms convergence. Among successful trips, `b0 = 0.448` is the intercept and `b1 = 0.215` is a positive `hours` slope inside `exp()`, so longer trips raise expected catch.
+
+Flipping the minimized negative log-likelihood gives `ll_ztp = -h_cnt$value = -414.7`. Adding `ll_bin = -273.17` across `4` total parameters (`2` binary-gate + `2` count) yields `hurdle_aic = 1383.7`, beating Negative Binomial (`1460.8`) by 77 points!
+
+=== step === quiz
+## Check: Order the Hurdle Workflow
+
+Arrange these four steps in the exact order needed to fit a Hurdle Poisson model in base R.
+
+::reorder {"gate":true, "prompt":"Order the Hurdle Poisson fitting workflow from first to last.", "ok":"Clean sequence. You fit the binary gate on every row, filter to positive counts for the truncated Poisson optimization, and then combine both log-likelihoods for total AIC.", "no":"Remember the two pieces are independent: binary gate on all rows first, positive-row subsetting before optim(), and total AIC only after both models finish."}
+- Create a binary indicator for y greater than 0 and fit logistic glm() on all rows
+- Filter the data to keep only positive rows where y is at least 1
+- Minimize the zero-truncated Poisson negative log-likelihood using optim()
+- Add both log-likelihoods to compute combined Hurdle AIC
+::hint Start with the model that still sees every 0 row.
+::hint You cannot compute combined AIC until both the binary model and optim() have finished.
 
 === step === tryit
-## Your turn: fit the piece you have not fit yet
+## Your Turn: Fit the Hurdle Binary Gate
 
-positive_counts still holds the 165 gym visits that crossed the hurdle, from a few steps back. Using the same truncated-Poisson log-likelihood pattern, write the one line that computes that log-likelihood at a trial value of lambda = 5, and assign it to trial_loglik.
+Here is a fresh 200-visitor park sample (`trip_hr` and `catch`). Fill in the two `____` blanks to create the binary indicator `crossed` (1 when `catch` is positive, 0 otherwise) and fit the logistic gate `gate_fit` against `trip_hr`.
+
+The final line prints the model's expected number of zeros, which should equal the exact count of zeros in `catch`.
 
 ```r
-# positive_counts holds the 165 gym visits that crossed the hurdle.
-# Write one line that computes the truncated-Poisson log-likelihood
-# at lambda = 5: dpois(positive_counts, 5, log = TRUE) minus the
-# correction that rescales it onto the positive counts only, then
-# summed. Assign it to trial_loglik. Press Check when you have it.
+# Build the binary indicator and fit the Hurdle gate with glm()
+set.seed(15)
+n <- 200
+trip_hr <- round(runif(n, 1, 5), 1)
+catch <- ifelse(rbinom(n, 1, 0.35) == 1, 0, rpois(n, exp(0.3 + 0.25 * trip_hr)))
+
+crossed <- as.integer(____)
+gate_fit <- glm(____, family = binomial)
+round(sum(1 - fitted(gate_fit)), 1)
 ```
-::check {"regex": "trial_loglik\\s*<-\\s*sum\\s*[(]\\s*dpois\\s*[(]\\s*positive_counts\\s*,\\s*5\\s*,\\s*log\\s*=\\s*TRUE\\s*[)]\\s*-\\s*log\\s*[(]\\s*1\\s*-\\s*exp\\s*[(]\\s*-\\s*5\\s*[)]\\s*[)]\\s*[)]", "gate": true, "difficulty": "intermediate", "ok": "Right: about -372.4. That is the log-likelihood this dataset would have under a truncated Poisson with lambda fixed at 5, the same quantity optim() searched over a few steps back, just evaluated once instead of maximized.", "no": "Reuse the truncated-Poisson pattern from a few steps back: dpois(positive_counts, 5, log = TRUE) minus log(1 - exp(-5)), summed, assigned to trial_loglik."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(crossed|gate_fit)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:gate_fit[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bcrossed\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*crossed[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*crossed[ \\t]*(?:<-|=)[ \\t]*(?:base::)?as\\.integer[ \\t]*[(]\\s*(?:(?:[(]\\s*(?:(?:[(]\\s*(?:(?:catch\\s*>\\s*0|0\\s*<\\s*catch))\\s*[)]|(?:(?:catch\\s*>\\s*0|0\\s*<\\s*catch))))\\s*[)]|(?:(?:[(]\\s*(?:(?:catch\\s*>\\s*0|0\\s*<\\s*catch))\\s*[)]|(?:(?:catch\\s*>\\s*0|0\\s*<\\s*catch)))))|(?:[(]\\s*(?:(?:[(]\\s*(?:(?:catch\\s*>=\\s*1|1\\s*<=\\s*catch))\\s*[)]|(?:(?:catch\\s*>=\\s*1|1\\s*<=\\s*catch))))\\s*[)]|(?:(?:[(]\\s*(?:(?:catch\\s*>=\\s*1|1\\s*<=\\s*catch))\\s*[)]|(?:(?:catch\\s*>=\\s*1|1\\s*<=\\s*catch))))))\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*gate_fit[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?glm[ \\t]*[(]\\s*(?:(?:formula[ \\t]*=[ \\t]*)?crossed[ \\t]*~[ \\t]*trip_hr[ \\t]*,[ \\t]*(?:family[ \\t]*=[ \\t]*)?(?:stats::)?binomial(?:[ \\t]*[(][ \\t]*(?:link[ \\t]*=[ \\t]*(?:\"logit\"|\\x27logit\\x27))?[ \\t]*[)])?|(?:family[ \\t]*=[ \\t]*)?(?:stats::)?binomial(?:[ \\t]*[(][ \\t]*(?:link[ \\t]*=[ \\t]*(?:\"logit\"|\\x27logit\\x27))?[ \\t]*[)])?[ \\t]*,[ \\t]*(?:formula[ \\t]*=[ \\t]*)?crossed[ \\t]*~[ \\t]*trip_hr)\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:base::)?print[ \\t]*[(][ \\t]*(?:base::)?round[ \\t]*[(][ \\t]*(?:base::)?sum[ \\t]*[(]\\s*1[ \\t]*-[ \\t]*(?:stats::)?fitted[ \\t]*[(][ \\t]*gate_fit[ \\t]*[)]\\s*[)][ \\t]*,[ \\t]*1[ \\t]*[)][ \\t]*[)]|(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)?(?:base::)?round[ \\t]*[(][ \\t]*(?:base::)?sum[ \\t]*[(]\\s*1[ \\t]*-[ \\t]*(?:stats::)?fitted[ \\t]*[(][ \\t]*gate_fit[ \\t]*[)]\\s*[)][ \\t]*,[ \\t]*1[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work. crossed flags positive trips as 1 and zero trips as 0, and the logistic gate predicts exactly 80 zeros.", "no":"Use catch greater than 0 inside as.integer(), then pass the formula crossed ~ trip_hr into glm()."}
+::hint The first blank checks whether catch is strictly greater than 0.
+::hint The second blank regresses crossed on trip_hr using the tilde formula operator.
 ::solution
 ```r
-# Compute the truncated-Poisson log-likelihood at a trial lambda of 5
-trial_loglik <- sum(dpois(positive_counts, 5, log = TRUE) - log(1 - exp(-5)))
-round(trial_loglik, 3)
-#> [1] -372.415
+# Build the binary indicator and fit the Hurdle gate with glm()
+set.seed(15)
+n <- 200
+trip_hr <- round(runif(n, 1, 5), 1)
+catch <- ifelse(rbinom(n, 1, 0.35) == 1, 0, rpois(n, exp(0.3 + 0.25 * trip_hr)))
+
+crossed <- as.integer(catch > 0)
+gate_fit <- glm(crossed ~ trip_hr, family = binomial)
+round(sum(1 - fitted(gate_fit)), 1)
+#> [1] 80
 ```
+
+=== step === concept
+## How Zero-Inflated Poisson Mixes Two Zeros
+
+Now turn back to Silver Pine Lake, where zeros have *two* origins. Suppose a visitor has chance \(\pi = 0.40\) of being a non-angler (structural zero) and, if they fish (chance \(1 - \pi = 0.60\)), their catch follows Poisson with mean \(\lambda = 2.0\).
+
+<img src="www/lesson-diagrams/Too-Many-Zeros-and-the-Two-Ways-to-Model-Them/zip-mixed-zeros.webp" alt="A Y-shaped charcoal funnel where a wider amber left chute with a rolled picnic blanket and a narrower emerald right chute with a curved fishing rod both drop empty woven baskets into one shared tray" data-caption="Non-anglers send more zeros down the wider amber chute and unlucky anglers fewer down the emerald chute, mixing unmarked in one pile." class="lesson-intuition-img">
+
+At \(\lambda = 2.0\), `dpois(0, 2) = 0.135` and `dpois(2, 2) = 0.271`. Add the two mutually exclusive ways to leave with `0` trout: either you never fished (`0.40`), or you fished *and* got unlucky (`0.60` times `0.135`), giving \(0.40 + 0.081 = 0.481\).
+
+About 83% of those zeros (`0.40 / 0.481`) are structural non-anglers and 17% (`0.081 / 0.481`) are unlucky anglers. Meanwhile, catching `2` trout can only happen on the angler branch: `0.60` times `dpois(2, 2)` equals about `0.162`.
+
+\[
+P(Y = 0) = \pi + (1 - \pi) e^{-\lambda}, \qquad P(Y = y) = (1 - \pi)\,\text{Pois}(y;\,\lambda) \quad (y \ge 1)
+\]
+
+Because we never know which branch generated an observed `0`, **Zero-Inflated Poisson** cannot split into two separate `glm()` calls. We must fit all parameters jointly inside one mixture log-likelihood.
+
+=== step === quiz
+## Check: Predict the ZIP Zero Probability
+
+At another lake zone, 30% of visitors are non-anglers (\(\pi = 0.30\)). Among visitors who do fish, the Poisson probability of catching `0` trout is `0.20`. What fraction of **all** visitors leave with `0` trout?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Correct. You add the 0.30 structural zeros to the 0.70 times 0.20 = 0.14 unlucky-angler zeros, giving 0.44 total.", "no":"Remember the Poisson 0.20 applies only to the 70 percent who actually fish, not all visitors."}
+- 0.30
+- 0.44
+- 0.50
+- 0.06
+::hint First compute the share of visitors who are anglers: 1 - 0.30 = 0.70.
+::hint Multiply 0.70 by 0.20 to get unlucky-angler zeros, then add the 0.30 non-anglers.
+
+=== step === concept
+## Fitting Zero-Inflated Poisson in Base R
+
+Now let us turn that mixture formula into `nll_zip()` and fit it to Silver Pine Lake with `optim()`.
+
+`par` holds **3** unconstrained numbers: `pi_z` (named to avoid overwriting R's built-in `pi`) has no `hours` term, unlike Hurdle's 4-parameter model. `plogis(par[1])` keeps `pi_z` in `(0, 1)`, while `exp(par[2] + par[3] * hours)` keeps `lam` positive.
+
+Inside `ifelse()`, `trout == 0` rows score `log(p0)`, and positive rows score `log(1 - pi_z) + dpois(trout, lam, log = TRUE)`.
+
+```r
+# Fit a Zero-Inflated Poisson (ZIP) model jointly with optim()
+set.seed(42)
+hours <- round(runif(400, 1, 5), 1)
+trout <- ifelse(rbinom(400, 1, 0.40) == 1, 0, rpois(400, exp(0.2 + 0.3 * hours)))
+
+nll_zip <- function(par) {
+  pi_z <- plogis(par[1])
+  lam <- exp(par[2] + par[3] * hours)
+  p0 <- pi_z + (1 - pi_z) * dpois(0, lam)
+  -sum(ifelse(trout == 0, log(p0), log(1 - pi_z) + dpois(trout, lam, log = TRUE)))
+}
+zip_fit <- optim(c(0, 0, 0), nll_zip)
+pi_hat <- plogis(zip_fit$par[1])
+zip_0 <- sum(pi_hat + (1 - pi_hat) * dpois(0, exp(zip_fit$par[2] + zip_fit$par[3] * hours)))
+round(c(pi = pi_hat, b0 = zip_fit$par[2], b1 = zip_fit$par[3], conv = zip_fit$convergence), 3)
+#>    pi    b0    b1  conv 
+#> 0.400 0.428 0.220 0.000 
+round(c(zip_0 = zip_0, zip_aic = 2 * 3 + 2 * zip_fit$value), 1)
+#>   zip_0 zip_aic 
+#>   174.7  1381.5 
+```
+
+The fit hits `pi = 0.400` spot-on (`conv = 0`). Its angler intercept `b0 = 0.428` and positive `hours` slope `b1 = 0.220` (longer trips raise angler catch) shift slightly from the simulated `(0.2, 0.3)` by sample noise at `n = 400`.
+
+Expected zeros are `174.7` (vs. `175` observed). Because `optim()` minimized the *negative* log-likelihood, AIC adds `+ 2 * zip_fit$value`, giving `1381.5` (lower than Hurdle's `1383.7` with 3 parameters vs. 4).
+
+=== step === tryit
+## Your Turn: Write the ZIP Mixture Likelihood
+
+Complete the two `____` blanks inside `nll_zip()` for a fresh 250-visitor creek dataset (`creek_hr`, `creek_trout`): first the total zero probability `p0`, then the log-likelihood term for positive counts (`creek_trout > 0`).
+
+```r
+# Complete the mixture probability p0 and log-likelihood for ZIP
+set.seed(21)
+n <- 250
+creek_hr <- round(runif(n, 1, 5), 1)
+creek_trout <- ifelse(rbinom(n, 1, 0.35) == 1, 0, rpois(n, exp(0.2 + 0.3 * creek_hr)))
+
+nll_zip <- function(par) {
+  pi_z <- plogis(par[1])
+  lam <- exp(par[2] + par[3] * creek_hr)
+  p0 <- ____
+  ll <- ifelse(creek_trout == 0, log(p0), ____)
+  -sum(ll)
+}
+fit <- optim(c(0, 0, 0), nll_zip)
+round(c(pi = plogis(fit$par[1]), b0 = fit$par[2], b1 = fit$par[3]), 3)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(p0|ll)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:ll[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bp0\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*p0[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*p0[ \\t]*(?:<-|=)[ \\t]*(?:(?:pi_z[ \\t]*\\+[ \\t]*(?:[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)][ \\t]*\\*[ \\t]*(?:(?:stats::)?dpois[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?0[ \\t]*,[ \\t]*(?:lambda[ \\t]*=[ \\t]*)?lam[ \\t]*[)]|(?:base::)?exp[ \\t]*[(][ \\t]*-[ \\t]*lam[ \\t]*[)])|(?:(?:stats::)?dpois[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?0[ \\t]*,[ \\t]*(?:lambda[ \\t]*=[ \\t]*)?lam[ \\t]*[)]|(?:base::)?exp[ \\t]*[(][ \\t]*-[ \\t]*lam[ \\t]*[)])[ \\t]*\\*[ \\t]*[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)])|(?:[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)][ \\t]*\\*[ \\t]*(?:(?:stats::)?dpois[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?0[ \\t]*,[ \\t]*(?:lambda[ \\t]*=[ \\t]*)?lam[ \\t]*[)]|(?:base::)?exp[ \\t]*[(][ \\t]*-[ \\t]*lam[ \\t]*[)])|(?:(?:stats::)?dpois[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?0[ \\t]*,[ \\t]*(?:lambda[ \\t]*=[ \\t]*)?lam[ \\t]*[)]|(?:base::)?exp[ \\t]*[(][ \\t]*-[ \\t]*lam[ \\t]*[)])[ \\t]*\\*[ \\t]*[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)])[ \\t]*\\+[ \\t]*pi_z)|[(]\\s*(?:pi_z[ \\t]*\\+[ \\t]*(?:[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)][ \\t]*\\*[ \\t]*(?:dpois[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*lam[ \\t]*[)]|exp[ \\t]*[(][ \\t]*-[ \\t]*lam[ \\t]*[)])|(?:dpois[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*lam[ \\t]*[)]|exp[ \\t]*[(][ \\t]*-[ \\t]*lam[ \\t]*[)])[ \\t]*\\*[ \\t]*[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)])|(?:[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)][ \\t]*\\*[ \\t]*(?:dpois[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*lam[ \\t]*[)]|exp[ \\t]*[(][ \\t]*-[ \\t]*lam[ \\t]*[)])|(?:dpois[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*lam[ \\t]*[)]|exp[ \\t]*[(][ \\t]*-[ \\t]*lam[ \\t]*[)])[ \\t]*\\*[ \\t]*[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)])[ \\t]*\\+[ \\t]*pi_z)\\s*[)]|pi_z[ \\t]*\\+[ \\t]*[(]\\s*(?:[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)][ \\t]*\\*[ \\t]*(?:dpois[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*lam[ \\t]*[)]|exp[ \\t]*[(][ \\t]*-[ \\t]*lam[ \\t]*[)])|(?:dpois[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*lam[ \\t]*[)]|exp[ \\t]*[(][ \\t]*-[ \\t]*lam[ \\t]*[)])[ \\t]*\\*[ \\t]*[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)])\\s*[)]|[(]\\s*(?:[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)][ \\t]*\\*[ \\t]*(?:dpois[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*lam[ \\t]*[)]|exp[ \\t]*[(][ \\t]*-[ \\t]*lam[ \\t]*[)])|(?:dpois[ \\t]*[(][ \\t]*0[ \\t]*,[ \\t]*lam[ \\t]*[)]|exp[ \\t]*[(][ \\t]*-[ \\t]*lam[ \\t]*[)])[ \\t]*\\*[ \\t]*[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)])\\s*[)][ \\t]*\\+[ \\t]*pi_z)[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*ll[ \\t]*(?:<-|=)[ \\t]*(?:base::)?ifelse[ \\t]*[(]\\s*(?:(?:creek_trout[ \\t]*==[ \\t]*0|0[ \\t]*==[ \\t]*creek_trout)[ \\t]*,[ \\t]*(?:base::)?log[ \\t]*[(][ \\t]*p0[ \\t]*[)][ \\t]*,[ \\t]*(?:(?:base::)?log[ \\t]*[(]\\s*(?:[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)]|1[ \\t]*-[ \\t]*pi_z)\\s*[)][ \\t]*\\+[ \\t]*(?:(?:stats::)?dpois[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?creek_trout[ \\t]*,[ \\t]*(?:lambda[ \\t]*=[ \\t]*)?lam[ \\t]*,[ \\t]*log[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?log[ \\t]*[(]\\s*(?:stats::)?dpois[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?creek_trout[ \\t]*,[ \\t]*(?:lambda[ \\t]*=[ \\t]*)?lam[ \\t]*[)]\\s*[)])|(?:(?:stats::)?dpois[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?creek_trout[ \\t]*,[ \\t]*(?:lambda[ \\t]*=[ \\t]*)?lam[ \\t]*,[ \\t]*log[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?log[ \\t]*[(]\\s*(?:stats::)?dpois[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?creek_trout[ \\t]*,[ \\t]*(?:lambda[ \\t]*=[ \\t]*)?lam[ \\t]*[)]\\s*[)])[ \\t]*\\+[ \\t]*(?:base::)?log[ \\t]*[(]\\s*(?:[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)]|1[ \\t]*-[ \\t]*pi_z)\\s*[)]|(?:base::)?log[ \\t]*[(]\\s*(?:[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)][ \\t]*\\*[ \\t]*(?:stats::)?dpois[ \\t]*[(][ \\t]*creek_trout[ \\t]*,[ \\t]*lam[ \\t]*[)]|(?:stats::)?dpois[ \\t]*[(][ \\t]*creek_trout[ \\t]*,[ \\t]*lam[ \\t]*[)][ \\t]*\\*[ \\t]*[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)])\\s*[)])|(?:creek_trout[ \\t]*>[ \\t]*0|0[ \\t]*<[ \\t]*creek_trout|creek_trout[ \\t]*>=[ \\t]*1|1[ \\t]*<=[ \\t]*creek_trout|creek_trout[ \\t]*!=[ \\t]*0|0[ \\t]*!=[ \\t]*creek_trout)[ \\t]*,[ \\t]*(?:(?:base::)?log[ \\t]*[(]\\s*(?:[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)]|1[ \\t]*-[ \\t]*pi_z)\\s*[)][ \\t]*\\+[ \\t]*(?:(?:stats::)?dpois[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?creek_trout[ \\t]*,[ \\t]*(?:lambda[ \\t]*=[ \\t]*)?lam[ \\t]*,[ \\t]*log[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?log[ \\t]*[(]\\s*(?:stats::)?dpois[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?creek_trout[ \\t]*,[ \\t]*(?:lambda[ \\t]*=[ \\t]*)?lam[ \\t]*[)]\\s*[)])|(?:(?:stats::)?dpois[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?creek_trout[ \\t]*,[ \\t]*(?:lambda[ \\t]*=[ \\t]*)?lam[ \\t]*,[ \\t]*log[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?log[ \\t]*[(]\\s*(?:stats::)?dpois[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?creek_trout[ \\t]*,[ \\t]*(?:lambda[ \\t]*=[ \\t]*)?lam[ \\t]*[)]\\s*[)])[ \\t]*\\+[ \\t]*(?:base::)?log[ \\t]*[(]\\s*(?:[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)]|1[ \\t]*-[ \\t]*pi_z)\\s*[)]|(?:base::)?log[ \\t]*[(]\\s*(?:[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)][ \\t]*\\*[ \\t]*(?:stats::)?dpois[ \\t]*[(][ \\t]*creek_trout[ \\t]*,[ \\t]*lam[ \\t]*[)]|(?:stats::)?dpois[ \\t]*[(][ \\t]*creek_trout[ \\t]*,[ \\t]*lam[ \\t]*[)][ \\t]*\\*[ \\t]*[(]\\s*1[ \\t]*-[ \\t]*pi_z\\s*[)])\\s*[)])[ \\t]*,[ \\t]*(?:base::)?log[ \\t]*[(][ \\t]*p0[ \\t]*[)])\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:base::)?return[ \\t]*[(][ \\t]*-[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*ll[ \\t]*[)][ \\t]*[)]|-[ \\t]*(?:base::)?sum[ \\t]*[(][ \\t]*ll[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Exact match. optim() recovers pi near 0.377, close to the true 0.35 structural-zero share.", "no":"For p0, add pi_z to (1 - pi_z) times dpois(0, lam). For positive rows, add log(1 - pi_z) to dpois(creek_trout, lam, log = TRUE)."}
+::hint Total zero probability mixes structural zeros (pi_z) with angler zeros ((1 - pi_z) times dpois(0, lam)).
+::hint On the log scale, multiplying (1 - pi_z) by dpois(creek_trout, lam) turns into addition with log = TRUE.
+::solution
+```r
+# Complete the mixture probability p0 and log-likelihood for ZIP
+set.seed(21)
+n <- 250
+creek_hr <- round(runif(n, 1, 5), 1)
+creek_trout <- ifelse(rbinom(n, 1, 0.35) == 1, 0, rpois(n, exp(0.2 + 0.3 * creek_hr)))
+
+nll_zip <- function(par) {
+  pi_z <- plogis(par[1])
+  lam <- exp(par[2] + par[3] * creek_hr)
+  p0 <- pi_z + (1 - pi_z) * dpois(0, lam)
+  ll <- ifelse(creek_trout == 0, log(p0), log(1 - pi_z) + dpois(creek_trout, lam, log = TRUE))
+  -sum(ll)
+}
+fit <- optim(c(0, 0, 0), nll_zip)
+round(c(pi = plogis(fit$par[1]), b0 = fit$par[2], b1 = fit$par[3]), 3)
+#>    pi    b0    b1 
+#> 0.377 0.404 0.247 
+```
+
+=== step === concept
+## Comparing All Four Models Side by Side
+
+Here are all four models evaluated on the same 400 Silver Pine Lake visitors (`175` observed zeros):
+
+| Model | Expected Zeros | AIC | What It Assumes |
+| :--- | :---: | :---: | :--- |
+| Plain Poisson | 70.5 | 1686.6 | One count process; variance equals mean |
+| Negative Binomial | 155.2 | 1460.8 | Extra dispersion; still one process |
+| Hurdle Poisson | 175.0 | 1383.7 | One binary gate plus positive counts (\(y \ge 1\)) |
+| Zero-Inflated Poisson | 174.7 | 1381.5 | Structural zeros plus Poisson counts (\(y \ge 0\)) |
+
+<img src="www/lesson-diagrams/Too-Many-Zeros-and-the-Two-Ways-to-Model-Them/all-models-fit.svg" alt="Bar chart of observed trout counts overlaid with Poisson, Negative Binomial, and thick emerald Zero-Inflated Poisson curves showing ZIP matching both the 175 zero spike and the angler hump around 2 to 4 trout" class="lesson-diagram">
+
+Look at how tightly ZIP matches both the `175` zero tower and the dip-and-hump from `1` through `8+` trout.
+
+Just as important, ZIP (`1381.5`) and Hurdle (`1383.7`) sit only `2.2` AIC points apart. That tiny gap is why you choose from the real-world story rather than chasing the smallest AIC. (If positive counts stay overdispersed after removing extra zeros, a zero-inflated Negative Binomial swaps `dpois()` for `dnbinom()`.)
+
+=== step === concept
+## Interpreting Both Parts Without Mixing Them Up
+
+Reading `exp(b0 + b1 * hours)` as average catch across *all* visitors is a common ZIP mistake. Plug our rounded estimates into `hours = 1, 3, 5` and `data.frame()` prints all six columns side by side.
+
+Non-anglers contribute `0` fish, so `zip_all = (1 - 0.400) * zip_lam`. For Hurdle, `plogis()` gives `P(y >= 1)`, and because positive trips exclude the Poisson zero slice (just like the ZTP rescaling earlier), `hurdle_pos = h_lam / (1 - dpois(0, h_lam))` scales `h_lam` up to average positive trips (`y >= 1`) only.
+
+```r
+# Compare overall and active-group predictions using the fitted estimates
+h <- c(1, 3, 5)
+pois_all <- exp(-0.090 + 0.223 * h)
+zip_lam <- exp(0.428 + 0.220 * h)
+h_ppos <- plogis(-0.103 + 0.119 * h)
+h_lam <- exp(0.448 + 0.215 * h)
+
+round(data.frame(
+  hours = h,
+  pois_all = pois_all,
+  zip_all = (1 - 0.400) * zip_lam,
+  zip_angler = zip_lam,
+  hurdle_ppos = h_ppos,
+  hurdle_pos = h_lam / (1 - dpois(0, h_lam))
+), 2)
+#>   hours pois_all zip_all zip_angler hurdle_ppos hurdle_pos
+#> 1     1     1.14    1.15       1.91        0.50       2.27
+#> 2     3     1.78    1.78       2.97        0.56       3.14
+#> 3     5     2.79    2.77       4.61        0.62       4.63
+round(exp(0.220), 2)
+#> [1] 1.25
+```
+
+At 3 hours, plain Poisson (`1.78`) and overall ZIP (`1.78`) agree, yet **anglers** average `2.97` trout (`zip_angler`). Hurdle predicts a `0.56` chance of catching at least 1 fish and `3.14` trout on positive trips (`hurdle_pos`).
+
+Also, `exp(0.220) = 1.25`: each extra hour multiplies expected catch *among anglers* by 1.25 (about a 25% increase). Forgetting `(1 - 0.400)` overstates the average visitor's catch by two-thirds.
+
+=== step === quiz
+## Check: Interpret the ZIP and Hurdle Parts
+
+Fill in the three blanks to keep conditional and overall interpretations straight.
+
+::fill-blank {"gate":true, "prompt":"In a ZIP model, multiplying the Poisson mean by ___ gives the overall average across all visitors, while the bare Poisson mean describes only the ___ group. In a Hurdle model, the binary part models crossing from 0 to a ___ count.", "blanks":["1 - pi", "angler", "positive"], "bank":["1 - pi", "pi", "angler", "non-angler", "positive", "zero"], "ok":"Exactly right. Only the 1 - pi angler branch contributes to the overall mean, and Hurdle's binary gate predicts crossing from 0 to positive counts.", "no":"Check which fraction enters the Poisson branch (1 - pi, not pi), which group fishes, and what lies past a Hurdle gate."}
+::hint Non-anglers always contribute 0, so weight the Poisson mean by the share who actually fish.
+::hint A Hurdle gate separates 0 from counts of 1 or more.
+
+=== step === quiz
+## Check: Pick the Right Model From Evidence
+
+A clinic analyzes missed appointments per patient over one year (`n = 300`). It observes `165` zeros, while plain Poisson expects `68`. A Hurdle Poisson scores AIC `910` and a Zero-Inflated Poisson scores AIC `908`. What should the analyst do?
+
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Correct. A 2-point AIC gap is tiny; deciding whether zeros can come from two processes or one clean gate determines which model matches the clinic's reality.", "no":"When ZIP and Hurdle fit almost equally well by AIC, let the domain mechanism decide rather than a 2-point gap."}
+- Inspect how zeros happen in the clinic story and choose the model matching that mechanism
+- Automatically pick ZIP because 908 beats 910 by 2 AIC points
+- Return to plain Poisson because the gap between ZIP and Hurdle is small
+- Delete all 165 zero rows and fit ordinary linear regression
+::hint Remember Silver Pine Lake: ZIP beat Hurdle by only 2.2 AIC points even when the true process was ZIP.
+::hint Ask whether one patient can belong to two distinct zero pathways or cross one single gate.
 
 === step === concept
 ## References
 
-::prose-only a list of citations carries no visualizable concept
+::prose-only the sources are text, not a visual
 
-- [Zero-Inflated Poisson Regression, With an Application to Defects in Manufacturing](https://doi.org/10.1080/00401706.1992.10484793) - Lambert, D. (1992), Technometrics 34(1), 1-14. The paper that introduced the zero-inflated Poisson model.
-- [Specification and Testing of Some Modified Count Data Models](https://doi.org/10.1016/0304-4076(86)90002-3) - Mullahy, J. (1986), Journal of Econometrics 33(3), 341-365. The paper that introduced the hurdle model.
-- [Regression Models for Count Data in R](https://doi.org/10.18637/jss.v027.i08) - Zeileis, A., Kleiber, C., and Jackman, S. (2008), Journal of Statistical Software 27(8). The paper behind the pscl package's zeroinfl() and hurdle() functions.
-- Cameron, A.C. and Trivedi, P.K. (2013). Regression Analysis of Count Data, 2nd edition. Cambridge University Press. The standard reference for count-data models generally, including both models in this lesson.
-- [pscl package](https://cran.r-project.org/package=pscl) - CRAN, the source of zeroinfl() and hurdle(), named as the production shortcut in the two model-fitting steps.
+- Lambert, D. (1992). Zero-Inflated Poisson Regression, with an Application to Defects in Manufacturing. *Technometrics*, 34(1), 1-14. [https://doi.org/10.2307/1269547](https://doi.org/10.2307/1269547)
+- Mullahy, J. (1986). Specification and testing of some modified count data models. *Journal of Econometrics*, 33(3), 341-365. [https://doi.org/10.1016/0304-4076%2886%2990002-3](https://doi.org/10.1016/0304-4076%2886%2990002-3)
+- Zeileis, A., Kleiber, C., & Jackman, S. (2008). Regression Models for Count Data in R. *Journal of Statistical Software*, 27(8), 1-25. [https://doi.org/10.18637/jss.v027.i08](https://doi.org/10.18637/jss.v027.i08)
+- R Core Team. `optim`: General-purpose Optimization (`stats` package documentation). [https://stat.ethz.ch/R-manual/R-devel/library/stats/html/optim.html](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/optim.html)
 
 === step === complete
-## Two models, two stories, one honest test to tell them apart
+## Lesson Complete
 
-Both drinks and gym visits carry far more zeros than a Poisson or a negative binomial can explain, but the reason is different for each. Drinks mixes a structurally-zero group, the never-drinkers, in with an ordinary drinking Poisson process. Gym visits has no structural group at all, just one Poisson-shaped decision about whether to cross the hurdle, and a second about how much once you do.
+You diagnosed excess zeros with `sum(dpois(0, fitted(fit)))` and saw why plain Poisson and Negative Binomial miss when a separate zero process is present. You also distinguished Zero-Inflated from Hurdle stories using the real-world mechanism rather than AIC alone.
 
-You fit each model by hand on the data it matches, and each one recovered the true numbers it was built from: pi_hat near 0.35 and lambda_hat near 3.5 for the zero-inflated fit on drinks, p_hat at 0.55 and lambda_hat_hurdle near 6 for the hurdle fit on gym visits.
-
-The twist came from fitting both models to both datasets. Without a covariate to separate respondents, zero-inflated and hurdle tie on AIC every time, because without one they are the same family of distributions under two different names. So the question that actually decides it is never statistical: does a genuinely never-at-risk group exist, separate from ordinary bad luck, or could every unit in the data have crossed the hurdle given a different day?
-
-Next time a count variable shows up with far more zeros than its mean predicts, ask that question first. The answer tells you which likelihood to write down, long before any AIC table could.
+You fitted both a Hurdle Poisson and a Zero-Inflated Poisson in pure base R using `glm()` and `optim()`, and learned to separate overall averages from active-group rates. Next in Lesson 8, you will check full GLM fit using simulated residuals.

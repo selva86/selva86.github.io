@@ -1,371 +1,681 @@
 ---
 title: "Generalized Linear Models Lesson 6: Ordinal and Multinomial Logistic Regression"
-catalog_blurb: "Tell an ordered outcome from an unordered one, and fit the model each needs."
-description: "An ordinal relief scale and a nominal treatment choice need different models. Fit proportional odds and multinomial logistic regression, and compare their cost."
-keywords: "ordinal logistic regression, proportional odds model, multinomial logistic regression, polr function in r, multinom function in r, ordinal vs nominal outcome, cumulative logit model, likert scale regression, categorical outcome regression, generalized linear models"
-post_type: "LESSON"
+description: "Tell ordered from unordered categories, fit polr() and multinom() in R, check proportional odds with binary splits and AIC, and predict class probabilities."
+catalog_blurb: "Model ordered and unordered categories using ordinal and multinomial regression."
 curriculum_id: "4.80.6"
-webr: true
-mathjax: true
-lesson_access: "pro"
 course_id: "res-glm"
 course_title: "Generalized Linear Models"
 course_lesson: "6"
 course_total: "8"
 course_landing: "Generalized-Linear-Models-Course.html"
-course_next: "Too-Many-Zeros-and-the-Two-Ways-to-Model-Them"
 course_prev: "Rates-Offsets-and-Unequal-Exposure"
+course_next: "Too-Many-Zeros-and-the-Two-Ways-to-Model-Them"
+lesson_access: "pro"
+post_type: "LESSON"
+webr: true
+mathjax: true
+target_minutes: "14"
+keywords: "ordinal logistic regression, multinomial logistic regression, proportional odds, polr, multinom, relative risk ratio, cumulative odds ratio"
 ---
 
 === step === cover
 ## Ordinal and Multinomial Logistic Regression
 
-Today let's understand two kinds of categorical outcome that look alike on the surface but need completely different models underneath.
+<img src="www/lesson-scenes/Outcomes-with-an-Order-and-Outcomes-Without.svg" alt="Split sorting tray showing three ascending unequal emerald blocks for ordered tiers on the left and three flat equal-height tan tokens with a crossed-out tilted ruler for unordered choices on the right" class="lesson-scene-img">
 
-Four hundred arthritis patients each start with a baseline severity score, from 0, barely any symptoms, to 10, severe. Eight weeks later, two things are recorded for every one of them: how much relief they report, graded none, slight, moderate, good or complete, and which of four treatments the physician picks next, continue the current dose, switch to a different drug class, refer to a specialist, or add physiotherapy.
+At Silverlake Physical Therapy, every knee-rehab patient finishes a **6**-week program with two recorded labels: a recovery tier (limited, moderate, or full) and a follow-up format (paper handouts, video guides, or group classes).
 
-Here are eight of the 400 patients.
+An analyst assigned the numbers **1**, **2**, and **3** to both sets of labels and ran a straight-line model. On recovery tiers, that assumed the jump from limited to moderate equals the jump from moderate to full.
 
-::widget styled-table {"cols": ["patient", "severity", "relief", "treatment"], "rows": [[1, 0, "none", "continue"], [2, 6, "slight", "switch"], [3, 2, "moderate", "specialist"], [4, 0, "good", "continue"], [5, 1, "complete", "specialist"], [6, 6, "none", "specialist"], [7, 1, "slight", "physio"], [8, 3, "moderate", "continue"]], "formats": {}, "title": "Eight of the 400 arthritis patients", "note": "All 400 share one predictor, baseline severity, scored 0 to 10."}
+On follow-up formats, it was even worse: simply relabeling group from **3** to **1** flipped the slope from positive to negative on the exact same patients.
 
-Look at the relief and treatment columns in that table. Relief runs from none up to complete, a real low-to-high order. Treatment does not: continue, switch, specialist and physio are four separate options, with no "more than" between any two of them.
-
-=== step === concept
-## Two shapes of a categorical outcome: ordered and unordered
-
-::prose-only the running example already carries both outcome columns, no new visual needed
-
-Statisticians call relief an **ordinal** outcome. Its five categories sit on a real scale from low to high, even though the gaps between them are not measured in any fixed unit. None is worse than slight, slight is worse than moderate, and so on, in one fixed direction.
-
-Treatment is different. Continuing the dose, switching drugs, referring to a specialist and adding physiotherapy are four options with no shared direction. One option is not "more" or "less" than another, it is simply a different choice. Statisticians call this kind of outcome **nominal**.
-
-Whether an outcome's categories carry a true order decides which regression model fits it correctly.
+When your outcome is a set of labels instead of a yes/no flip, how do you model categories that have a real order without inventing distances, and categories that have no order at all?
 
 === step === concept
-## The common error: scoring an ordinal outcome as plain numbers
+## Two Kinds of Three-Level Outcomes
 
-Relief has five categories in a fixed order, so it is tempting to just number them 1 to 5 and fit an ordinary linear regression, the same `lm()` you would use for any numeric outcome.
+Start by looking at four Silverlake patient records side by side. Both `tier` and `format` hold three text labels, yet those labels behave very differently. Here `sessions` counts rehab visits completed and `miles` measures miles driven from the clinic.
 
-Let's build the full 400-patient dataset first, since every number in this lesson comes from it.
+| patient | sessions | miles | tier | format |
+|---:|---:|---:|---|---|
+| 1 | 3 | 12 | limited | video |
+| 2 | 6 | 3 | moderate | group |
+| 3 | 9 | 8 | moderate | paper |
+| 4 | 13 | 2 | full | group |
 
-```r
-# Build the 400-patient dataset: severity, the ordinal relief outcome,
-# and the nominal treatment choice
-set.seed(1)
-severity <- sample(0:10, 400, replace = TRUE)
+Notice the split between the last two columns:
 
-# Relief (none < slight < moderate < good < complete), simulated from
-# a true proportional-odds model: one slope, four cutpoints
-eta <- -0.3 * severity
-cutpoints <- c(-1.5, 0, 1.5, 3.2)
-p1 <- plogis(cutpoints[1] - eta)
-p2 <- plogis(cutpoints[2] - eta)
-p3 <- plogis(cutpoints[3] - eta)
-p4 <- plogis(cutpoints[4] - eta)
-u <- runif(400)
-relief <- factor(
-  ifelse(u < p1, "none",
-  ifelse(u < p2, "slight",
-  ifelse(u < p3, "moderate",
-  ifelse(u < p4, "good", "complete")))),
-  levels = c("none", "slight", "moderate", "good", "complete"),
-  ordered = TRUE
-)
+- `tier` is **ordinal**: `limited`, `moderate`, and `full` have a real ranking from worst to best, even though the gaps between steps need not be equal.
+- `format` is **nominal**: `paper`, `video`, and `group` are peer options with no natural order, so numbering them 1, 2, 3 invents a fake ranking.
 
-# Treatment choice (continue, switch, specialist, physio), simulated
-# from a true multinomial model, reference category "continue"
-lo_switch <- -1.0 + 0.15 * severity
-lo_specialist <- -2.0 + 0.45 * severity
-lo_physio <- -0.5 + 0.05 * severity
-total <- 1 + exp(lo_switch) + exp(lo_specialist) + exp(lo_physio)
-p_continue <- 1 / total
-p_switch <- exp(lo_switch) / total
-p_specialist <- exp(lo_specialist) / total
-p_physio <- exp(lo_physio) / total
+Treating either column as ordinary numbers breaks the story. Ordered categories deserve a model that respects rank without assuming equal spacing; unordered categories deserve a model that treats labels purely as distinct choices.
 
-treatment <- character(400)
-for (i in 1:400) {
-  treatment[i] <- sample(
-    c("continue", "switch", "specialist", "physio"),
-    size = 1,
-    prob = c(p_continue[i], p_switch[i], p_specialist[i], p_physio[i])
-  )
-}
-treatment <- factor(treatment, levels = c("continue", "switch", "specialist", "physio"))
+=== step === quiz
+## Quick Check: Ordered or Unordered?
 
-patients <- data.frame(severity = severity, relief = relief, treatment = treatment)
-head(patients)
-#>   severity   relief treatment
-#> 1        8     none    physio
-#> 2        3 moderate  continue
-#> 3        6     none specialist
-#> 4        0 moderate  continue
-#> 5        1   slight    physio
-#> 6        6   slight    switch
-```
+Which of these outcomes are **ordinal** (ranked categories without guaranteed equal spacing)? Select all that apply.
 
-`sample()` draws the baseline severity for each patient. The `ifelse()` chain draws relief from four threshold probabilities that shift with severity, and the loop draws treatment from four probabilities that also shift with severity, so both outcomes genuinely depend on how severe a patient's arthritis is.
-
-Now code relief as plain numbers and fit two linear regressions. The first codes the categories 1 to 5 in order. The second keeps 1 to 4 for none through good, but recodes complete as 10 instead of 5, the same order, just a bigger final step.
-
-```r
-# Fit ordinary linear regression to relief scored two different ways
-relief_num5 <- as.integer(relief)             # none=1 ... complete=5
-relief_num10 <- relief_num5
-relief_num10[relief_num10 == 5] <- 10          # complete recoded 10, not 5
-
-fit5 <- lm(relief_num5 ~ severity)
-fit10 <- lm(relief_num10 ~ severity)
-
-round(coef(fit5), 3)
-#> (Intercept)    severity 
-#>       2.554      -0.145 
-round(summary(fit5)$r.squared, 3)
-#> [1] 0.209
-
-round(coef(fit10), 3)
-#> (Intercept)    severity 
-#>       2.622      -0.149 
-round(summary(fit10)$r.squared, 3)
-#> [1] 0.138
-```
-
-Nothing about the patients changed between these two fits. The order of the five categories is identical, none is still the worst and complete is still the best. The only thing that changed is the distance `lm()` assumes sits between good and complete: 1 unit in the first fit, 5 units in the second.
-
-That one choice moved the severity slope from -0.145 to -0.149, a small shift, but it dropped R-squared from 0.209 to 0.138, a big one. `lm()` cannot tell the difference between an order and a scale. It takes whatever numbers you hand it as real distances, and a different arbitrary spacing gives a different answer, even on the exact same patients in the exact same order.
-
-[KEY INSIGHT]
-Recoding a category changes nothing about what happened to the patients. If recoding alone can move your result this much, the numbers you chose were never real distances to begin with.
+::multi-select {"correct":[1,3], "gate":true, "ok":"Right. Pain severity and recovery tier both follow a clear low-to-high ranking, while insurance carrier and exercise format are unordered peer labels.", "no":"Look for categories where one label is clearly more or better than another, not just different names."}
+- Pain severity: mild, moderate, severe
+- Insurance carrier: Aetna, BlueCross, Medicare
+- Recovery tier: limited, moderate, full
+- Follow-up format: paper, video, group
+::hint Ask whether swapping two labels would scramble a real progression.
+::hint Peer choices and brand names have no built-in low-to-high direction.
 
 === step === concept
-## From one yes-or-no split to a staircase of them
+## Turning an Order into Cumulative Splits
 
-If scoring relief as numbers is unsafe, what can you compute directly from the categories themselves, in their own order, without inventing a distance?
+Start with ordered outcomes like `tier` before returning to unordered formats. Suppose **100** patients who complete the same number of sessions end up split as **20** `limited`, **50** `moderate`, and **30** `full`. That gives proportions **0.20**, **0.50**, and **0.30**.
 
-Pick one threshold, say none, and ask what share of patients land at or below it. That is one yes-or-no split: did a patient end up at none, or anywhere above it? A five-category outcome gives you four such splits, one for each boundary between neighbouring categories: none against everything above it, slight-or-below against everything above that, moderate-or-below against everything above that, and good-or-below against complete alone.
+With three ordered tiers, you do not need three separate models. You draw **two cumulative splits**, dividing "at or below tier $k$" from "above tier $k$."
 
-Patients who started at severity 1 show this clearly.
+<img src="www/lesson-diagrams/Outcomes-with-an-Order-and-Outcomes-Without/cumulative-splits.svg" alt="Top bar divided into limited 0.20, moderate 0.50, and full 0.30; two aligned cumulative split bars below show Split 1 at 0.20 and Split 2 at 0.70" class="lesson-diagram">
 
-```r
-# Four cumulative splits of relief, computed directly for patients
-# who started at severity 1
-relief_at_1 <- relief[severity == 1]
-counts <- table(relief_at_1)
-counts
-#> relief_at_1
-#>     none   slight moderate     good complete 
-#>        4       11       10        4        1 
+Read the single-tier probabilities right off the two cuts:
 
-shares <- round(100 * counts / length(relief_at_1), 1)
-shares
-#> relief_at_1
-#>     none   slight moderate     good complete 
-#>     13.3     36.7     33.3     13.3      3.3 
+- **Split 1** (`limited` vs `moderate` or `full`): `P(tier <= limited) = 0.20`.
+- **Split 2** (`limited` or `moderate` vs `full`): `P(tier <= moderate) = 0.20 + 0.50 = 0.70`.
+- Recover the middle and top tiers by subtraction: `moderate` is `0.70 - 0.20 = 0.50`, and `full` is `1 - 0.70 = 0.30`.
 
-cumsum(shares)
-#>     none   slight moderate     good complete 
-#>     13.3     50.0     83.3     96.6     99.9 
-```
-
-Thirty patients started at severity 1. Reading the running total left to right: 13.3% landed at none, the lowest category. By slight or below, the total reaches 50.0%. By moderate or below, 83.3%, and by good or below, 96.6%, leaving the remaining share at complete alone.
-
-Each of those running totals is a single number read straight off the data, using only the order of the categories, no invented distance involved. A model that predicts every one of those running totals from severity, with just one shared slope instead of four separate counts, is exactly what the proportional-odds model gives you.
+Once you know the two cut probabilities, the third tier is fixed automatically because all three must sum to 1.
 
 === step === concept
-## The proportional-odds model: one slope, several cutpoints
+## One Shared Slope: Proportional Odds
 
-The proportional-odds model fits exactly those four running totals, but as one smooth function of severity instead of four separate counts.
+Now connect those two splits to a predictor $x$, such as `sessions`. Suppose each extra session adds **+0.5** to the log-odds of landing in a **higher** tier at *both* cuts.
 
-For a threshold k, it models the cumulative probability as $$P(Y \le k) = \text{logit}^{-1}(\text{cutpoint}_k - \text{slope} \times \text{severity})$$ one cutpoint for each threshold, but the same slope used in every one of the four equations. That sharing is the "proportional odds" the model's name refers to: moving severity has the same effect on every cumulative split, just measured from a different cutpoint each time.
+At Split 1, the odds of `moderate or full` vs `limited` multiply by `exp(0.5) = 1.65`. At Split 2, the odds of `full` vs `limited or moderate` *also* multiply by **1.65**.
 
-Fit it with `polr()`, from the `MASS` package.
+That single-slope shortcut is **proportional-odds ordinal logistic regression**. For every cut $k$:
 
-```r
-# Fit the proportional-odds model: one slope, four cutpoints
-library(MASS)
-fit_polr <- polr(relief ~ severity, data = patients, Hess = TRUE)
-round(coef(fit_polr), 3)
-#> severity 
-#>    -0.34 
-round(fit_polr$zeta, 3)
-#>     none|slight slight|moderate   moderate|good   good|complete 
-#>          -1.745          -0.250           1.404           3.427 
-```
+$$\log\frac{P(Y \le k)}{P(Y \gt k)} = \zeta_k - \beta x$$
 
-One slope, -0.34, and four cutpoints, one for each boundary between neighbouring relief categories.
+- Here $Y$ is the ordered outcome (`tier`), and $\zeta_k$ (pronounced "zeta") is the log-odds of $Y \le k$ for split $k$ when $x = 0$.
+- Notice the **minus sign** in front of $\beta x$, which matches R's `polr()` function. Flipping the fraction upside down (putting $P(Y \le k)$ on top) turns `+0.5` into `-0.5`, so in `polr()`'s formula $\beta$ itself stays `+0.5`.
+- Because of that sign, a positive $\beta$ makes $\zeta_k - \beta x$ *smaller* as $x$ grows, lowering $P(Y \le k)$ and pushing probability mass *upward* into higher tiers. The shared multiplier $e^{\beta}$ is the **cumulative odds ratio**.
 
-Read off what the model actually predicts at two severity scores, 3 and 8.
+Because both cuts share the same slope $\beta$, the cumulative log-odds lines stay parallel across $x$ and never cross.
 
-```r
-# Predicted category probabilities at severity 3 and severity 8
-new_patients <- data.frame(severity = c(3, 8))
-round(100 * predict(fit_polr, newdata = new_patients, type = "probs"), 1)
-#>   none slight moderate good complete
-#> 1 32.6   35.7     23.5  7.0      1.2
-#> 2 72.6   19.6      6.2  1.4      0.2
-```
+=== step === widget
+## Slide the Predictor, Watch the Tiers Shift
 
-At severity 3, the model splits patients fairly evenly across none, slight and moderate, with good and complete rare. At severity 8, 72.6% are predicted to land at none alone, and complete drops to 0.2%. The shared slope is what moves all five numbers together as severity rises: it shifts probability mass from the high end of relief toward the low end, the same amount of shift behind every one of the four thresholds.
-
-The widget below carries the same mechanism on a smaller, 3-category scale, low, medium and high, instead of relief's five.
+Before fitting Silverlake's clinic data, try this general three-level (`low`, `medium`, `high`) sandbox. It uses a fixed slope of **1.1** and cutoffs **-1.2** and **1.0** with the exact $\zeta_k - \beta x$ sign rule above.
 
 ::widget ordinal-cumlogit {}
 
-Slide the predictor and watch the three stacked bands move. The bands never cross, because one shared slope drives all of them at once, exactly the assumption `polr()` made for the five relief categories.
-
-[KEY INSIGHT]
-Proportional odds is not a free assumption. It says the effect of severity on landing at or below none is the same, on the log-odds scale, as its effect on landing at or below good. Nothing in the data forces that to be true; it has to be checked, not assumed, in real work.
+Drag the slider from negative to positive and watch probability flow steadily out of `low`, through `medium`, and into `high`. Because one shared slope drives both boundaries, the stacked bands shift together without ever crossing.
 
 === step === quiz
-## Quick check: order, numbers and the shared slope
+## Check: Compute One Tier Probability
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Because `lm()` is always the wrong tool for any outcome with more than two categories, ordinal or nominal. ::no
-- Because `lm()` treats the numeric codes as real distances between categories. Stretching the gap between good and complete from 1 unit to 5 units changes how much of a move in relief each point of severity is assumed to produce, even though no patient's actual order changed. ::ok Exactly. The order of the five categories never moved. Only the made-up distance between good and complete did, and `lm()` has no way to tell a real distance from an arbitrary one.
-- Because recoding complete as 10 also reordered the five categories, putting complete above a numeric value it did not reach before. ::no
-- Because the second fit used fewer patients than the first. ::no Three of these four blame something that did not happen here: the categories kept their order, every patient stayed in the fit, and no category besides complete changed its number. What changed is the made-up distance `lm()` assumed between good and complete, from 1 unit to 5. `lm()` reads that distance as real, so a different distance gives a different slope and a different R-squared, on the exact same patients.
+A clinic model predicts `P(tier <= limited) = 0.15` and `P(tier <= moderate) = 0.62`. Slide to the probability of landing in `moderate` specifically.
 
-=== step === concept
-## Multinomial logistic regression for an outcome with no order
-
-Treatment has no order, so there is no staircase of cumulative splits to build here. Instead, multinomial logistic regression picks one category as the reference and writes a separate equation for every other category, each giving the log-odds of that category against the reference.
-
-Continue the dose is the natural reference here, since it is what a physician defaults to when nothing changes. That leaves three equations to fit: switch versus continue, specialist versus continue, and physio versus continue, each with its own intercept and its own slope on severity.
-
-```r
-# Fit multinomial logistic regression: three equations, one per
-# non-reference treatment, each against continuing the dose
-library(nnet)
-fit_multinom <- multinom(treatment ~ severity, data = patients, trace = FALSE)
-round(coef(fit_multinom), 3)
-#>            (Intercept) severity
-#> switch          -1.158    0.186
-#> specialist      -2.687    0.581
-#> physio          -0.698    0.130
-```
-
-Three rows, one per non-reference treatment, each with its own intercept and its own slope. Compare that to the single shared slope the proportional-odds model gave relief: nothing here is shared, because there is no order to share it along.
-
-Turn those coefficients into shares a physician can read, at severity 3 and severity 8.
-
-```r
-# Predicted treatment shares at severity 3 and severity 8
-new_patients <- data.frame(severity = c(3, 8))
-round(100 * predict(fit_multinom, newdata = new_patients, type = "probs"), 1)
-#>   continue switch specialist physio
-#> 1     37.4   20.5       14.5   27.5
-#> 2      9.2   12.7       65.1   13.0
-```
-
-At severity 3, continuing the dose is still the most likely choice, 37.4%, with the other three options fairly close behind. At severity 8, that flips hard: specialist referral jumps to 65.1%, and continuing the dose drops to 9.2%.
-
-Each treatment's own slope moves its own share independently of the others. That independence is exactly what assuming nothing about order buys you, and it has a price, measured in parameters.
+::slider-guess {"gate":true, "min":0, "max":1, "step":0.01, "start":0.3, "answer":0.47, "tol":0.01, "label":"Probability of moderate tier", "unit":"", "ok":"Exact. Subtracting the first cumulative probability from the second isolates the middle tier: 0.62 - 0.15 = 0.47.", "no":"Remember that 0.62 includes both limited and moderate. Subtract the limited share (0.15) to isolate moderate."}
+::hint P(limited) + P(moderate) = 0.62.
+::hint Compute 0.62 minus 0.15.
 
 === step === concept
-## What assuming nothing about order costs in parameters
+## Fitting Silverlake's Ordered Tiers with polr()
 
-Count what the two models you just fitted actually estimated for the one predictor, severity.
+Now let us simulate **360** Silverlake patients with `sessions` between 2 and 14 and fit a proportional-odds model in R. The `polr()` function lives in `MASS`, a recommended package shipped with R, so load it with `library(MASS)`.
+
+Two arguments do the heavy lifting:
+
+- `ordered = TRUE` inside `factor()` locks the exact ranking `"limited" < "moderate" < "full"`.
+- `Hess = TRUE` tells `polr()` to save the curvature matrix so `summary()` can report standard errors and t-values.
+
+In the simulation below, `0.45` is the true slope, `2.2` and `4.8` are the true cutoffs (which `polr()` recovers close to `0.390`, `1.667`, and `4.171`), and comparing one random draw `u` in `[0, 1]` against the two cumulative probabilities assigns each patient a tier.
 
 ```r
-# Count the parameters each fitted model estimated
-length(coef(fit_polr)) + length(fit_polr$zeta)      # 1 slope + 4 cutpoints
-#> [1] 5
-length(coef(fit_multinom))                           # 3 slopes + 3 intercepts
-#> [1] 6
+# Simulate 360 Silverlake patients and fit a proportional-odds model
+library(MASS)
+set.seed(52); sessions <- sample(2:14, 360, replace = TRUE)
+eta <- 0.45 * sessions; u <- runif(360)
+raw <- ifelse(u < plogis(2.2 - eta), "limited",
+              ifelse(u < plogis(4.8 - eta), "moderate", "full"))
+rehab <- data.frame(sessions = sessions,
+                    tier = factor(raw, c("limited", "moderate", "full"), ordered = TRUE))
+
+m_ord <- polr(tier ~ sessions, data = rehab, Hess = TRUE)
+table(rehab$tier)
+#>
+#>  limited moderate     full
+#>       98      147      115
+round(coef(summary(m_ord)), 3)
+#>                  Value Std. Error t value
+#> sessions         0.390      0.035  11.028
+#> limited|moderate 1.667      0.260   6.416
+#> moderate|full    4.171      0.349  11.948
 ```
 
-Five parameters for the proportional-odds model: one slope shared across all four thresholds, plus the four cutpoints themselves. Six for the multinomial model: an intercept and a slope for each of the three non-reference treatments.
+Read the printed rows directly:
 
-The gap grows with the number of categories. A proportional-odds model always adds exactly one more cutpoint per extra category, no matter how many predictors it carries. A multinomial model adds a whole new intercept and slope, for every predictor, for every extra category.
-
-Relief, with five categories against treatment's four, cost the proportional-odds model exactly one more cutpoint. Had relief instead needed a multinomial fit, that one extra category would have cost an entire new equation, not one extra number.
-
-That is the real price of assuming nothing about order: not a worse fit, but a model that grows far faster as the number of categories grows.
+- Out of 360 patients, **98** finished `limited`, **147** `moderate`, and **115** `full`.
+- The shared slope for `sessions` is **0.390** (SE **0.035**, t = **11.028**), clearly positive; notice `polr()` prints `t value` rather than `z value` or a `p`-value column like `glm()`.
+- The two cutoffs at `sessions = 0` are **1.667** (`limited|moderate`) and **4.171** (`moderate|full`). Notice they climb in order, matching the rising tier rank.
 
 === step === concept
-## Why two categories need neither model
+## Reading Thresholds and Odds Ratios
 
-Relief has five categories, treatment has four, so both models so far had multiple thresholds or multiple non-reference categories to estimate. What happens when an outcome has only two?
+Log-odds estimates become easier to read once you pull out the cutoffs and exponentiate the slope. Here `m_ord$zeta` extracts the two cutoffs, while `coef(m_ord)` returns only the predictor slope (dropping the cutoffs that appeared in `coef(summary(m_ord))`).
 
-With two categories, a proportional-odds model has exactly one threshold, not four: category 1 or below, versus category 2. One threshold means one cutpoint, and the formula collapses to a single equation, not a staircase of them.
+```r
+# Extract cutoffs and the shared cumulative odds ratio
+library(MASS)
+set.seed(52)
+sessions <- sample(2:14, 360, replace = TRUE)
+eta <- 0.45 * sessions; u <- runif(360)
+raw <- ifelse(u < plogis(2.2 - eta), "limited",
+              ifelse(u < plogis(4.8 - eta), "moderate", "full"))
+rehab <- data.frame(sessions = sessions,
+                    tier = factor(raw, c("limited", "moderate", "full"), ordered = TRUE))
+m_ord <- polr(tier ~ sessions, data = rehab, Hess = TRUE)
 
-A multinomial model collapses the same way. With two categories there is exactly one non-reference category left, so there is only one equation to fit: one intercept and one slope, the log-odds of category 2 against category 1.
+round(m_ord$zeta, 3)
+#> limited|moderate    moderate|full
+#>            1.667            4.171
+round(exp(coef(m_ord)), 3)
+#> sessions
+#>    1.478
+```
 
-One cutpoint, one equation: both are now the exact same thing as the ordinary logistic regression you would reach for directly on a plain yes-or-no outcome. There is no order left to assume anything about, and no second category left to give its own equation to.
+Read both outputs directly:
 
-The widget below fits exactly that ordinary logistic regression, on a plain two-category outcome.
+- `m_ord$zeta` gives the two baseline cutoffs at `sessions = 0`: **1.667** (`limited|moderate`) and **4.171** (`moderate|full`).
+- `exp(coef(m_ord))` = **1.478** is the shared **cumulative odds ratio**: each extra session multiplies the odds of landing in a **higher** recovery tier (both `moderate or full` vs `limited`, and `full` vs `limited or moderate`) by **1.478**, a **47.8%** jump in odds.
 
-::widget logistic-curve {}
+=== step === concept
+## Checking the Minus Sign With predict()
 
-Drag the threshold and watch the predicted class flip for each point. That is the whole model two categories ever need, the same `glm(family = binomial)` you may already know, not a special case of anything new.
+Verify `polr()`'s minus sign on a 6-session patient by comparing `predict(..., type = "probs")` against manual `plogis(z - b * 6)` arithmetic. Here `unname()` strips the old label so the output prints clean names.
 
-[NOTE]
-If an outcome ever reduces to two categories, you do not even get a choice between proportional odds and multinomial. R's own `polr()` refuses the job outright: pass it a two-level outcome and it stops with "response must have 3 or more levels". Reach for ordinary logistic regression instead.
+```r
+# Verify polr()'s minus sign with predict() and plogis()
+library(MASS)
+set.seed(52)
+sessions <- sample(2:14, 360, replace = TRUE)
+eta <- 0.45 * sessions; u <- runif(360)
+raw <- ifelse(u < plogis(2.2 - eta), "limited",
+              ifelse(u < plogis(4.8 - eta), "moderate", "full"))
+rehab <- data.frame(sessions = sessions,
+                    tier = factor(raw, c("limited", "moderate", "full"), ordered = TRUE))
+m_ord <- polr(tier ~ sessions, data = rehab, Hess = TRUE)
+
+round(predict(m_ord, data.frame(sessions = 6), type = "probs"), 3)
+#>  limited moderate     full
+#>    0.337    0.524    0.138
+b <- unname(coef(m_ord)); z <- m_ord$zeta
+c1 <- unname(plogis(z[1] - b * 6)); c2 <- unname(plogis(z[2] - b * 6))
+round(c(limited = c1, moderate = c2 - c1, full = 1 - c2), 3)
+#>  limited moderate     full
+#>    0.337    0.524    0.138
+```
+
+Read both lines side by side:
+
+- At `sessions = 6`, `predict()` gives **0.337** `limited`, **0.524** `moderate`, and **0.138** `full` (they add to 0.999 only from 3-decimal rounding).
+- Subtracting `b * 6` from `z[1]` and `z[2]` reproduces the exact same three numbers, confirming `polr()`'s minus sign works the way we wrote it.
 
 === step === quiz
-## Quick check: which model for which outcome
+## Check: Reading a Negative polr() Slope
 
-A clinic now records which of five pain-relief creams, A, B, C, D or E, a patient is given next, chosen by whichever is in stock that day, with no ranking among them. Which is the right tool?
+A separate clinic model `polr(tier ~ age_10, Hess = TRUE)` reports a slope of **-0.60** for `age_10` (age in 10-year steps), giving `exp(-0.60) = 0.55`. Which interpretation is right?
 
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- `multinom()`: reference one cream and fit a separate intercept and slope, against that reference, for each of the other four. ::ok Right. Five categories with no order between any of them is exactly what multinomial logistic regression is for: one reference, one equation per remaining category.
-- `polr()`, since any outcome with more than two categories calls for the proportional-odds model regardless of whether the categories are ordered. ::no
-- `lm()` on the cream recoded 1 to 5, since it fits faster than either categorical model. ::no
-- Either `polr()` or `multinom()` works equally well here, since both handle outcomes with more than two categories. ::no Three of these reach for the wrong tool. `polr()` assumes a shared order across cutpoints, which five creams chosen only by stock levels do not have. Recoding the creams as 1 to 5 repeats the same mistake as scoring relief's categories as 1 to 5: an invented distance that `lm()` reads as real. And the two categorical models encode different assumptions, so they do not give interchangeable answers. Only `multinom()` fits an outcome with no order among its categories.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Correct. Because polr() subtracts beta times x from zeta, a negative slope raises the log-odds of staying at or below a cut, meaning 45 percent lower odds of reaching a higher tier.", "no":"Check polr()'s sign: positive beta pushes mass toward higher tiers, so negative beta pushes mass down toward lower tiers, and exp(beta) acts on odds rather than percentage points."}
+- Each extra 10 years multiplies the odds of reaching a higher tier by 1.45.
+- Each extra 10 years multiplies the odds of reaching a higher tier by 0.55 (45 percent lower odds).
+- Each extra 10 years drops the probability of full recovery by 45 percentage points.
+::hint In polr(), negative slopes reduce the odds of moving into higher tiers.
+::hint An odds ratio of 0.55 multiplies odds, not raw probabilities.
 
 === step === tryit
-## Your turn: fit the right model and read its coefficient
+## Your Turn: Fit a Proportional-Odds Model
 
-A different team groups the 400 patients' relief into three wider recovery bands instead of five: low (none or slight), medium (moderate), and high (good or complete). That grouping keeps the same order relief already had.
-
-```r
-# Group relief into three recovery bands, low < medium < high
-recovery_band <- factor(
-  ifelse(relief %in% c("none", "slight"), "low",
-  ifelse(relief == "moderate", "medium", "high")),
-  levels = c("low", "medium", "high"), ordered = TRUE
-)
-table(recovery_band)
-#> recovery_band
-#>    low medium   high 
-#>    303     70     27 
-```
-
-That is still an ordinal outcome, so it needs the same kind of model you already fitted for the five-category version. Complete the call that fits it against severity, and check the coefficient it hands back.
+Below is simulated morning knee-stiffness data for **180** patients (`mild < moderate < severe`) alongside weekly walking hours (`walk_hrs`). Fit a proportional-odds model into `fit_stiff` using `polr()` with `Hess = TRUE`, then store the shared odds ratio for `walk_hrs` in `or_walk` using `exp(coef(...))`.
 
 ```r
-# recovery_band is ordinal (low < medium < high). Fit the model that
-# assumes one shared slope across its cutpoints, against severity.
-# One line. Press Check when you have it.
+# Fit a proportional-odds model for stiffness and extract the odds ratio
+library(MASS)
+set.seed(19)
+walk_hrs <- sample(1:8, 180, replace = TRUE)
+e <- -0.45 * walk_hrs; u <- runif(180)
+stiff_raw <- ifelse(u < plogis(-2.8 - e), "mild",
+                    ifelse(u < plogis(-0.6 - e), "moderate", "severe"))
+stiff_df <- data.frame(walk_hrs = walk_hrs,
+                       stiffness = factor(stiff_raw, c("mild", "moderate", "severe"), ordered = TRUE))
+
+fit_stiff <- ____
+or_walk <- ____
+round(or_walk, 3)
 ```
-::check {"regex": "polr[(]\\s*recovery_band\\s*~\\s*severity", "gate": true, "difficulty": "intermediate", "ok": "Right: polr(recovery_band ~ severity, data = patients, Hess = TRUE) fits the shared-slope model, the same tool you used on the five-category relief.", "no": "Reuse the call from the five-category version with the new outcome in place: polr(recovery_band ~ severity, data = patients, Hess = TRUE)."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(fit_stiff|or_walk)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:or_walk[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bfit_stiff\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit_stiff[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:library|require)[ \\t]*[(][ \\t]*(?:\"MASS\"|\\x27MASS\\x27|MASS)[ \\t]*[)](?:[ \\t]*;(?:[^#\\n]*;)?[ \\t]*|[\\s\\S]*?\\n(?:[^#\\n]*;)?[ \\t]*)fit_stiff[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*)?(?:MASS::)?polr\\b|fit_stiff[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*)?MASS::polr\\b))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_stiff[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:MASS::)?polr\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?stiffness\\s*~\\s*walk_hrs\\s*,\\s*(?:data\\s*=\\s*)?stiff_df\\s*,\\s*Hess\\s*=\\s*(?:TRUE|T)\\b|(?:formula\\s*=\\s*)?stiffness\\s*~\\s*walk_hrs\\s*,\\s*Hess\\s*=\\s*(?:TRUE|T)\\b\\s*,\\s*(?:data\\s*=\\s*)?stiff_df|Hess\\s*=\\s*(?:TRUE|T)\\b\\s*,\\s*(?:formula\\s*=\\s*)?stiffness\\s*~\\s*walk_hrs\\s*,\\s*(?:data\\s*=\\s*)?stiff_df|data\\s*=\\s*stiff_df\\s*,\\s*(?:formula\\s*=\\s*)?stiffness\\s*~\\s*walk_hrs\\s*,\\s*Hess\\s*=\\s*(?:TRUE|T)\\b|data\\s*=\\s*stiff_df\\s*,\\s*Hess\\s*=\\s*(?:TRUE|T)\\b\\s*,\\s*(?:formula\\s*=\\s*)?stiffness\\s*~\\s*walk_hrs|Hess\\s*=\\s*(?:TRUE|T)\\b\\s*,\\s*data\\s*=\\s*stiff_df\\s*,\\s*(?:formula\\s*=\\s*)?stiffness\\s*~\\s*walk_hrs)\\s*[)])\\s*[)]|(?:(?:MASS::)?polr\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?stiffness\\s*~\\s*walk_hrs\\s*,\\s*(?:data\\s*=\\s*)?stiff_df\\s*,\\s*Hess\\s*=\\s*(?:TRUE|T)\\b|(?:formula\\s*=\\s*)?stiffness\\s*~\\s*walk_hrs\\s*,\\s*Hess\\s*=\\s*(?:TRUE|T)\\b\\s*,\\s*(?:data\\s*=\\s*)?stiff_df|Hess\\s*=\\s*(?:TRUE|T)\\b\\s*,\\s*(?:formula\\s*=\\s*)?stiffness\\s*~\\s*walk_hrs\\s*,\\s*(?:data\\s*=\\s*)?stiff_df|data\\s*=\\s*stiff_df\\s*,\\s*(?:formula\\s*=\\s*)?stiffness\\s*~\\s*walk_hrs\\s*,\\s*Hess\\s*=\\s*(?:TRUE|T)\\b|data\\s*=\\s*stiff_df\\s*,\\s*Hess\\s*=\\s*(?:TRUE|T)\\b\\s*,\\s*(?:formula\\s*=\\s*)?stiffness\\s*~\\s*walk_hrs|Hess\\s*=\\s*(?:TRUE|T)\\b\\s*,\\s*data\\s*=\\s*stiff_df\\s*,\\s*(?:formula\\s*=\\s*)?stiffness\\s*~\\s*walk_hrs)\\s*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*or_walk[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:base::)?(?:unname|as\\.numeric)\\s*[(]\\s*(?:base::)?exp\\s*[(]\\s*(?:(?:base::)?(?:unname|as\\.numeric)\\s*[(]\\s*(?:stats::)?coef\\s*[(]\\s*(?:object\\s*=\\s*)?fit_stiff\\s*[)](?:\\s*(?:\\x5B\\s*(?:(?:\"walk_hrs\"|\\x27walk_hrs\\x27)|1L?)\\s*\\x5D|\\x5B\\x5B\\s*(?:(?:\"walk_hrs\"|\\x27walk_hrs\\x27)|1L?)\\s*\\x5D\\x5D))?\\s*[)]|(?:stats::)?coef\\s*[(]\\s*(?:object\\s*=\\s*)?fit_stiff\\s*[)](?:\\s*(?:\\x5B\\s*(?:(?:\"walk_hrs\"|\\x27walk_hrs\\x27)|1L?)\\s*\\x5D|\\x5B\\x5B\\s*(?:(?:\"walk_hrs\"|\\x27walk_hrs\\x27)|1L?)\\s*\\x5D\\x5D))?)\\s*[)]\\s*[)]|(?:base::)?exp\\s*[(]\\s*(?:(?:base::)?(?:unname|as\\.numeric)\\s*[(]\\s*(?:stats::)?coef\\s*[(]\\s*(?:object\\s*=\\s*)?fit_stiff\\s*[)](?:\\s*(?:\\x5B\\s*(?:(?:\"walk_hrs\"|\\x27walk_hrs\\x27)|1L?)\\s*\\x5D|\\x5B\\x5B\\s*(?:(?:\"walk_hrs\"|\\x27walk_hrs\\x27)|1L?)\\s*\\x5D\\x5D))?\\s*[)]|(?:stats::)?coef\\s*[(]\\s*(?:object\\s*=\\s*)?fit_stiff\\s*[)](?:\\s*(?:\\x5B\\s*(?:(?:\"walk_hrs\"|\\x27walk_hrs\\x27)|1L?)\\s*\\x5D|\\x5B\\x5B\\s*(?:(?:\"walk_hrs\"|\\x27walk_hrs\\x27)|1L?)\\s*\\x5D\\x5D))?)\\s*[)]))\\s*[)]|(?:(?:(?:base::)?(?:unname|as\\.numeric)\\s*[(]\\s*(?:base::)?exp\\s*[(]\\s*(?:(?:base::)?(?:unname|as\\.numeric)\\s*[(]\\s*(?:stats::)?coef\\s*[(]\\s*(?:object\\s*=\\s*)?fit_stiff\\s*[)](?:\\s*(?:\\x5B\\s*(?:(?:\"walk_hrs\"|\\x27walk_hrs\\x27)|1L?)\\s*\\x5D|\\x5B\\x5B\\s*(?:(?:\"walk_hrs\"|\\x27walk_hrs\\x27)|1L?)\\s*\\x5D\\x5D))?\\s*[)]|(?:stats::)?coef\\s*[(]\\s*(?:object\\s*=\\s*)?fit_stiff\\s*[)](?:\\s*(?:\\x5B\\s*(?:(?:\"walk_hrs\"|\\x27walk_hrs\\x27)|1L?)\\s*\\x5D|\\x5B\\x5B\\s*(?:(?:\"walk_hrs\"|\\x27walk_hrs\\x27)|1L?)\\s*\\x5D\\x5D))?)\\s*[)]\\s*[)]|(?:base::)?exp\\s*[(]\\s*(?:(?:base::)?(?:unname|as\\.numeric)\\s*[(]\\s*(?:stats::)?coef\\s*[(]\\s*(?:object\\s*=\\s*)?fit_stiff\\s*[)](?:\\s*(?:\\x5B\\s*(?:(?:\"walk_hrs\"|\\x27walk_hrs\\x27)|1L?)\\s*\\x5D|\\x5B\\x5B\\s*(?:(?:\"walk_hrs\"|\\x27walk_hrs\\x27)|1L?)\\s*\\x5D\\x5D))?\\s*[)]|(?:stats::)?coef\\s*[(]\\s*(?:object\\s*=\\s*)?fit_stiff\\s*[)](?:\\s*(?:\\x5B\\s*(?:(?:\"walk_hrs\"|\\x27walk_hrs\\x27)|1L?)\\s*\\x5D|\\x5B\\x5B\\s*(?:(?:\"walk_hrs\"|\\x27walk_hrs\\x27)|1L?)\\s*\\x5D\\x5D))?)\\s*[)])))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work. You got an odds ratio near 0.666, meaning each extra hour of weekly walking multiplies the odds of a worse stiffness tier by about 0.67 (roughly 33 percent lower odds).", "no":"Fit fit_stiff with polr(stiffness ~ walk_hrs, data = stiff_df, Hess = TRUE), keep library(MASS), and compute or_walk with exp(coef(fit_stiff))."}
+::hint Use polr(outcome ~ predictor, data = stiff_df, Hess = TRUE).
+::hint Exponentiate the slope with exp(coef(fit_stiff)).
 ::solution
 ```r
-# Fit the proportional-odds model on the three-band recovery outcome
-recovery_fit <- polr(recovery_band ~ severity, data = patients, Hess = TRUE)
-round(coef(recovery_fit), 3)
-#> severity 
-#>   -0.301 
+# Fit a proportional-odds model for stiffness and extract the odds ratio
+library(MASS)
+set.seed(19)
+walk_hrs <- sample(1:8, 180, replace = TRUE)
+e <- -0.45 * walk_hrs; u <- runif(180)
+stiff_raw <- ifelse(u < plogis(-2.8 - e), "mild",
+                    ifelse(u < plogis(-0.6 - e), "moderate", "severe"))
+stiff_df <- data.frame(walk_hrs = walk_hrs,
+                       stiffness = factor(stiff_raw, c("mild", "moderate", "severe"), ordered = TRUE))
+
+fit_stiff <- polr(stiffness ~ walk_hrs, data = stiff_df, Hess = TRUE)
+or_walk <- exp(coef(fit_stiff))
+round(or_walk, 3)
 ```
 
-The fitted slope, -0.301, is close to the -0.34 you saw for the five-category version, which makes sense: grouping none with slight, and good with complete, barely changes how severity moves patients up and down this scale. It only changes how many bands that movement is split across.
+=== step === concept
+## Checking Proportional Odds with Binary Splits
+
+Fitting `polr()` *assumes* one slope fits every cut. How do you check whether the data agree?
+
+Split the ordered outcome yourself and fit two ordinary binary `glm(..., family = binomial)` models. Here `I(...)` evaluates a TRUE/FALSE check right inside the formula:
+
+- `I(tier >= "moderate")`: above `limited` vs `limited`
+- `I(tier == "full")`: `full` vs `limited` or `moderate`
+
+Because `tier` is an ordered factor, `>=` follows its rank order (`limited < moderate < full`) rather than alphabetical order. Writing both checks as "higher tier = TRUE" puts both binary slopes on the **same positive sign** as `polr()`'s slope, making them easy to compare side by side.
+
+```r
+# Compare polr()'s shared slope to two separate binary logistic splits
+library(MASS)
+set.seed(52); sessions <- sample(2:14, 360, replace = TRUE)
+eta <- 0.45 * sessions; u <- runif(360)
+raw <- ifelse(u < plogis(2.2 - eta), "limited",
+              ifelse(u < plogis(4.8 - eta), "moderate", "full"))
+rehab <- data.frame(sessions = sessions,
+                    tier = factor(raw, c("limited", "moderate", "full"), ordered = TRUE))
+
+m_ord <- polr(tier ~ sessions, data = rehab, Hess = TRUE)
+s1 <- glm(I(tier >= "moderate") ~ sessions, data = rehab, family = binomial)
+s2 <- glm(I(tier == "full") ~ sessions, data = rehab, family = binomial)
+round(c(polr_slope = unname(coef(m_ord)), split1_ge_moderate = unname(coef(s1)[2]),
+        split2_eq_full = unname(coef(s2)[2])), 3)
+#>         polr_slope split1_ge_moderate     split2_eq_full
+#>              0.390              0.386              0.397
+round(rbind(split1_ge_moderate = coef(summary(s1))[2, 1:2],
+            split2_eq_full = coef(summary(s2))[2, 1:2]), 3)
+#>                    Estimate Std. Error
+#> split1_ge_moderate    0.386      0.048
+#> split2_eq_full        0.397      0.045
+```
+
+Look how closely all three agree: `polr()` estimates **0.390**, Split 1 estimates **0.386** (SE **0.048**), and Split 2 estimates **0.397** (SE **0.045**). That tiny **0.010** gap (from unrounded slopes) is well inside sampling noise, so one shared slope is completely honest on `rehab`.
+
+=== step === quiz
+## Check: Anatomy of polr()
+
+Fill in the three terms that describe how `polr()` works.
+
+::fill-blank {"gate":true, "prompt":"In polr(), setting ___ = TRUE saves curvature so summary() reports standard errors, the ___ vector stores cumulative cutoffs at x = 0, and one shared slope forces the ___ odds ratio to match across every split.", "blanks":["Hess","zeta","cumulative"], "bank":["Hess","zeta","cumulative","family","levels","intercept"], "ok":"Spot on. Hess enables standard errors, zeta holds the intercept cutoffs, and one slope produces a single shared cumulative odds ratio.", "no":"Check the three polr() pieces from earlier: the logical flag for SEs, the Greek-named cutoff vector, and the type of odds ratio shared across cuts."}
+::hint One argument is capitalized and set to TRUE.
+::hint The cutoffs live in m_ord$zeta.
+
+=== step === concept
+## When Proportional Odds Breaks
+
+Now suppose a different clinic cohort (`rehab_nonpo`, **450** patients) behaves unevenly: extra therapy sessions strongly lift patients out of `limited` into `moderate`, yet barely help `moderate` patients reach `full` recovery.
+
+<img src="www/lesson-diagrams/Outcomes-with-an-Order-and-Outcomes-Without/po-vs-nonpo.svg" alt="Two-panel plot comparing binary log-odds lines: nearly parallel slopes of 0.386 and 0.397 on rehab on the left, versus diverging slopes of 0.621 and 0.155 crossing near 2 sessions on rehab_nonpo on the right" class="lesson-diagram">
+
+Run the exact same binary split check on `rehab_nonpo`:
+
+```r
+# Fit polr() and separate binary splits when the true effect differs by cut
+library(MASS)
+set.seed(77)
+sess2 <- sample(2:14, 450, replace = TRUE)
+p_mod <- plogis(-3.2 + 0.65 * sess2); p_full <- plogis(-0.5 + 0.02 * sess2)
+raw2 <- ifelse(runif(450) > p_mod, "limited", ifelse(runif(450) < p_full, "full", "moderate"))
+rehab_nonpo <- data.frame(sessions = sess2,
+                          tier = factor(raw2, c("limited", "moderate", "full"), ordered = TRUE))
+
+m_ord2 <- polr(tier ~ sessions, data = rehab_nonpo, Hess = TRUE)
+s2_1 <- glm(I(tier >= "moderate") ~ sessions, data = rehab_nonpo, family = binomial)
+s2_2 <- glm(I(tier == "full") ~ sessions, data = rehab_nonpo, family = binomial)
+round(c(polr_slope = unname(coef(m_ord2)), split1_ge_moderate = unname(coef(s2_1)[2]),
+        split2_eq_full = unname(coef(s2_2)[2])), 3)
+#>         polr_slope split1_ge_moderate     split2_eq_full
+#>              0.318              0.621              0.155
+round(coef(summary(s2_1))[2, 1:2], 3)
+#>   Estimate Std. Error
+#>      0.621      0.060
+round(coef(summary(s2_2))[2, 1:2], 3)
+#>   Estimate Std. Error
+#>      0.155      0.031
+```
+
+Here `polr()` reports a single compromise slope of **0.318** that fits *neither* transition: Split 1 is **0.621** (SE **0.060**), while Split 2 is only **0.155** (SE **0.031**), four times smaller!
+
+When binary splits diverge this sharply, compare AIC against a multinomial model (coming up next) and let separate slopes capture the different cut effects.
+
+=== step === quiz
+## Check: Spot a Broken Assumption
+
+An analyst checks proportional odds for `sleep_quality` (`poor < fair < good`) against nightly `caffeine` cups and prints the two separate binary splits below. Does a single shared `polr()` slope tell the full story?
+
+::predict {"correct":2, "gate":true, "code":"split1_ge_fair: -0.12 (SE 0.09) | split2_eq_good: -0.85 (SE 0.11)", "ok":"Right. Matching signs are not enough. Caffeine barely changes clearing poor to fair, yet strongly hurts reaching good, so one shared slope hides the difference.", "no":"Look past the minus signs and compare the two sizes against their standard errors: -0.12 and -0.85 are far apart."}
+- Yes, both slopes are negative, so proportional odds holds.
+- No, caffeine barely separates poor from fair yet sharply lowers the odds of reaching good.
+- No, two separate binary splits can never be compared against each other.
+::hint Compare the gap (-0.85 minus -0.12 = -0.73) to the standard errors (~0.10).
+::hint Proportional odds demands equal slopes, not merely matching signs.
+
+=== step === concept
+## Now Flip the Problem: Unordered Formats
+
+Now leave recovery tiers aside and model Silverlake's other outcome: which follow-up format patients pick (`paper`, `video`, or `group`) based on `miles` driven from the clinic.
+
+<img src="www/lesson-diagrams/Outcomes-with-an-Order-and-Outcomes-Without/reference-hub-tokens.webp" alt="A bottom kraft-tan circular token with a dot sits in an emerald cradle, sending a solid arrow up-left to a white square token and a dashed arrow up-right to an amber triangle token with no line between the two upper tokens" data-caption="The cradled token anchors the baseline reference, and each separate arrow compares one remaining unordered format with its own slope." class="lesson-intuition-img">
+
+Cumulative splits like `<= video` make zero sense here because there is no ranking. Instead, **multinomial logistic regression** picks one **baseline (reference) category**, here `"paper"`, and models every other category against it simultaneously.
+
+Suppose 100 patients pick 20 paper, 50 video, and 30 group: relative to paper, video is `50 / 20 = 2.5` and group is `30 / 20 = 1.5`.
+
+On the log scale, each non-reference class gets its own line with a **plus sign** (`a + b x`, unlike `polr()`'s minus sign):
+
+$$\log\frac{P(\text{video})}{P(\text{paper})} = a_{\text{video}} + b_{\text{video}} x, \qquad \log\frac{P(\text{group})}{P(\text{paper})} = a_{\text{group}} + b_{\text{group}} x$$
+
+| Model | How categories compare | Slopes per predictor (3 classes) |
+|---|---|---|
+| `polr()` (ordinal) | Cumulative cuts (<= k vs > k) | 1 shared slope |
+| `multinom()` (nominal, introduced next) | Each non-reference class vs reference | 2 separate slopes |
+
+Switching the reference changes the printed intercepts and slopes, yet gives the exact same predicted probabilities for every patient.
+
+=== step === concept
+## Fitting Multinomial Regression with multinom()
+
+The `multinom()` function lives in `nnet`, another recommended package shipped with R, so load it with `library(nnet)`.
+
+Make sure the outcome is a regular **unordered** factor (no `ordered = TRUE`) with your chosen reference first via `levels = c("paper", "video", "group")`. If a factor already exists in a different order, call `relevel(x, ref = "paper")`. Pass `trace = FALSE` to silence the optimizer's per-iteration progress lines.
+
+In the simulation below, `den <- 1 + exp(lv) + exp(lg)` turns the two log-ratio equations into three probabilities summing to 1 (giving reference class `paper` a baseline weight of `exp(0) = 1`, which we unpack as the softmax step shortly), and `apply(P, 1, ...)` samples one format per patient row.
+
+```r
+# Simulate 420 format choices and fit a multinomial model with paper as reference
+library(nnet)
+set.seed(123)
+miles <- sample(1:14, 420, replace = TRUE)
+lv <- -1.1 + 0.22 * miles; lg <- 1.4 - 0.26 * miles; den <- 1 + exp(lv) + exp(lg)
+P <- cbind(1 / den, exp(lv) / den, exp(lg) / den)
+pick <- apply(P, 1, function(pr) sample(c("paper", "video", "group"), 1, prob = pr))
+formats <- data.frame(miles = miles, format = factor(pick, c("paper", "video", "group")))
+
+m_nom <- multinom(format ~ miles, data = formats, trace = FALSE)
+table(formats$format)
+#>
+#> paper video group
+#>   110   222    88
+round(coef(m_nom), 3)
+#>       (Intercept)  miles
+#> video      -0.980  0.202
+#> group       1.238 -0.267
+round(summary(m_nom)$standard.errors, 3)
+#>       (Intercept) miles
+#> video       0.307 0.035
+#> group       0.297 0.049
+```
+
+Look at the two rows in `coef(m_nom)`, one equation per non-reference category:
+
+- `video` vs `paper`: intercept **-0.980** (SE **0.307**), slope **+0.202** (SE **0.035**). Farther patients shift toward `video` over `paper`.
+- `group` vs `paper`: intercept **+1.238** (SE **0.297**), slope **-0.267** (SE **0.049**). Farther patients shift away from in-clinic `group` classes relative to `paper`.
+
+And notice: out of 420 patients, **110** chose `paper`, **222** `video`, and **88** `group`.
+
+=== step === concept
+## Reading Relative Risk Ratios
+
+Exponentiating `coef(m_nom)` turns each log-odds slope into a **relative risk ratio (RRR)**, a multiplier on that category's probability divided by the reference category's probability:
+
+```r
+# Exponentiate multinomial coefficients to get relative risk ratios
+library(nnet)
+set.seed(123)
+miles <- sample(1:14, 420, replace = TRUE)
+lv <- -1.1 + 0.22 * miles; lg <- 1.4 - 0.26 * miles; den <- 1 + exp(lv) + exp(lg)
+P <- cbind(1 / den, exp(lv) / den, exp(lg) / den)
+pick <- apply(P, 1, function(pr) sample(c("paper", "video", "group"), 1, prob = pr))
+formats <- data.frame(miles = miles, format = factor(pick, c("paper", "video", "group")))
+m_nom <- multinom(format ~ miles, data = formats, trace = FALSE)
+
+round(exp(coef(m_nom)), 3)
+#>       (Intercept) miles
+#> video       0.375 1.224
+#> group       3.449 0.766
+```
+
+Read both printed columns:
+
+- At `miles = 0`, the `(Intercept)` column gives baseline ratios relative to `paper`: **0.375** for `video` and **3.449** for `group`.
+- `video` vs `paper`: **1.224**. Each extra mile multiplies `P(video) / P(paper)` by **1.224** (**22.4%** higher relative risk of `video` over `paper`).
+- `group` vs `paper`: **0.766**. Each extra mile multiplies `P(group) / P(paper)` by **0.766** (**23.4%** lower relative risk of `group` over `paper`).
+
+Watch out for a subtle trap: the positive slope for `video` vs `paper` compares only those two classes. It does *not* guarantee `P(video)` rises everywhere, or describe `paper`'s probability by itself, because all three classes compete for probability mass summing to 1.
+
+=== step === quiz
+## Check: Interpreting Relative Risk Ratios
+
+A clinic fits `multinom(format ~ age_10, trace = FALSE)` with `"paper"` as reference. For `video` vs `paper`, the slope is **+0.35** (RRR = **1.42**). For `group` vs `paper`, the slope is **-0.50** (RRR = **0.61**). What happens when `age_10` increases by 1 (10 years older)?
+
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Exact. Each RRR multiplies that class probability divided by P(paper): video relative to paper rises 42 percent, while group relative to paper falls 39 percent.", "no":"Each RRR compares one class strictly against the reference (paper) as a ratio, never as percentage points or without intercepts."}
+- P(video)/P(paper) rises by 42 percent, and P(group)/P(paper) drops by 39 percent.
+- P(video) rises by 42 percentage points, and P(group) drops by 39 percentage points.
+- P(video) is always larger than P(group) at every age, regardless of intercepts.
+::hint An RRR of 1.42 multiplies a ratio by 1.42 (+42 percent); 0.61 multiplies it by 0.61 (-39 percent).
+::hint Relative risk ratios act on ratios vs the reference, not raw percentage points.
+
+=== step === concept
+## Predicting Class Probabilities That Sum to 1
+
+To turn relative risk ratios into actual patient forecasts, pass `type = "probs"` to `predict()` (by contrast, `type = "class"` returns only the single most likely label).
+
+Below, we also verify `miles = 7` by hand: `paper` gets `exp(0) = 1` as the reference class, `video` and `group` get `exp(intercept + slope * 7)`, and dividing by the sum of all three (the **softmax formula**) forces them to total `1`.
+
+```r
+# Predict class probabilities and check miles = 7 by hand
+library(nnet)
+set.seed(123)
+miles <- sample(1:14, 420, replace = TRUE)
+lv <- -1.1 + 0.22 * miles; lg <- 1.4 - 0.26 * miles; den <- 1 + exp(lv) + exp(lg)
+P <- cbind(1 / den, exp(lv) / den, exp(lg) / den)
+pick <- apply(P, 1, function(pr) sample(c("paper", "video", "group"), 1, prob = pr))
+formats <- data.frame(miles = miles, format = factor(pick, c("paper", "video", "group")))
+m_nom <- multinom(format ~ miles, data = formats, trace = FALSE)
+
+probs <- predict(m_nom, data.frame(miles = c(2, 7, 12)), type = "probs")
+round(probs, 3)
+#>   paper video group
+#> 1 0.279 0.157 0.564
+#> 2 0.325 0.502 0.173
+#> 3 0.186 0.788 0.026
+rowSums(probs)
+#> 1 2 3
+#> 1 1 1
+raw7 <- c(paper = 1, exp(coef(m_nom)[, 1] + coef(m_nom)[, 2] * 7))
+round(raw7 / sum(raw7), 3)
+#> paper video group
+#> 0.325 0.502 0.173
+```
+
+Read each row across distance:
+
+- **2 miles** (row 1): `group` leads (**0.564**), `paper` is **0.279**, `video` is **0.157**.
+- **7 miles** (row 2): `video` takes over (**0.502**), `paper` peaks at **0.325**, `group` drops to **0.173**.
+- **12 miles** (row 3): `video` dominates (**0.788**), `paper` falls back to **0.186**, and `group` shrinks to **0.026**.
+
+- `rowSums(probs)` prints `1 1 1`, confirming every patient row sums cleanly to 1.
+
+Watch the reference class `paper`: it rises from **0.279** to **0.325** and then drops to **0.186**, proof that you should always inspect predicted probabilities rather than guessing direction from slopes alone. And `raw7 / sum(raw7)` matches row 2 identically!
+
+=== step === quiz
+## Check: Match Output to Meaning
+
+Match each R object or call to what it actually represents.
+
+::match {"gate":true, "prompt":"Pair each output with its meaning.", "pairs":[["polr() zeta","Cumulative log-odds cutoffs when predictors equal zero"],["polr() exp(coef)","Shared odds ratio across every higher-vs-lower split"],["multinom() exp(coef)","Relative risk ratio comparing one class to the reference"],["predict(..., type = probs)","Predicted probability for each category, summing to 1"]], "ok":"All four paired cleanly. Keeping those four meanings separate prevents the most common interpretation slips in categorical regression.", "no":"Separate polr() (cumulative cuts, shared odds ratio) from multinom() (class-vs-reference ratios), and remember type = probs returns category probabilities."}
+::hint zeta is only produced by polr(), for the cutoffs at x = 0.
+::hint Relative risk ratios compare one non-reference class against the baseline.
+
+=== step === tryit
+## Your Turn: Fit and Predict a Multinomial Model
+
+Below is simulated follow-up channel data for **240** patients choosing `"email"` (reference), `"text"`, or `"phone"` by `age_10` (decades above 40). Fit a multinomial model into `fit_ch` using `multinom()` with `trace = FALSE`, then store predicted class probabilities for `data.frame(age_10 = c(0, 2))` in `pred_ch` using `predict()` with `type = "probs"`.
+
+```r
+# Fit a multinomial model for follow-up channel and predict probabilities
+library(nnet)
+set.seed(31)
+age_10 <- sample(0:4, 240, replace = TRUE)
+lt <- 0.8 - 0.55 * age_10; lp <- -1.2 + 0.60 * age_10; dn <- 1 + exp(lt) + exp(lp)
+Pc <- cbind(1 / dn, exp(lt) / dn, exp(lp) / dn)
+ch <- apply(Pc, 1, function(pr) sample(c("email", "text", "phone"), 1, prob = pr))
+ch_df <- data.frame(age_10 = age_10, channel = factor(ch, c("email", "text", "phone")))
+
+fit_ch <- ____
+pred_ch <- ____
+round(pred_ch, 3)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(fit_ch|pred_ch)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:pred_ch[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bfit_ch\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit_ch[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:library|require)[ \\t]*[(][ \\t]*(?:\"nnet\"|\\x27nnet\\x27|nnet)[ \\t]*[)](?:[ \\t]*;(?:[^#\\n]*;)?[ \\t]*|[\\s\\S]*?\\n(?:[^#\\n]*;)?[ \\t]*)fit_ch[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*)?(?:nnet::)?multinom\\b|fit_ch[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*)?nnet::multinom\\b))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_ch[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:nnet::)?multinom\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?channel\\s*~\\s*age_10\\s*,\\s*(?:data\\s*=\\s*)?ch_df\\s*,\\s*trace\\s*=\\s*(?:FALSE|F)\\b|(?:formula\\s*=\\s*)?channel\\s*~\\s*age_10\\s*,\\s*trace\\s*=\\s*(?:FALSE|F)\\b\\s*,\\s*(?:data\\s*=\\s*)?ch_df|trace\\s*=\\s*(?:FALSE|F)\\b\\s*,\\s*(?:formula\\s*=\\s*)?channel\\s*~\\s*age_10\\s*,\\s*(?:data\\s*=\\s*)?ch_df|data\\s*=\\s*ch_df\\s*,\\s*(?:formula\\s*=\\s*)?channel\\s*~\\s*age_10\\s*,\\s*trace\\s*=\\s*(?:FALSE|F)\\b|data\\s*=\\s*ch_df\\s*,\\s*trace\\s*=\\s*(?:FALSE|F)\\b\\s*,\\s*(?:formula\\s*=\\s*)?channel\\s*~\\s*age_10|trace\\s*=\\s*(?:FALSE|F)\\b\\s*,\\s*data\\s*=\\s*ch_df\\s*,\\s*(?:formula\\s*=\\s*)?channel\\s*~\\s*age_10)\\s*[)])\\s*[)]|(?:(?:nnet::)?multinom\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?channel\\s*~\\s*age_10\\s*,\\s*(?:data\\s*=\\s*)?ch_df\\s*,\\s*trace\\s*=\\s*(?:FALSE|F)\\b|(?:formula\\s*=\\s*)?channel\\s*~\\s*age_10\\s*,\\s*trace\\s*=\\s*(?:FALSE|F)\\b\\s*,\\s*(?:data\\s*=\\s*)?ch_df|trace\\s*=\\s*(?:FALSE|F)\\b\\s*,\\s*(?:formula\\s*=\\s*)?channel\\s*~\\s*age_10\\s*,\\s*(?:data\\s*=\\s*)?ch_df|data\\s*=\\s*ch_df\\s*,\\s*(?:formula\\s*=\\s*)?channel\\s*~\\s*age_10\\s*,\\s*trace\\s*=\\s*(?:FALSE|F)\\b|data\\s*=\\s*ch_df\\s*,\\s*trace\\s*=\\s*(?:FALSE|F)\\b\\s*,\\s*(?:formula\\s*=\\s*)?channel\\s*~\\s*age_10|trace\\s*=\\s*(?:FALSE|F)\\b\\s*,\\s*data\\s*=\\s*ch_df\\s*,\\s*(?:formula\\s*=\\s*)?channel\\s*~\\s*age_10)\\s*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*pred_ch[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?predict\\s*[(]\\s*(?:(?:object\\s*=\\s*)?fit_ch\\s*,\\s*(?:newdata\\s*=\\s*)?data\\.frame\\s*[(]\\s*age_10\\s*=\\s*c\\s*[(]\\s*0L?\\s*,\\s*2L?\\s*[)]\\s*[)]\\s*,\\s*(?:type\\s*=\\s*)?(?:\"probs\"|\\x27probs\\x27)|(?:object\\s*=\\s*)?fit_ch\\s*,\\s*type\\s*=\\s*(?:\"probs\"|\\x27probs\\x27)\\s*,\\s*(?:newdata\\s*=\\s*)?data\\.frame\\s*[(]\\s*age_10\\s*=\\s*c\\s*[(]\\s*0L?\\s*,\\s*2L?\\s*[)]\\s*[)]|type\\s*=\\s*(?:\"probs\"|\\x27probs\\x27)\\s*,\\s*(?:object\\s*=\\s*)?fit_ch\\s*,\\s*(?:newdata\\s*=\\s*)?data\\.frame\\s*[(]\\s*age_10\\s*=\\s*c\\s*[(]\\s*0L?\\s*,\\s*2L?\\s*[)]\\s*[)]|newdata\\s*=\\s*data\\.frame\\s*[(]\\s*age_10\\s*=\\s*c\\s*[(]\\s*0L?\\s*,\\s*2L?\\s*[)]\\s*[)]\\s*,\\s*(?:object\\s*=\\s*)?fit_ch\\s*,\\s*type\\s*=\\s*(?:\"probs\"|\\x27probs\\x27)|newdata\\s*=\\s*data\\.frame\\s*[(]\\s*age_10\\s*=\\s*c\\s*[(]\\s*0L?\\s*,\\s*2L?\\s*[)]\\s*[)]\\s*,\\s*type\\s*=\\s*(?:\"probs\"|\\x27probs\\x27)\\s*,\\s*(?:object\\s*=\\s*)?fit_ch|type\\s*=\\s*(?:\"probs\"|\\x27probs\\x27)\\s*,\\s*newdata\\s*=\\s*data\\.frame\\s*[(]\\s*age_10\\s*=\\s*c\\s*[(]\\s*0L?\\s*,\\s*2L?\\s*[)]\\s*[)]\\s*,\\s*(?:object\\s*=\\s*)?fit_ch)\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:data\\.frame\\s*[(]\\s*age_10\\s*=\\s*c\\s*[(]\\s*0L?\\s*,\\s*2L?\\s*[)]\\s*[)])\\s*[)]|(?:data\\.frame\\s*[(]\\s*age_10\\s*=\\s*c\\s*[(]\\s*0L?\\s*,\\s*2L?\\s*[)]\\s*[)]))(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![ \\t]*;[ \\t]*\\2[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*\\2[ \\t]*(?:<-|=)(?![=]))(?:[ \\t]*;(?:[^#\\n]*;)?[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)pred_ch[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?predict\\s*[(]\\s*(?:(?:object\\s*=\\s*)?fit_ch\\s*,\\s*(?:newdata\\s*=\\s*)?\\2\\s*,\\s*(?:type\\s*=\\s*)?(?:\"probs\"|\\x27probs\\x27)|(?:object\\s*=\\s*)?fit_ch\\s*,\\s*type\\s*=\\s*(?:\"probs\"|\\x27probs\\x27)\\s*,\\s*(?:newdata\\s*=\\s*)?\\2|type\\s*=\\s*(?:\"probs\"|\\x27probs\\x27)\\s*,\\s*(?:object\\s*=\\s*)?fit_ch\\s*,\\s*(?:newdata\\s*=\\s*)?\\2|newdata\\s*=\\s*\\2\\s*,\\s*(?:object\\s*=\\s*)?fit_ch\\s*,\\s*type\\s*=\\s*(?:\"probs\"|\\x27probs\\x27)|newdata\\s*=\\s*\\2\\s*,\\s*type\\s*=\\s*(?:\"probs\"|\\x27probs\\x27)\\s*,\\s*(?:object\\s*=\\s*)?fit_ch|type\\s*=\\s*(?:\"probs\"|\\x27probs\\x27)\\s*,\\s*newdata\\s*=\\s*\\2\\s*,\\s*(?:object\\s*=\\s*)?fit_ch)\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))[\\s\\S]*$", "gate":true, "ok":"Well done. At age_10 = 0 (age 40), text leads at 0.539; by age_10 = 2 (age 60), phone climbs from 0.124 to 0.371 while text drops to 0.310.", "no":"Fit fit_ch with multinom(channel ~ age_10, data = ch_df, trace = FALSE) and predict pred_ch with predict(fit_ch, data.frame(age_10 = c(0, 2)), type = 'probs')."}
+::hint Keep library(nnet) and pass trace = FALSE to multinom().
+::hint In predict(), set newdata to data.frame(age_10 = c(0, 2)) and type = "probs".
+::solution
+```r
+# Fit a multinomial model for follow-up channel and predict probabilities
+library(nnet)
+set.seed(31)
+age_10 <- sample(0:4, 240, replace = TRUE)
+lt <- 0.8 - 0.55 * age_10; lp <- -1.2 + 0.60 * age_10; dn <- 1 + exp(lt) + exp(lp)
+Pc <- cbind(1 / dn, exp(lt) / dn, exp(lp) / dn)
+ch <- apply(Pc, 1, function(pr) sample(c("email", "text", "phone"), 1, prob = pr))
+ch_df <- data.frame(age_10 = age_10, channel = factor(ch, c("email", "text", "phone")))
+
+fit_ch <- multinom(channel ~ age_10, data = ch_df, trace = FALSE)
+pred_ch <- predict(fit_ch, data.frame(age_10 = c(0, 2)), type = "probs")
+round(pred_ch, 3)
+```
+
+=== step === concept
+## Counting Parameters: Parsimony vs Flexibility
+
+Why not use `multinom()` for every multi-category outcome, ordered or not? Start by comparing parameter counts, beginning with Silverlake's 3-category, 1-predictor design:
+
+| Design | `polr()` params | `multinom()` params | Extra slopes |
+|---|---:|---:|---:|
+| 3 categories, 1 predictor | 3 | 4 | 1 |
+| 4 categories, 3 predictors | 6 | 12 | 6 |
+| 5 categories, 4 predictors | 8 | 20 | 12 |
+
+In general, for $K$ categories and $p$ predictors:
+
+- `polr()`: $(K - 1)$ cutoffs + $p$ shared slopes = $(K - 1) + p$ parameters.
+- `multinom()`: $(K - 1)$ intercepts + $(K - 1)p$ separate slopes = $(K - 1)(p + 1)$ parameters.
+
+With **5** ordered tiers and **4** predictors, `multinom()` estimates **12 extra slopes**. On modest clinic samples, unnecessary slopes add noise and wider standard errors, which is why **ordinal parsimony** wins whenever order is real and proportional odds holds.
+
+=== step === concept
+## AIC When Proportional Odds Holds
+
+Because `multinom()` ignores ordering, you can fit it on the *same* ordered factor and compare both models apples-to-apples with `AIC()`. Start with `rehab`, where proportional odds holds:
+
+```r
+# Compare AIC and logLik on rehab (proportional odds holds)
+library(MASS)
+library(nnet)
+set.seed(52)
+sessions <- sample(2:14, 360, replace = TRUE)
+eta <- 0.45 * sessions
+u <- runif(360)
+raw <- ifelse(u < plogis(2.2 - eta), "limited",
+              ifelse(u < plogis(4.8 - eta), "moderate", "full"))
+rehab <- data.frame(sessions = sessions,
+                    tier = factor(raw, c("limited", "moderate", "full"), ordered = TRUE))
+m_ord <- polr(tier ~ sessions, data = rehab, Hess = TRUE)
+m_nom <- multinom(tier ~ sessions, data = rehab, trace = FALSE)
+round(c(polr_AIC = AIC(m_ord), multinom_AIC = AIC(m_nom)), 2)
+#>     polr_AIC multinom_AIC
+#>       630.04       632.17
+round(c(polr_logLik = as.numeric(logLik(m_ord)), multinom_logLik = as.numeric(logLik(m_nom))), 2)
+#>     polr_logLik multinom_logLik
+#>         -312.02         -312.09
+```
+
+`polr()` wins by **2.13** AIC points (**630.04** vs **632.17**). Notice the two non-nested model families achieve virtually the same log-likelihood (**-312.02** vs **-312.09**), so the extra slope adds no meaningful fit gain while paying the `+2` AIC complexity penalty for 1 extra parameter.
+
+=== step === concept
+## AIC When Proportional Odds Breaks
+
+Now run the same apples-to-apples `AIC()` check on `rehab_nonpo`, where the true effect differs sharply across cuts:
+
+```r
+# Compare AIC on rehab_nonpo (proportional odds breaks)
+library(MASS)
+library(nnet)
+set.seed(77)
+sess2 <- sample(2:14, 450, replace = TRUE)
+p_mod <- plogis(-3.2 + 0.65 * sess2)
+p_full <- plogis(-0.5 + 0.02 * sess2)
+raw2 <- ifelse(runif(450) > p_mod, "limited",
+               ifelse(runif(450) < p_full, "full", "moderate"))
+rehab_nonpo <- data.frame(sessions = sess2,
+                          tier = factor(raw2, c("limited", "moderate", "full"), ordered = TRUE))
+m_ord2 <- polr(tier ~ sessions, data = rehab_nonpo, Hess = TRUE)
+m_nom2 <- multinom(tier ~ sessions, data = rehab_nonpo, trace = FALSE)
+round(c(polr_AIC = AIC(m_ord2), multinom_AIC = AIC(m_nom2)), 2)
+#>     polr_AIC multinom_AIC
+#>       829.91       751.16
+```
+
+Here `multinom()` drops AIC from **829.91** to **751.16**, a **78.74**-point win (from unrounded AICs) that easily earns the extra slope.
+
+For truly **unordered** outcomes like `format`, skip `polr()` altogether; no AIC value makes a fake ranking meaningful.
+
+=== step === quiz
+## Check: Order the Modeling Workflow
+
+Put these four categorical modeling steps in the right order.
+
+::reorder {"gate":true, "prompt":"Drag the steps into order from first check to final choice.", "ok":"Clean workflow. Always establish whether the outcome is truly ordered before fitting polr(), then verify proportional odds before keeping it.", "no":"Start with the meaning of the categories, then fit polr() only if they are ordered, verify proportional odds, and make the final model call."}
+- Check whether the categories have a real, defensible order
+- If ordered, fit polr() with Hess = TRUE and inspect zeta and exp(coef)
+- Check proportional odds with separate binary glm() splits and AIC against multinom()
+- Keep polr() when slopes agree and AIC wins; use multinom() for unordered or non-proportional data
+::hint Never jump straight to fitting before checking if the labels have a real rank.
+::hint Testing proportional odds comes after fitting polr() and before choosing the final model.
+
+=== step === quiz
+## Check: Pick the Better Model
+
+A clinic models a 4-tier pain score (`none < mild < moderate < severe`) with 3 predictors on **180** patients. `polr()` uses **6** parameters and gives `AIC = 412`. `multinom()` uses **12** parameters and gives `AIC = 420`. Separate binary splits give closely matching slopes across cuts. Which model should you keep?
+
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Yes. polr() wins by 8 AIC points with half as many parameters, and the matching binary splits back up the proportional-odds assumption.", "no":"Compare both AIC and parameter count alongside the binary split check: extra parameters only help when they match a real difference across cuts."}
+- Keep polr(), because it beats multinom() by 8 AIC points with half the parameters and matching split slopes.
+- Switch to multinom(), because more parameters always improve predictions on new patients.
+- Code the four tiers as 1, 2, 3, 4 and fit ordinary lm().
+::hint Lower AIC is better, and 6 fewer parameters reduces overfitting on n = 180.
+::hint Treating ordered labels as numbers 1 to 4 assumes equal gaps between every pair of tiers.
 
 === step === concept
 ## References
 
-::prose-only a list of citations carries no visualizable concept
+::prose-only the sources are text, not a visual
 
-- [Categorical Data Analysis, 3rd edition](https://doi.org/10.1002/0471249688) - Agresti, A. (2012), Wiley. The standard reference for both the proportional-odds and multinomial logit models.
-- [Generalized Linear Models, 2nd edition](https://doi.org/10.1201/9780203753736) - McCullagh, P. and Nelder, J.A. (1989), Chapman and Hall/CRC. The cumulative-link model for ordinal outcomes, inside the GLM framework.
-- [Modern Applied Statistics with S, 4th edition](https://doi.org/10.1007/978-0-387-21706-2) - Venables, W.N. and Ripley, B.D. (2002), Springer. The source text for the MASS and nnet packages used to fit both models.
-- [`polr()` documentation](https://stat.ethz.ch/R-manual/R-devel/library/MASS/html/polr.html) - MASS package, the function used to fit the proportional-odds model.
-- [`multinom()` documentation](https://stat.ethz.ch/R-manual/R-devel/library/nnet/html/multinom.html) - nnet package, the function used to fit the multinomial logistic model.
+- [UCLA OARC: Ordinal Logistic Regression in R](https://stats.oarc.ucla.edu/r/dae/ordinal-logistic-regression/): worked walkthrough of `polr()`, cutoffs, and proportional odds checks.
+- [UCLA OARC: Multinomial Logistic Regression in R](https://stats.oarc.ucla.edu/r/dae/multinomial-logistic-regression/): worked walkthrough of `multinom()`, relative risk ratios, and predicted probabilities.
+- [CRAN MASS Reference Manual (PDF)](https://cran.r-project.org/web/packages/MASS/MASS.pdf): official documentation for `polr()`.
+- [CRAN nnet Reference Manual (PDF)](https://cran.r-project.org/web/packages/nnet/nnet.pdf): official documentation for `multinom()`.
 
 === step === complete
-## Order, no order, and the model that fits each
+## What You Can Now Do
 
-Relief and treatment looked alike at first, two categorical outcomes on the same 400 patients. But relief carries a real order from none to complete, and treatment does not, and that single difference decided everything that followed.
+You can now separate ordered categories from unordered ones before modeling, fit proportional-odds regression with `polr(..., Hess = TRUE)` using its exact $\zeta_k - \beta x$ sign rule, and check whether one shared slope actually holds via separate binary `glm()` splits and `AIC()`.
 
-An ordinal outcome gets the proportional-odds model: one slope shared across every cutpoint, five parameters here, and a prediction that moves smoothly as severity rises. A nominal outcome gets multinomial logistic regression: its own intercept and slope for every category against a reference, six parameters here, more expensive, but assuming nothing about an order that is not there. And when an outcome only has two categories, there is no order left to assume anything about, so both collapse to the ordinary logistic regression you already know.
-
-Next time a categorical outcome has more than two levels, ask one question first: does it have a real order or not. That answer alone tells you which model to reach for.
+For unordered outcomes or broken proportional odds, you can fit `multinom(..., trace = FALSE)`, interpret relative risk ratios against a chosen reference, and turn predictions into class probabilities with `predict(..., type = "probs")` that always sum to 1.
