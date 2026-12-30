@@ -1,8 +1,8 @@
 ---
 title: "Regression Modeling Strategies Lesson 6: Events Per Variable and Model Calibration"
-description: "A simulated study with a known true model shows bias, coverage and calibration breaking down differently as events per variable falls, and which warns earliest."
-keywords: "events per variable, EPV, logistic regression, sample size, calibration slope, confidence interval coverage, Peduzzi rule, model calibration, overfitting, Wald interval, R"
-mathjax: false
+description: "Learn why rare outcomes limit logistic regression complexity, how to measure calibration-in-the-large and calibration slope in base R, and how heuristic shrinkage calms overconfident risk predictions."
+keywords: "events per variable, EPV logistic regression, calibration slope, calibration in the large, heuristic shrinkage, overfitting binary model"
+mathjax: true
 webr: true
 curriculum_id: "4.70.6"
 post_type: "LESSON"
@@ -14,306 +14,3154 @@ course_landing: "Regression-Modeling-Strategies-Course.html"
 course_next: "Presenting-a-Model-So-It-Survives-Review.html"
 course_prev: "Measuring-How-Optimistic-Your-Model-Is.html"
 lesson_access: "pro"
-catalog_blurb: "Why a model's probabilities can be wrong even when its coefficients look fine."
+catalog_blurb: "Size logistic models by rare events and measure calibration slope."
+target_minutes: "14"
 ---
 {% raw %}
+<!-- lrp:polished:v1 -->
+<style data-lrp="1">
+/* =========================================================================
+   Lesson Reading Pass v1 (deterministic editorial typography & layout layer)
+   No em-dashes, no eyebrows, no 999px pills, no thick AI left stripes.
+   ========================================================================= */
+:root {
+  --lrp-ink: #0f172a;
+  --lrp-body: #273244;
+  --lrp-mut: #556377;
+  --lrp-faint: #7b889c;
+  --lrp-line: #dce4ee;
+  --lrp-line-soft: #e8eef5;
+  --lrp-surface: #ffffff;
+  --lrp-tint: #f5f9f7;
+  --lrp-tint-line: #d4e4dc;
+  --lrp-accent: #166b48;
+  --lrp-accent-soft: #e6f3ec;
+  --lrp-bad: #b43c2f;
+  --lrp-code-bg: #f1f5f9;
+  --lrp-code-line: #d8e2ec;
+  --lrp-prose-size: 16.5px;
+  /* Mechanical keycap tokens (pressed-out vs pressed-in) */
+  --lrp-key-top: #ffffff;
+  --lrp-key-bot: #f3f6fa;
+  --lrp-key-hover-bot: #eaeff5;
+  --lrp-key-border: #c9d4e2;
+  --lrp-key-lip: #b4c1d2;
+  --lrp-key-bezel: #e6ecf3;
+  --lrp-key-on-top: #deefe7;
+  --lrp-key-on-bot: #eaf7f0;
+  --lrp-key-on-border: #1b7350;
+  --lrp-key-on-ink: #0d281f;
+  --lrp-rail-bg: #f6f8fb;
+}
+html.dark {
+  --lrp-ink: #f1f5f9;
+  --lrp-body: #cfd8e3;
+  --lrp-mut: #94a3b8;
+  --lrp-faint: #74849a;
+  --lrp-line: #283344;
+  --lrp-line-soft: #1f2937;
+  --lrp-surface: #141b26;
+  --lrp-tint: #13221c;
+  --lrp-tint-line: #214335;
+  --lrp-accent: #4ade80;
+  --lrp-accent-soft: rgba(52, 211, 153, .14);
+  --lrp-bad: #f87171;
+  --lrp-code-bg: #1c2635;
+  --lrp-code-line: #2e3b4e;
+  --lrp-key-top: #1d2636;
+  --lrp-key-bot: #161e2b;
+  --lrp-key-hover-bot: #1b2535;
+  --lrp-key-border: #334155;
+  --lrp-key-lip: #0b1018;
+  --lrp-key-bezel: #0f1622;
+  --lrp-key-on-top: #102a20;
+  --lrp-key-on-bot: #153529;
+  --lrp-key-on-border: #34d399;
+  --lrp-key-on-ink: #bbf7d0;
+  --lrp-rail-bg: #0f1520;
+}
+
+/* Text size scale driven by Comfort Bar */
+.lm-app[data-lrp-size="sm"] { --lrp-prose-size: 15.5px; }
+.lm-app[data-lrp-size="md"] { --lrp-prose-size: 16.5px; }
+.lm-app[data-lrp-size="lg"] { --lrp-prose-size: 18px; }
+
+/* ---- 0. Architectural Top Chrome (Deduplicated Breadcrumb + Unified Telemetry Rail + Mechanical Keys) ---- */
+.lm-app .lm-top {
+  height: 50px;
+  padding: 0 20px;
+  gap: 10px;
+  background: var(--lrp-surface);
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lm-app .lm-popover { top: 48px; }
+
+/* Back key: matte slate mechanical keycap so it anchors left edge cleanly */
+.lm-app .lm-exit {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 29px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #f4f7fa 0%, #e7edf4 100%);
+  border: 1px solid #c5d1df;
+  border-bottom-color: #aebcce;
+  color: #334155;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 2px 0 #aebcce, 0 3px 5px -2px rgba(15, 23, 42, .12);
+  transform: translateY(-1px);
+  transition: transform 70ms cubic-bezier(.2, .8, .2, 1), box-shadow 70ms cubic-bezier(.2, .8, .2, 1), border-color .12s, color .12s;
+}
+html.dark .lm-app .lm-exit {
+  background: linear-gradient(180deg, #1f2a3c 0%, #17202e 100%);
+  border-color: #334155;
+  border-bottom-color: #0b1018;
+  color: #cbd5e1;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 2px 0 #0b1018;
+}
+.lm-app .lm-exit svg { width: 15px; height: 15px; flex: none; }
+.lm-app .lm-exit:hover {
+  color: #0d281f;
+  border-color: #94a3b8;
+  background: linear-gradient(180deg, #f8fafc 0%, #dfe7f0 100%);
+}
+html.dark .lm-app .lm-exit:hover { color: #f8fafc; }
+.lm-app .lm-exit:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 3px rgba(15, 23, 42, .16), 0 0 0 #aebcce;
+}
+
+/* Breadcrumb: priority-truncating flex trail so current lesson title stays visible */
+.lm-app .lm-title {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--lrp-ink);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.lm-app .lm-title.lm-crumbs a {
+  flex: 0 2 auto;
+  min-width: 0;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--lrp-mut);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color .12s, border-color .12s;
+}
+.lm-app .lm-title.lm-crumbs a:hover,
+.lm-app .lm-title.lm-crumbs a:focus {
+  color: var(--lrp-ink);
+  border-bottom-color: var(--lrp-mut);
+}
+.lm-app .lm-title.lm-crumbs a.lrp-crumb-root {
+  flex: none;
+  max-width: none;
+}
+.lm-app .lm-title.lm-crumbs a.lrp-crumb-track {
+  max-width: 150px;
+  flex: 0 3 auto;
+}
+.lm-app .lm-title .lm-sep {
+  flex: none;
+  color: #cbd5e1;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 400;
+  user-select: none;
+}
+html.dark .lm-app .lm-title .lm-sep { color: #3d4d63; }
+.lm-app .lm-title .lm-crumb-cur {
+  flex: 0 1 auto;
+  min-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--lrp-ink);
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+.lm-app .lm-title .lm-crumb-les.lrp-les-idx {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--lrp-line);
+  background: var(--lrp-rail-bg);
+  color: var(--lrp-mut);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  margin-left: 2px;
+}
+
+/* Right cluster: single unified Swiss-instrument telemetry bar + unboxed quiet utility icons */
+.lm-app .lm-top-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.lm-app .lm-meta-bar {
+  display: inline-flex;
+  align-items: stretch;
+  height: 32px;
+  gap: 0;
+  padding: 0;
+  background: var(--lrp-surface);
+  border: 1px solid #cdd7e3;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  overflow: hidden;
+}
+html.dark .lm-app .lm-meta-bar {
+  border-color: #2f3d52;
+  box-shadow: none;
+}
+.lm-app .lm-meta-bar > .lm-meta-sep { display: none; }
+
+/* Order: Timer (single Deep Forest anchor) -> Progress -> XP -> Daily Goal (one uniform crisp white surface) */
+.lm-app .lm-meta-bar > .lm-timer {
+  order: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  background: #0d281f;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .01em;
+  color: #ffffff;
+  border-right: 1px solid #163d2f;
+}
+html.dark .lm-app .lm-meta-bar > .lm-timer {
+  background: #0b231b;
+  border-right-color: #1f4c3c;
+}
+.lm-app .lm-timer svg {
+  width: 14.5px;
+  height: 14.5px;
+  color: #6ee7b7;
+  stroke-width: 2.1;
+  flex: none;
+}
+
+.lm-app .lm-meta-bar > .lm-stepn {
+  order: 2;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  padding: 0 11px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  color: var(--lrp-mut);
+  border-right: 1px solid var(--lrp-line-soft);
+}
+.lm-app .lm-meta-bar > .lm-stepn::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2.5px;
+  width: var(--lrp-comp-w, 0%);
+  background: var(--lrp-accent);
+  transition: width .28s cubic-bezier(.22, 1, .36, 1);
+}
+.lm-app .lm-stepn .lm-stepw { display: none; }
+.lm-app .lm-stepn .lrp-comp-pct {
+  color: var(--lrp-accent);
+  font-weight: 700;
+}
+.lm-app .lm-stepn .lrp-comp-dot {
+  color: #cbd5e1;
+  font-weight: 400;
+  margin: 0 5px;
+}
+html.dark .lm-app .lm-stepn .lrp-comp-dot { color: #475569; }
+.lm-app .lm-stepn b.lm-cur { color: var(--lrp-ink); font-weight: 650; margin-right: 1px; }
+
+/* Cell 3: Clean neutral XP readout (same surface, no pastel shading, no AI tell) */
+.lm-app .lm-meta-bar > .lm-xp-cluster {
+  order: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 11px;
+  background: transparent;
+  border-right: 1px solid var(--lrp-line-soft);
+}
+.lm-app .lm-xp-chip {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-mut);
+}
+.lm-app .lm-xp-chip b { color: var(--lrp-ink); font-weight: 650; }
+.lm-app .lm-xp-chip .lm-xp-unit { font-size: 11px; font-weight: 500; color: var(--lrp-faint); letter-spacing: .02em; margin-left: 3px; }
+.lm-app .lm-xp-chip.has-xp,
+.lm-app .lm-xp-chip.has-xp b { color: var(--lrp-accent); }
+.lm-app .lm-xp-chip.has-xp .lm-xp-unit { color: color-mix(in srgb, var(--lrp-accent) 76%, var(--lrp-mut)); }
+.lm-app .lm-xp-cluster .lm-combo-badge,
+.lm-app .lm-xp-cluster .lm-shield-badge {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  padding: 0 0 0 8px;
+  margin-left: 4px;
+  border: 0;
+  border-left: 1px solid var(--lrp-line-soft);
+  border-radius: 0;
+  background: transparent;
+  color: var(--lrp-ink);
+}
+.lm-app .lm-xp-cluster .lm-combo-badge.hot {
+  background: transparent;
+  border-color: var(--lrp-line-soft);
+  color: var(--lrp-accent);
+  font-weight: 650;
+}
+.lm-app .lm-xp-cluster .lm-shield-badge {
+  color: var(--lrp-mut);
+  font-weight: 500;
+}
+html.dark .lm-app .lm-xp-cluster .lm-combo-badge { color: #e2e8f0; border-left-color: rgba(255, 255, 255, .12); }
+html.dark .lm-app .lm-xp-cluster .lm-combo-badge.hot { color: #5eead4; }
+html.dark .lm-app .lm-xp-cluster .lm-shield-badge { color: #94a3b8; border-left-color: rgba(255, 255, 255, .12); }
+
+/* Cell 4: Clean unified Daily XP goal ring */
+.lm-app .lm-meta-bar > .lm-ring-btn {
+  order: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 11px 0 10px;
+  border: 0;
+  border-radius: 0 5px 5px 0;
+  background: transparent;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  color: var(--lrp-mut);
+  transition: background-color .12s, color .12s;
+}
+.lm-app .lm-meta-bar > .lm-ring-btn:hover,
+.lm-app .lm-meta-bar > .lm-ring-btn.active {
+  background: #f3f6fa;
+  border-color: transparent;
+  color: var(--lrp-ink);
+}
+html.dark .lm-app .lm-meta-bar > .lm-ring-btn:hover,
+html.dark .lm-app .lm-meta-bar > .lm-ring-btn.active {
+  background: rgba(255, 255, 255, .07);
+  color: #f8fafc;
+}
+.lm-app .lm-ring-svg { width: 17px; height: 17px; }
+.lm-app .lm-ring-svg circle:first-child { stroke: #d3dce6; }
+html.dark .lm-app .lm-ring-svg circle:first-child { stroke: #334155; }
+.lm-app .lm-ring-txt { display: inline-flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; }
+.lm-app .lrp-ring-lbl { font-size: 11.5px; color: var(--lrp-faint); font-weight: 500; }
+.lm-app .lm-ring-txt b { font-family: "IBM Plex Sans", system-ui, sans-serif; font-size: 12.5px; font-weight: 650; color: var(--lrp-ink); }
+
+/* Remove Today's 3 Mini-Quests button & popover (not needed in lesson top bar) */
+.lm-app .lm-quest-btn,
+.lm-app .lm-quest-pop { display: none !important; }
+
+/* Unboxed quiet utility toggles (Sound + Fullscreen): zero white-box clutter at rest, Deep Forest press when active */
+.lm-app .lrp-util-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.lm-app .lrp-util-grp > .lm-sound,
+.lm-app .lrp-util-grp > .lm-fs {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #475569;
+  box-shadow: none;
+  transform: none;
+  transition: background-color .12s, color .12s, border-color .12s, transform 70ms ease;
+}
+html.dark .lm-app .lrp-util-grp > .lm-sound,
+html.dark .lm-app .lrp-util-grp > .lm-fs { color: #94a3b8; }
+.lm-app .lrp-util-grp > .lm-sound:hover,
+.lm-app .lrp-util-grp > .lm-fs:hover {
+  background: #eef2f6;
+  border-color: #d5dee8;
+  color: #0d281f;
+}
+html.dark .lm-app .lrp-util-grp > .lm-sound:hover,
+html.dark .lm-app .lrp-util-grp > .lm-fs:hover {
+  background: #1d2738;
+  border-color: #334155;
+  color: #f8fafc;
+}
+.lm-app .lrp-util-grp > .lm-sound:active,
+.lm-app .lrp-util-grp > .lm-fs:active,
+.lm-app .lrp-util-grp > .lm-sound.is-muted,
+.lm-app .lrp-util-grp > .lm-fs.is-fs {
+  transform: translateY(1px);
+  background: #0d281f;
+  border-color: #0d281f;
+  color: #ffffff;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .28);
+}
+html.dark .lm-app .lrp-util-grp > .lm-sound.is-muted,
+html.dark .lm-app .lrp-util-grp > .lm-fs.is-fs {
+  background: #166b48;
+  border-color: #34d399;
+  color: #ffffff;
+}
+.lm-app .lrp-util-grp svg { width: 15px; height: 15px; }
+
+/* Remove redundant Get certified CTA in lesson top bar (Upgrade lives directly above in site navbar & rail) */
+.lm-app .lm-top .lm-cert { display: none !important; }
+
+/* Left-rail Course Certificate crisp monochrome stroke icon (matches rail line-icon system) */
+.lm-app .lm-rail-cert {
+  gap: 10px;
+  padding: 13px 2px 6px;
+}
+.lm-app .lm-rc-seal {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  color: #d9bc72;
+}
+.lm-app .lm-rc-seal svg {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+.lm-app .lm-rail-cert:hover .lm-rc-seal {
+  color: #f0d794;
+}
+.lm-app .lm-rc-body b { font-size: 13px; letter-spacing: -.005em; }
+.lm-app .lm-rc-body span { font-size: 11.5px; color: #9ec0b2; }
+
+/* Responsive top-chrome shedding (never clips telemetry or overflows right edge) */
+@media (max-width: 1260px) {
+  .lm-app .lrp-ring-lbl { display: none; }
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-root,
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-root + .lm-sep { display: none; }
+}
+@media (max-width: 1080px) {
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-track,
+  .lm-app .lm-title.lm-crumbs a.lrp-crumb-track + .lm-sep { display: none; }
+}
+@media (max-width: 940px) {
+  .lm-app .lm-top { padding: 0 14px; gap: 8px; }
+  .lm-app .lm-ring-txt { display: none; }
+}
+@media (max-width: 860px) {
+  .lm-app .lm-title.lm-crumbs a,
+  .lm-app .lm-title.lm-crumbs .lm-sep { display: none; }
+}
+@media (max-width: 680px) {
+  .lm-app .lm-meta-bar > .lm-timer { display: none; }
+  .lm-app .lm-meta-bar > .lm-stepn,
+  .lm-app .lm-meta-bar > .lm-xp-cluster { padding: 0 8px; }
+  .lm-app .lm-quest-btn .lm-q-count { display: none; }
+  .lm-app .lm-fs { display: none; }
+}
+@media (max-width: 480px) {
+  .lm-app .lm-top { padding: 0 10px; gap: 6px; }
+  .lm-app .lm-title { display: none; }
+  .lm-app .lm-meta-bar > .lm-ring-btn { padding: 0 6px; }
+}
+
+/* ---- 1. Unified Reading Column: prose, code, tables, and cards share one crisp 780px rail ---- */
+.lm-stage .lesson-step {
+  max-width: 780px;
+  padding: 16px 32px 72px;
+}
+.lm-stage .lesson-step > h2 {
+  max-width: none;
+  font-size: clamp(24px, 3vw, 31px);
+  line-height: 1.18;
+  letter-spacing: -.018em;
+  margin: 0 0 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lm-stage .lesson-step[data-step-type="complete"] > h2 {
+  max-width: none;
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.lm-stage .lesson-step > p,
+.lm-stage .lesson-step > ul.lrp-list,
+.lm-stage .lesson-step > ol.lrp-ol {
+  max-width: none;
+  font-size: var(--lrp-prose-size);
+  line-height: 1.68;
+  color: var(--lrp-body);
+}
+.lm-stage .lesson-step > p { margin: 13px 0 0; }
+.lm-stage .lesson-step > p.lrp-lead {
+  font-size: calc(var(--lrp-prose-size) + 0.6px);
+  color: var(--lrp-ink);
+  margin-top: 2px;
+}
+
+/* Action cue paired directly above code/widget/diagram (block flow so inline <code> never splits into flex columns) */
+.lm-stage .lesson-step > p.lrp-cue {
+  position: relative;
+  max-width: none;
+  margin: 18px 0 -8px;
+  padding: 6px 0 6px 20px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--lrp-mut);
+}
+.lm-stage .lesson-step > p.lrp-cue::before {
+  content: "\2192";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  color: var(--lrp-accent);
+  font-weight: 700;
+}
+
+/* Editorial takeaway band right after visual/code/table (aligned to exact same full column width) */
+.lrp-takeaway {
+  max-width: none;
+  margin: 20px 0 0;
+  padding: 15px 18px;
+  background: var(--lrp-tint);
+  border-top: 1px solid var(--lrp-tint-line);
+  border-bottom: 1px solid var(--lrp-tint-line);
+  border-radius: 4px;
+}
+.lrp-takeaway p {
+  margin: 0;
+  font-size: calc(var(--lrp-prose-size) - 0.5px);
+  line-height: 1.62;
+  color: var(--lrp-ink);
+}
+.lrp-takeaway p + p { margin-top: 10px; }
+.lrp-takeaway strong { color: var(--lrp-accent); font-weight: 650; }
+
+/* Quiet editorial footnote / side-note */
+.lm-stage .lesson-step > p.lrp-note {
+  max-width: none;
+  margin: 14px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--lrp-line);
+  font-size: 13.8px;
+  line-height: 1.58;
+  color: var(--lrp-mut);
+}
+
+/* ---- 2. Grouped Chapter + Check Milestone Progress Bar (replaces 27-40 dash clutter) ---- */
+.lm-main.lrp-has-journey > .lm-segs { display: none !important; }
+.lrp-journey {
+  flex: none;
+  background: var(--lrp-surface);
+  border-bottom: 1px solid var(--lrp-line);
+}
+.lrp-journey.lm-gated { visibility: hidden; }
+.lrp-journey-inner {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 11px 32px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.lrp-j-track {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  height: 6px;
+  border-radius: 3px;
+  background: #e2e8f0;
+  overflow: hidden;
+  min-width: 24px;
+}
+html.dark .lrp-j-track { background: #263244; }
+.lrp-j-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  background: var(--lrp-accent);
+  border-radius: 3px;
+  transition: width .28s cubic-bezier(.22, 1, .36, 1);
+  pointer-events: none;
+}
+.lrp-j-seg {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  cursor: default;
+}
+.lrp-j-seg + .lrp-j-seg::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, .55);
+  pointer-events: none;
+}
+html.dark .lrp-j-seg + .lrp-j-seg::before { background: rgba(15, 23, 42, .5); }
+.lrp-j-seg.is-jumpable { cursor: pointer; }
+.lrp-j-seg.is-jumpable:hover { background: rgba(15, 23, 42, .08); }
+.lrp-j-track.is-active {
+  box-shadow: 0 0 0 2px var(--lrp-accent-soft);
+}
+
+.lrp-j-check {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1.5px solid #cbd5e1;
+  background: var(--lrp-surface);
+  color: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+  transition: border-color .16s, background-color .16s, box-shadow .16s, color .16s;
+}
+html.dark .lrp-j-check { border-color: #3b4b63; }
+.lrp-j-check svg { width: 10px; height: 10px; display: block; }
+.lrp-j-check.is-jumpable { cursor: pointer; }
+.lrp-j-check.is-cur {
+  border-color: var(--lrp-accent);
+  background: var(--lrp-accent-soft);
+  box-shadow: 0 0 0 3px var(--lrp-accent-soft);
+}
+.lrp-j-check.is-solved,
+.lrp-j-check.is-done {
+  border-color: var(--lrp-accent);
+  background: var(--lrp-accent);
+  color: #ffffff;
+}
+.lrp-j-check.is-cur.is-solved {
+  box-shadow: 0 0 0 3px var(--lrp-accent-soft);
+}
+.lrp-j-tip {
+  position: fixed;
+  z-index: 120;
+  display: none;
+  pointer-events: none;
+  padding: 5px 10px;
+  border-radius: 5px;
+  background: #0f172a;
+  color: #f8fafc;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 8px 20px -8px rgba(15, 23, 42, .45);
+}
+
+/* Hide legacy v1 eyebrows (replaced by clean grouped progress indicator) */
+.lm-stage .lesson-step > .lesson-step-eyebrow { display: none; }
+
+/* Hide Comfort Bar on paywall/account gates and completion celebration screen */
+.lm-stage.lm-gatelock > .lrp-comfort-bar,
+.lm-stage.lm-gate-checking > .lrp-comfort-bar,
+.lrp-comfort-bar[hidden] { display: none !important; }
+
+/* ---- 2b. Fixed-Position Reading Comfort Bar (3D Mechanical Keycap Controls, exact 780px alignment) ---- */
+.lrp-comfort-bar {
+  max-width: 780px;
+  margin: 14px auto 0;
+  padding: 0 32px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  overflow: visible;
+}
+.lrp-cb-left {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--lrp-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lrp-cb-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Recessed matte switch tray housing Focus pace & Split code (matches A-/A/A+ & utility bezel) */
+.lrp-cb-tray {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border: 1px solid var(--lrp-key-border);
+  border-radius: 7px;
+  background: var(--lrp-key-bezel);
+  box-shadow: inset 0 1.5px 3px rgba(15, 23, 42, .11);
+}
+html.dark .lrp-cb-tray { box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, .45); }
+
+/* Tactile mechanical keycap: proud & raised when off, sunk flush into the bezel when latched on */
+.lrp-cb-btn {
+  position: relative;
+  appearance: none;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  color: #334155;
+  border: 1px solid var(--lrp-key-border);
+  border-bottom-color: var(--lrp-key-lip);
+  border-radius: 5px;
+  padding: 4px 10px 4px 8px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .95),
+    0 2px 0 var(--lrp-key-lip),
+    0 3px 5px -2px rgba(15, 23, 42, .14);
+  transform: translateY(-0.5px);
+  transition:
+    transform 70ms cubic-bezier(.2, .8, .2, 1),
+    box-shadow 70ms cubic-bezier(.2, .8, .2, 1),
+    background-color 110ms ease,
+    border-color 110ms ease,
+    color 110ms ease;
+}
+html.dark .lrp-cb-btn {
+  color: var(--lrp-body);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .07),
+    0 2px 0 var(--lrp-key-lip),
+    0 3px 6px -2px rgba(0, 0, 0, .45);
+}
+.lrp-cb-btn svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: #64748b;
+  transition: color 110ms ease;
+}
+html.dark .lrp-cb-btn svg { color: var(--lrp-faint); }
+
+.lrp-cb-btn:hover {
+  border-color: #94a3b8;
+  border-bottom-color: #7c8b9e;
+  color: var(--lrp-ink);
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-hover-bot) 100%);
+}
+.lrp-cb-btn:hover svg { color: var(--lrp-ink); }
+.lrp-cb-btn:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 2px 4px rgba(15, 23, 42, .18),
+    0 0 0 var(--lrp-key-lip);
+}
+.lrp-cb-btn:focus:not(:focus-visible),
+.lrp-cb-grp button:focus:not(:focus-visible) { outline: none; }
+
+/* Latched pressed-in mechanical state: deep physical recess, zero colored LED dots */
+.lrp-cb-btn.is-on {
+  background: linear-gradient(180deg, var(--lrp-key-on-top) 0%, var(--lrp-key-on-bot) 100%);
+  border-color: var(--lrp-key-on-border);
+  border-top-color: color-mix(in srgb, var(--lrp-key-on-border) 82%, #000);
+  color: var(--lrp-key-on-ink);
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 2px 4px rgba(13, 40, 31, .24),
+    inset 0 1px 1.5px rgba(13, 40, 31, .16),
+    0 0 0 var(--lrp-key-lip);
+}
+html.dark .lrp-cb-btn.is-on {
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, .58),
+    0 0 0 var(--lrp-key-lip);
+}
+.lrp-cb-btn.is-on svg { color: var(--lrp-key-on-border); }
+
+/* Segmented 3-key tactile rocker inside recessed aluminum bezel (A- | A | A+) */
+.lrp-cb-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--lrp-key-border);
+  border-radius: 7px;
+  background: var(--lrp-key-bezel);
+  box-shadow: inset 0 1.5px 3px rgba(15, 23, 42, .11);
+}
+html.dark .lrp-cb-grp { box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, .45); }
+.lrp-cb-grp button {
+  appearance: none;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  border: 1px solid var(--lrp-key-border);
+  border-bottom-color: var(--lrp-key-lip);
+  border-radius: 5px;
+  color: var(--lrp-mut);
+  padding: 3.5px 8px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  min-width: 29px;
+  text-align: center;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .9),
+    0 1.5px 0 var(--lrp-key-lip),
+    0 2px 3px rgba(15, 23, 42, .09);
+  transform: translateY(-0.5px);
+  transition:
+    transform 70ms cubic-bezier(.2, .8, .2, 1),
+    box-shadow 70ms cubic-bezier(.2, .8, .2, 1),
+    color 100ms ease,
+    border-color 100ms ease;
+}
+html.dark .lrp-cb-grp button {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 1.5px 0 var(--lrp-key-lip);
+}
+.lrp-cb-grp button:hover {
+  color: var(--lrp-ink);
+  border-color: #94a3b8;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-hover-bot) 100%);
+}
+.lrp-cb-grp button:active,
+.lrp-cb-grp button.is-on {
+  transform: translateY(1px);
+  background: linear-gradient(180deg, var(--lrp-key-on-top) 0%, var(--lrp-key-on-bot) 100%);
+  border-color: var(--lrp-key-on-border);
+  color: var(--lrp-key-on-ink);
+  box-shadow:
+    inset 0 2px 4px rgba(13, 40, 31, .22),
+    inset 0 1px 1px rgba(13, 40, 31, .14),
+    0 0 0 var(--lrp-key-lip);
+}
+html.dark .lrp-cb-grp button.is-on {
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .55);
+}
+.lrp-cb-wide { display: none; }
+@media (min-width: 1180px) { .lrp-cb-wide { display: inline-flex; } }
+@media (max-width: 680px) {
+  .lrp-journey-inner { padding: 9px 18px; gap: 4px; }
+  .lrp-j-track { min-width: 10px; height: 5px; }
+  .lrp-j-check { width: 11px; height: 11px; border-radius: 3px; border-width: 1.3px; }
+  .lrp-j-check svg { width: 7px; height: 7px; }
+  .lrp-comfort-bar { padding: 0 18px 4px; justify-content: flex-end; }
+  .lrp-cb-left { display: none; }
+}
+
+/* ---- 3. Smart 3-Way Inline Code Tokens (zero grey ransom note) ---- */
+.lm-stage .lesson-step code.lrp-num {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: .96em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--lrp-ink);
+  padding: 0 1px !important;
+  border-radius: 0;
+}
+.lm-stage .lesson-step code.lrp-sym {
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-style: italic;
+  font-size: 1.03em;
+  font-weight: 600;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--lrp-ink);
+  padding: 0 2px !important;
+  border-radius: 0;
+}
+.lm-stage .lesson-step code.lrp-math {
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: .98em;
+  font-variant-numeric: tabular-nums;
+  background: transparent !important;
+  color: var(--lrp-ink);
+  border: 0 !important;
+  padding: 0 2px !important;
+  border-radius: 0;
+}
+.lm-stage .lesson-step code.lrp-math sup { font-size: .72em; line-height: 0; vertical-align: super; }
+.lm-stage .lesson-step code.lrp-r {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: .83em;
+  background: var(--lrp-code-bg) !important;
+  color: var(--lrp-ink);
+  border: 1px solid var(--lrp-code-line);
+  padding: 1px 5px !important;
+  border-radius: 4px;
+}
+
+/* ---- 4. Cover Slide Unified Editorial Sheet (seamless text wrap around illustration) ---- */
+.lm-stage .lesson-step.lrp-step-cover > h2 {
+  max-width: none;
+  font-size: clamp(28px, 3.6vw, 37px);
+  border-bottom: 0;
+  padding-bottom: 0;
+  margin-bottom: 16px;
+}
+.lrp-cover-sheet {
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 10px;
+  padding: 26px 30px 28px;
+  box-shadow: 0 8px 24px -20px rgba(15, 23, 42, .18);
+}
+@media (min-width: 1120px) {
+  .lrp-cover-sheet {
+    margin-left: -31px;
+    margin-right: -31px;
+  }
+}
+.lrp-cover-body {
+  display: flow-root;
+}
+.lrp-cover-art {
+  float: right;
+  width: 224px;
+  margin: 0 0 14px 28px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.lrp-cover-art img.lesson-scene-img {
+  float: none !important;
+  margin: 0 auto !important;
+  width: auto !important;
+  max-width: 100% !important;
+  max-height: 224px !important;
+  height: auto !important;
+  object-fit: contain;
+  mix-blend-mode: normal !important;
+  display: block;
+}
+.lrp-cover-body p {
+  margin: 12px 0 0;
+  font-size: var(--lrp-prose-size);
+  line-height: 1.66;
+  color: var(--lrp-body);
+}
+.lrp-cover-body p.lrp-cover-lead {
+  margin-top: 0;
+  margin-bottom: 16px;
+  font-size: calc(var(--lrp-prose-size) + 2px);
+  line-height: 1.56;
+  color: var(--lrp-ink);
+  font-weight: 500;
+}
+.lrp-cover-body .lrp-cover-num {
+  font-weight: 600;
+  color: var(--lrp-ink);
+  font-variant-numeric: tabular-nums;
+}
+/* Quiet inline typographic closing question directly on the white sheet (zero colored box) */
+.lrp-cover-body p.lrp-drive-q {
+  clear: both;
+  position: relative;
+  margin: 22px 0 0;
+  padding-top: 18px;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: 18.5px;
+  line-height: 1.48;
+  font-weight: 600;
+  color: var(--lrp-ink);
+  max-width: 58ch;
+}
+.lrp-cover-body p.lrp-drive-q::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 1.5px;
+  background: var(--lrp-accent);
+  opacity: .55;
+}
+@media (max-width: 640px) {
+  .lrp-cover-sheet { padding: 20px 20px 22px; }
+  .lrp-cover-art {
+    float: none;
+    width: 156px;
+    margin: 0 auto 16px;
+  }
+  .lrp-cover-body p.lrp-drive-q { font-size: 16.5px; margin-top: 18px; padding-top: 14px; }
+}
+
+/* ---- 5. Mathematical Equation & Derivation Plates ---- */
+.lrp-eq-plate {
+  margin: 18px 0;
+  padding: 20px 24px;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.lrp-eq-center {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: 18px;
+  color: var(--lrp-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lrp-eq-line { display: inline; white-space: nowrap; }
+.lrp-eq-fracline { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
+.lrp-eq-lhs { font-style: italic; font-weight: 600; }
+.lrp-eq-op, .lrp-eq-cont-op { color: var(--lrp-mut); font-style: normal; padding: 0 2px; }
+.lrp-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  line-height: 1.3;
+}
+.lrp-frac-num {
+  padding: 0 8px 4px;
+  border-bottom: 1.5px solid var(--lrp-ink);
+}
+.lrp-frac-den { padding: 4px 8px 0; }
+.lrp-eq-plate sup { font-size: .72em; line-height: 0; vertical-align: super; }
+
+.lrp-eq-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: "IBM Plex Serif", Georgia, serif;
+  font-size: 16.5px;
+  color: var(--lrp-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lrp-eq-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 8px;
+  border-radius: 5px;
+}
+.lrp-eq-idx {
+  flex: none;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lrp-faint);
+  width: 20px;
+}
+.lrp-eq-expr { display: inline-flex; align-items: center; gap: 6px; }
+.lrp-eq-row.lrp-eq-result {
+  background: var(--lrp-tint);
+  border: 1px solid var(--lrp-tint-line);
+  padding: 8px 12px;
+  margin-top: 2px;
+  font-weight: 600;
+}
+.lrp-eq-row.lrp-eq-result .lrp-eq-idx { color: var(--lrp-accent); }
+.lrp-eq-gap { height: 1px; background: var(--lrp-line-soft); margin: 4px 0; }
+.lrp-eq-note {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--lrp-mut);
+  padding: 2px 8px;
+}
+.lrp-eq-arrow-row {
+  display: grid;
+  grid-template-columns: 78px 20px 1fr;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 8px 2px 24px;
+  font-size: 15px;
+}
+.lrp-eq-ar-l { font-family: "IBM Plex Sans", sans-serif; font-size: 13px; font-weight: 600; color: var(--lrp-mut); text-align: right; }
+.lrp-eq-ar-sym { color: var(--lrp-accent); text-align: center; }
+
+/* ---- 6. Editorial Data Tables + Spark-Bars ---- */
+.lrp-table-wrap {
+  margin: 18px 0;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.lrp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+  line-height: 1.48;
+  color: var(--lrp-body);
+}
+.lrp-table thead th {
+  text-align: left;
+  padding: 11px 14px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--lrp-mut);
+  border-bottom: 1.5px solid var(--lrp-line);
+  background: #f8fafc;
+  white-space: nowrap;
+}
+html.dark .lrp-table thead th { background: #101722; }
+.lrp-table tbody td {
+  padding: 11px 14px;
+  border-top: 1px solid var(--lrp-line-soft);
+  vertical-align: top;
+}
+.lrp-table tbody tr:first-child td { border-top: 0; }
+.lrp-table tbody tr:hover td { background: rgba(22, 107, 72, .03); }
+.lrp-table .lrp-num-col {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lrp-table .lrp-key-col { font-weight: 600; color: var(--lrp-ink); white-space: nowrap; }
+.lrp-table .lrp-stage-col {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--lrp-accent);
+  width: 44px;
+}
+.lrp-table tr.lrp-row-summary td {
+  border-top: 1.5px solid var(--lrp-tint-line);
+  background: var(--lrp-tint);
+  font-weight: 600;
+  color: var(--lrp-ink);
+}
+.lrp-table .lrp-status-ok { color: var(--lrp-accent); font-weight: 600; }
+.lrp-table .lrp-status-bad { color: var(--lrp-bad); font-weight: 600; }
+
+.lrp-bar-cell { min-width: 118px; }
+.lrp-cell-bar {
+  margin-top: 5px;
+  height: 4px;
+  width: 100%;
+  background: var(--lrp-line-soft);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.lrp-num-col .lrp-cell-bar {
+  max-width: 132px;
+  margin-left: auto;
+}
+.lrp-cell-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--lrp-accent);
+  border-radius: 2px;
+}
+.lrp-cell-bar-fill.is-before { background: #94a3b8; }
+.lrp-cell-bar-fill.is-after { background: var(--lrp-accent); }
+
+/* ---- 7. Structured Lists -> Comparison Cards / Spec Strip / Refs ---- */
+.lrp-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0;
+}
+.lrp-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+@media (max-width: 680px) {
+  .lrp-compare-grid, .lrp-spec-grid { grid-template-columns: 1fr; }
+}
+.lrp-card {
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lrp-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--lrp-line-soft);
+}
+.lrp-card-num {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--lrp-accent);
+}
+.lrp-card-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--lrp-ink);
+  letter-spacing: -.01em;
+}
+.lrp-card-body {
+  font-size: 14.8px;
+  line-height: 1.58;
+  color: var(--lrp-body);
+}
+.lrp-card-body::first-letter { text-transform: uppercase; }
+
+/* Numbered editorial rail (plain 1. 2. 3., zero 01/02 AI tells) */
+.lesson-step ol.lrp-ol {
+  list-style: none;
+  padding-left: 0;
+  counter-reset: lrp-ol-c;
+  margin: 16px 0;
+}
+.lesson-step ol.lrp-ol > li {
+  counter-increment: lrp-ol-c;
+  position: relative;
+  padding: 10px 0 10px 28px;
+  border-top: 1px solid var(--lrp-line-soft);
+  margin: 0;
+}
+.lesson-step ol.lrp-ol > li:first-child { border-top: 0; }
+.lesson-step ol.lrp-ol > li::before {
+  content: counter(lrp-ol-c) ".";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-accent);
+}
+
+/* Bibliography references */
+.lesson-step ul.lrp-refs {
+  list-style: none;
+  padding-left: 0;
+  margin: 18px 0 0;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 8px;
+  overflow: hidden;
+  max-width: 78ch;
+}
+.lesson-step ul.lrp-refs > li {
+  margin: 0;
+  padding: 13px 18px;
+  border-top: 1px solid var(--lrp-line-soft);
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--lrp-body);
+}
+.lesson-step ul.lrp-refs > li:first-child { border-top: 0; }
+.lesson-step ul.lrp-refs a {
+  color: var(--lrp-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.lesson-step ul.lrp-refs a:hover { text-decoration: underline; }
+
+/* ---- 8. Framed Diagram Gallery + Lightbox ---- */
+.lrp-diagram-frame {
+  position: relative;
+  margin: 20px 0;
+  padding: 10px 18px 18px;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px -20px rgba(15, 23, 42, .22);
+}
+.lrp-diagram-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+.lrp-diagram-frame img.lesson-diagram {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  cursor: zoom-in;
+}
+.lrp-intuition-fig {
+  margin: 18px auto 20px;
+  padding: 4px 0 0;
+  text-align: center;
+  max-width: 460px;
+  background: transparent;
+  border: 0;
+}
+.lrp-intuition-fig img.lesson-intuition-img {
+  display: block;
+  margin: 0 auto !important;
+  max-height: 215px;
+  width: auto !important;
+  max-width: 100%;
+  height: auto;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+html.dark .lrp-intuition-fig img.lesson-intuition-img {
+  background: #f8fafc;
+  padding: 12px 16px;
+  border-radius: 10px;
+}
+.lrp-intuition-fig figcaption {
+  margin: 10px auto 0;
+  max-width: 48ch;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--lrp-mut);
+  font-style: italic;
+}
+@media (max-width: 640px) {
+  .lrp-intuition-fig img.lesson-intuition-img { max-height: 175px; }
+}
+.lrp-zoom-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  background: var(--lrp-surface);
+  color: var(--lrp-mut);
+  border: 1px solid var(--lrp-line);
+  border-radius: 5px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .13s, color .13s, background-color .13s;
+}
+.lrp-zoom-btn svg { width: 13px; height: 13px; display: block; }
+.lrp-zoom-btn:hover { border-color: var(--lrp-accent); color: var(--lrp-ink); }
+
+.lrp-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: rgba(15, 23, 42, .78);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  cursor: zoom-out;
+}
+.lrp-lightbox.open { display: flex; }
+.lrp-lightbox-inner {
+  max-width: 94vw;
+  max-height: 90vh;
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 20px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .42);
+  overflow: auto;
+  cursor: default;
+}
+.lrp-lightbox-inner img { display: block; max-width: 100%; max-height: 82vh; width: auto; height: auto; }
+
+/* ---- 9. Deep Forest Code Boxes (harmonized with #0d281f rail, zero AI tells) ---- */
+.lm-stage .lesson-step .webr-container {
+  margin: 18px 0;
+  border-radius: 9px;
+  border: 1px solid #17382d;
+  background: #0a1d17;
+  box-shadow: 0 10px 26px -22px rgba(7, 25, 19, .55);
+  animation: none !important;
+}
+.lm-stage .lesson-step .webr-container:hover,
+.lm-stage .lesson-step .webr-container:focus-within {
+  border-color: #214e3f;
+  box-shadow: 0 12px 28px -20px rgba(7, 25, 19, .62);
+}
+.lm-stage .lesson-step .webr-header,
+.lrp-tryit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px;
+  min-height: 38px;
+  background: #0f2820;
+  border-bottom: 1px solid rgba(167, 243, 208, .12);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+}
+.lm-stage .lesson-step .webr-header-badge,
+.lrp-r-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgba(52, 211, 153, .12);
+  border: 1px solid rgba(110, 231, 183, .28);
+  color: #6ee7b7;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  line-height: 1;
+}
+.lm-stage .lesson-step .webr-header-label,
+.lrp-tryit-lbl {
+  font-size: 12px;
+  font-weight: 500;
+  color: #cce3d8;
+  letter-spacing: .01em;
+}
+.lm-stage .lesson-step .webr-copy-btn {
+  color: #8ab0a0;
+  border-radius: 5px;
+}
+.lm-stage .lesson-step .webr-copy-btn:hover {
+  background: rgba(167, 243, 208, .10);
+  color: #ffffff;
+}
+.lm-stage .lesson-step .webr-copy-btn.copied { color: #6ee7b7; }
+.lm-stage .lesson-step .webr-run-btn {
+  background: #166b48 !important;
+  border-color: #1c7c54 !important;
+  color: #ffffff !important;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 4px 11px;
+  transition: background-color .13s, border-color .13s;
+}
+.lm-stage .lesson-step .webr-run-btn:hover:not(:disabled) {
+  background: #1d8057 !important;
+  border-color: #259668 !important;
+}
+.lm-stage .lesson-step .webr-run-shortcut {
+  color: #b7ebd3;
+  opacity: .78;
+}
+
+/* The Deep Forest code surface, its gutter, both syntax palettes and the
+   try-it shells USED TO BE HERE, inline, in every lesson this script
+   touched. Moved out on 2026-12-23 and deliberately not replaced:
+
+     www/webr.css         the .webr-editor surface, the line-number gutter
+                          and the Pygments AND Prism palettes. Sitewide, on
+                          all 2,096 pages that load it, so a tutorial now
+                          gets the same code box a lesson does.
+     www/lesson-mode.css  --lm-code, the .lrp-* shells, .lrp-blank-tok and
+                          the .lrp-code-ln gutter and tokens. 620 lesson
+                          pages.
+
+   Both are content-hashed, so they are fetched once and reused. This block
+   was roughly 5.4 KB of UNCACHEABLE CSS re-sent with every lesson, and it
+   was the larger half of a 36.5 KB inline-style penalty measured on
+   What-a-P-Value-Is-and-Is-Not.html (83,206 bytes of inline <style> against
+   46,719 on an untouched lesson).
+
+   DO NOT PUT COLOURS BACK HERE. An inline block wins over both files on
+   specificity, so a value restored here would silently pin every processed
+   lesson to it and the two CSS files would drift without anything failing.
+   The chrome above (.webr-container, .webr-header, the buttons) stays
+   inline for now: it is lesson-scoped and has no sitewide equivalent yet. */
+/* Bottom Expected Output Shelf (matching Deep Forest header) */
+.lrp-exp-wrap {
+  border-top: 1px solid rgba(167, 243, 208, .12);
+  background: #0f2820;
+}
+.lrp-exp-wrap.is-superseded { display: none; }
+.lrp-exp-toggle {
+  width: 100%;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 9px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #c2dbd0;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color .13s, color .13s;
+}
+.lrp-exp-toggle:hover { background: rgba(167, 243, 208, .06); color: #ffffff; }
+.lrp-exp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: #34d399;
+  flex: none;
+}
+.lrp-exp-lbl { flex: 1; min-width: 0; }
+.lrp-exp-cta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #86efac;
+  padding: 2px 8px;
+  border: 1px solid rgba(134, 239, 172, .28);
+  border-radius: 4px;
+}
+.lrp-exp-body {
+  padding: 12px 14px 14px;
+  background: var(--lrp-surface);
+  border-top: 1px solid var(--lrp-line);
+  color: var(--lrp-body);
+}
+.lrp-exp-raw {
+  margin: 0;
+  padding: 10px 12px;
+  background: #0a1d17;
+  color: #d7e7e0;
+  border-radius: 6px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-x: auto;
+}
+
+/* Parsed KPI readout strip & formatted mini-table (for BOTH expected & live R output) */
+.lrp-parsed-out {
+  background: var(--lrp-surface);
+  color: var(--lrp-body);
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--lrp-line);
+}
+.lrp-parsed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.lrp-parsed-title {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--lrp-accent);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+}
+.lrp-raw-btn {
+  appearance: none;
+  background: transparent;
+  border: 1px solid var(--lrp-line);
+  color: var(--lrp-mut);
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lrp-raw-btn:hover { border-color: var(--lrp-accent); color: var(--lrp-ink); }
+.lrp-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.lrp-kpi-strip:last-child { margin-bottom: 0; }
+.lrp-kpi-cell {
+  background: #f8fafc;
+  border: 1px solid var(--lrp-line);
+  border-radius: 6px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+html.dark .lrp-kpi-cell { background: #101722; }
+.lrp-kpi-cell.is-best {
+  background: var(--lrp-tint);
+  border-color: var(--lrp-tint-line);
+}
+.lrp-kpi-k {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  color: var(--lrp-mut);
+}
+.lrp-kpi-v {
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--lrp-ink);
+  line-height: 1.2;
+}
+.lrp-kpi-cell.is-best .lrp-kpi-v { color: var(--lrp-accent); }
+
+.lrp-out-tbl-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--lrp-line);
+  border-radius: 6px;
+  margin-bottom: 10px;
+}
+.lrp-out-tbl-wrap:last-child { margin-bottom: 0; }
+.lrp-out-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lrp-out-tbl th {
+  text-align: left;
+  padding: 7px 10px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lrp-mut);
+  background: #f8fafc;
+  border-bottom: 1px solid var(--lrp-line);
+}
+html.dark .lrp-out-tbl th { background: #101722; }
+.lrp-out-tbl td {
+  padding: 6px 10px;
+  border-top: 1px solid var(--lrp-line-soft);
+  color: var(--lrp-body);
+}
+.lrp-out-tbl tr:first-child td { border-top: 0; }
+.lrp-out-tbl .is-num { text-align: right; }
+.lrp-out-tbl .is-key { font-weight: 600; color: var(--lrp-ink); }
+.lrp-out-tbl .is-pos { color: var(--lrp-accent); font-weight: 600; }
+.lrp-out-tbl .is-neg { color: var(--lrp-bad); font-weight: 600; }
+.lrp-out-bar {
+  margin-top: 3px;
+  height: 3px;
+  background: var(--lrp-line-soft);
+  border-radius: 2px;
+  overflow: hidden;
+  min-width: 52px;
+}
+.lrp-out-bar span { display: block; height: 100%; background: var(--lrp-accent); }
+
+/* Hide raw .webr-output when formatted view is active */
+.webr-code-block.lrp-fmt-active > pre.webr-output.has-content { display: none; }
+
+/* ---- 10. Wide Desktop Split Code Workbench (breaks out ONLY code container so top buttons never move) ---- */
+@media (min-width: 1180px) {
+  .lm-app.lrp-wide-code .lesson-step.lrp-step-code .webr-container {
+    width: min(1040px, calc(100vw - 340px));
+    margin-left: 50%;
+    transform: translateX(-50%);
+  }
+  .lm-app.lrp-wide-code .webr-code-block {
+    display: grid;
+    grid-template-columns: minmax(0, 1.28fr) minmax(320px, 0.88fr);
+    align-items: start;
+  }
+  .lm-app.lrp-wide-code .webr-header { grid-column: 1 / -1; }
+  .lm-app.lrp-wide-code .webr-editor {
+    grid-column: 1;
+    overflow-x: auto;
+    border-right: 1px solid rgba(148, 163, 184, .18);
+  }
+  .lm-app.lrp-wide-code .webr-buttons { grid-column: 1; }
+  .lm-app.lrp-wide-code .lrp-exp-wrap,
+  .lm-app.lrp-wide-code .lrp-parsed-out,
+  .lm-app.lrp-wide-code > .webr-output {
+    grid-column: 2;
+    grid-row: 2 / span 3;
+    border-top: 0;
+  }
+}
+
+/* ---- 11. Active Checkpoint Card + 2x2 Short Option Grid ---- */
+.lesson-step.lrp-step-check > section.exercise {
+  margin-top: 18px;
+  background: var(--lrp-surface);
+  border: 1px solid var(--lrp-line);
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: 0 10px 26px -22px rgba(15, 23, 42, .22);
+}
+.lesson-step.lrp-step-check > section.exercise > .lesson-quiz,
+.lesson-step.lrp-step-check > section.exercise > .lesson-predict,
+.lesson-step.lrp-step-check > section.exercise > .lesson-multi,
+.lesson-step.lrp-step-check > section.exercise > .lesson-match,
+.lesson-step.lrp-step-check > section.exercise > .lesson-fill,
+.lesson-step.lrp-step-check > section.exercise > .lesson-reorder,
+.lesson-step.lrp-step-check > section.exercise > .lesson-slider,
+.lesson-step.lrp-step-check > section.exercise > .lesson-tryit {
+  margin-top: 0;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  background: transparent;
+}
+.lrp-opt-grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.lrp-opt-grid2 .lesson-opt { margin-top: 0; }
+@media (max-width: 520px) { .lrp-opt-grid2 { grid-template-columns: 1fr; } }
+
+/* Match check: force equal row heights across left and right columns so pairs align cleanly */
+.lesson-match-grid {
+  align-items: stretch !important;
+}
+.lesson-match-col {
+  grid-auto-rows: 1fr !important;
+  align-content: stretch !important;
+}
+.lesson-match-item {
+  height: 100%;
+  box-sizing: border-box;
+}
+@media (max-width: 560px) {
+  .lesson-match-col { grid-auto-rows: auto !important; }
+  .lesson-match-item { height: auto; }
+}
+
+/* ---- 12. Focus Pace (Beat-by-Beat Progressive Reveal) ---- */
+.lrp-beat-hidden { display: none !important; }
+.lrp-beat-reveal {
+  animation: lrp-fade-up .22s ease both;
+}
+@keyframes lrp-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.lrp-next-beat-wrap {
+  margin: 18px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lrp-next-beat-btn {
+  appearance: none;
+  background: linear-gradient(180deg, var(--lrp-key-top) 0%, var(--lrp-key-bot) 100%);
+  color: var(--lrp-accent);
+  border: 1px solid var(--lrp-accent);
+  border-bottom-color: color-mix(in srgb, var(--lrp-accent) 80%, #000);
+  border-radius: 7px;
+  padding: 8px 16px;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 2.5px 0 rgba(22, 107, 72, .28), 0 4px 8px -3px rgba(15, 23, 42, .14);
+  transform: translateY(-1px);
+  transition: transform 75ms cubic-bezier(.2, .8, .2, 1), box-shadow 75ms cubic-bezier(.2, .8, .2, 1), background-color .13s, color .13s;
+}
+.lrp-next-beat-btn:hover { background: var(--lrp-accent); color: #ffffff; }
+.lrp-next-beat-btn:active {
+  transform: translateY(1.5px);
+  box-shadow: inset 0 2px 4px rgba(13, 40, 31, .28), 0 0 0 transparent;
+}
+.lrp-next-beat-hint {
+  font-size: 12px;
+  color: var(--lrp-faint);
+}
+
+@media (max-width: 680px) {
+  .lm-stage .lesson-step { padding: 18px 18px 64px; }
+  .lrp-comfort-bar { padding: 0 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lrp-beat-reveal { animation: none; }
+}
+</style>
 <!-- md2lesson:generated -->
+<div class="lm-meta" data-target-minutes="14" hidden=""></div>
+<section class="lesson-step lrp-step-cover" data-step="1" data-step-type="cover">
+<h2>Events Per Variable and Model Calibration</h2><div class="lrp-cover-sheet"><div class="lrp-cover-body"><figure class="lrp-cover-art"><img alt="A compact cutaway wind-turbine nacelle where one small amber driving gear strains under a heavy cluster of larger green and tan gears" class="lesson-scene-img" src="www/lesson-scenes/How-Many-Events-per-Variable-You-Can-Afford.webp"/></figure><p class="lrp-cover-lead">A regional wind-farm team tracked <strong>400 turbines</strong> over a year. Only <strong>40 gearboxes failed</strong>, while the other 360 ran without a hitch.</p><p>Thinking <span class="lrp-cover-num">400</span> rows was plenty of data, an engineer fit a risk model with <strong>10 candidate predictors</strong>. On last year's fleet, it separated risky gearboxes from safe ones cleanly, and several p-values looked small and tidy.</p><p>Next year, the model went live on a fresh fleet. It flagged dozens of healthy gearboxes as near-certain failures and labeled several failing ones almost safe.</p><p class="lrp-drive-q">Why did a model built on 400 turbines collapse on new ones?</p></div></div>
 
-<section class="lesson-step" data-step="1" data-step-type="cover">
-<h2>Events Per Variable and Model Calibration</h2>
 
-<p>Today let's understand how many patients a logistic regression model actually needs, by building a study where the correct answer is already known and watching a model get it wrong anyway.</p>
 
-<p>A hospital wants to predict which patients get readmitted within 30 days of discharge, from 5 measurements taken at discharge, x1 through x5. We will simulate these patients ourselves and fix the true relationship between those 5 measurements and readmission before fitting a single model. That is the one advantage a simulation gives that a real dataset never can: we already know the right answer, so we can measure exactly how far a fitted model drifts from it.</p>
 
-<p>We will build this same simulated study five times over, giving the model fewer and fewer patients to learn from each time, while the true relationship underneath stays exactly the same. The chart below plots what happened each time. Moving right to left, each point is this same model fitted with less and less data relative to its 5 predictors, and the height of each point is how much the model's predicted probabilities can still be trusted on a patient it has never seen: 1.0 means fully, and well below 1 means the model is overconfident.</p>
-<div class="lesson-widget" data-widget-type="chart-plotter" data-widget-config='{"data":[{"x":2,"y":0.53},{"x":6,"y":0.76},{"x":11,"y":0.9},{"x":22,"y":0.93},{"x":55,"y":0.97}],"geoms":["line","point"],"x":"events_per_variable","y":"calibration_slope"}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>That line drops from 0.97 on the right down to 0.53 on the left, as the model saw fewer and fewer patients.</p>
+
 </section>
-
-<section class="lesson-step" data-step="2" data-step-type="concept">
-<h2>What events per variable actually counts</h2>
-
-<p>A study like the one you just saw actually has three separate quantities buried inside it, not one. The sample size, n, is how many patients are in the study. The number of events is how many of those patients had the outcome you actually care about, a readmission here, and it is never the same number as n, because not every patient gets readmitted.</p>
-
-<p>Why does the event count matter more than n on its own? A model learns what distinguishes the readmitted patients from everyone else, so it is the readmitted patients, the rarer group, that actually carry that information. A study with 10,000 patients but only 20 readmissions has barely more to learn from than a much smaller study with those same 20 readmissions.</p>
-
-<p>The third quantity is p, the number of predictor variables the model uses. Events per variable, or EPV, is the number of events divided by p. It measures how much evidence the model actually has relative to how many things it is trying to estimate, which is a very different question from how many patients it has.</p>
-
-<p>Because readmission is a yes or no outcome, this lesson uses logistic regression rather than ordinary linear regression. A logistic regression does not predict the readmission probability directly. It predicts the log odds of readmission, log(prob / (1 - prob)), as a straight-line combination of the predictors, then converts that number back into a probability. Each coefficient, like the 0.8 you will see on x1 below, is how much that log odds number moves for a one-unit change in that predictor.</p>
-
-<p>Here is the running example this whole lesson uses. A hospital records 5 measurements at discharge, x1 through x5. We rig the true relationship between them and readmission ourselves: x1 raises the log odds of readmission by 0.8, x2 lowers it by 0.6, x3 raises it by 0.5, x4 lowers it by 0.4, and x5 raises it by 0.3. An intercept of -1.6 keeps the overall readmission rate close to 20%.</p>
-
-<p>Let's build one such dataset and see its EPV.</p>
-
+<section class="lesson-step lrp-step-diagram" data-step="2" data-step-type="concept">
+<h2>The Rarer Outcome Sets Your Budget</h2>
+<p class="lrp-lead">Imagine predicting a coin that lands heads only 3 times in 100 flips. The 97 tails mostly repeat what the coin already does on average; only those 3 heads teach you what makes a head different.</p>
+<p>Binary logistic regression faces the same bottleneck. In our wind farm, 360 turbines stayed healthy and only <strong>40 failed</strong>.</p><p data-lrp-split="1">If a different fleet had 360 failures and only 40 healthy turbines, the 40 healthy ones would become the bottleneck instead.</p>
+<p>So your <strong>effective sample size</strong> is governed by the smaller group, written $\min(n_1, n_0)$, where $n_1$ is the event count (failures) and $n_0$ is the non-event count (healthy turbines).</p>
+<figure class="lrp-diagram-frame"><div class="lrp-diagram-bar"><button aria-label="Expand diagram" class="lrp-zoom-btn" title="Expand diagram" type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" x2="14" y1="3" y2="10"></line><line x1="3" x2="10" y1="21" y2="14"></line></svg><span>Expand</span></button></div><img alt="Three horizontal stacked bars of 400 turbines showing that both a 360-to-40 fleet and a 40-to-360 fleet give an effective bottleneck of 40, while a 200-to-200 fleet gives 200" class="lesson-diagram lrp-zoomable" src="www/lesson-diagrams/How-Many-Events-per-Variable-You-Can-Afford/minority-bottleneck.svg"/></figure>
+<div class="lrp-takeaway"><p>Notice the balanced 50/50 fleet at the bottom. With the same 400 rows, its minority-outcome budget (<code class="lrp-num">min = 200</code> vs <code class="lrp-num">40</code>) is five times as large as the 10% failure fleet.</p></div>
+</section>
+<section class="lesson-step lrp-step-data" data-step="3" data-step-type="concept">
+<h2>Counting Events Per Variable Honestly</h2>
+<p class="lrp-lead">Now compare two models built on the same <strong>40 gearbox failures</strong>:</p>
+<ul class="lrp-list">
+<li>A <strong>2-term model</strong> gives <code class="lrp-math">40 / 2 = 20</code> failures per term.</li>
+<li>A <strong>10-term model</strong> gives <code class="lrp-math">40 / 10 = 4</code> failures per term.</li>
+</ul>
+<p>That ratio is <strong>Events Per Variable (EPV)</strong>:</p>
+<p>$$\text{EPV} = \frac{\min(n_1, n_0)}{\text{df}}$$</p>
+<p>Here, $\text{df}$ stands for <strong>total candidate model degrees of freedom</strong>, excluding the intercept (it only shifts the baseline average).</p>
+<p>It is not just the predictors that stay after p-value screening: every dummy column, every spline (a flexible curved term built from extra basis pieces), and every dropped variable already spent budget, because screening over them lets the model chase random noise.</p>
+<div class="lrp-table-wrap"><table class="lrp-table">
+<thead>
+<tr>
+<th>Candidate input</th>
+<th>How it is coded</th>
+<th class="lrp-num-col">df spent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="lrp-key-col">Vibration, oil temperature, age</td>
+<td>3 linear continuous terms</td>
+<td class="lrp-num-col">3</td>
+</tr>
+<tr>
+<td class="lrp-key-col">Turbine manufacturer (4 brands)</td>
+<td>3 dummy indicators ($k - 1$, number of brands minus 1)</td>
+<td class="lrp-num-col">3</td>
+</tr>
+<tr>
+<td class="lrp-key-col">Wind-gust curve</td>
+<td>1 spline with 3 degrees of freedom</td>
+<td class="lrp-num-col">3</td>
+</tr>
+<tr>
+<td class="lrp-key-col">Ambient humidity (tested, dropped)</td>
+<td>Still counted as a candidate</td>
+<td class="lrp-num-col">1</td>
+</tr>
+<tr class="lrp-row-summary">
+<td class="lrp-key-col"><strong>Total candidate budget</strong></td>
+<td><strong>All terms minus intercept</strong></td>
+<td class="lrp-num-col"><strong>10</strong></td>
+</tr>
+</tbody>
+</table></div>
+<div class="lrp-takeaway"><p>The wind-farm model looks like 400 rows for 5 surviving predictors (9 surviving df), yet counting the dropped humidity check puts its real budget at <code class="lrp-math">40 / 10 = 4.0</code> events per variable.</p></div>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="4" data-step-type="quiz">
+<h2>Quick Check: Compute the True EPV</h2>
+<p class="lrp-lead">A second wind farm tracks <strong>500 turbines</strong> with <strong>48 gearbox failures</strong>. The team considers 1 continuous sensor (<code class="lrp-r">1 df</code>), 1 five-brand manufacturer indicator (<code class="lrp-r">4 df</code>), 1 three-df spline (<code class="lrp-r">3 df</code>), and 4 extra predictors they tested with p-values and dropped (<code class="lrp-r">4 df</code>).</p>
+<p>Slide to the true EPV of this candidate modeling strategy.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="How-Many-Events-per-Variable-You-Can-Afford-step4" data-grade-mode="self-check">
+<div class="lesson-slider" data-answer="4" data-max="50" data-min="1" data-step="1" data-tol="0" data-unit=" EPV"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">True EPV</div><div class="lesson-check-top-r"><strong class="lesson-slider-val">20 EPV</strong><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> A five-brand category spends 4 dummy terms, and dropped predictors still count in the denominator.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Divide 48 by (1 + 4 + 3 + 4).</div></div></div><div class="lesson-slider-wrap"><input class="lesson-slider-input" max="50" min="1" step="1" type="range" value="20"/><div class="lesson-slider-ticks"><span>1 EPV</span><span>50 EPV</span></div><div class="lesson-slider-reveal" hidden=""></div></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Lock in estimate</button></div><div class="lesson-qfb lesson-qfb-ok">Exact. Total candidate df is 1 + 4 + 3 + 4 = 12 (excluding the intercept), so EPV is 48 / 12 = 4.</div><div class="lesson-qfb lesson-qfb-no">Use the rarer count (48 failures, not 500 turbines) and sum every candidate degree of freedom, including dummies, spline terms, and dropped predictors.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="5" data-step-type="quiz">
+<h2>Check: What Enters the EPV Denominator?</h2>
+<p class="lrp-lead">Suppose you are computing $\text{EPV} = \min(n_1, n_0) / \text{df}$ before deciding how complex a logistic model you can afford. Select every item that belongs in $\text{df}$.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="How-Many-Events-per-Variable-You-Can-Afford-step5" data-grade-mode="self-check">
+<div class="lesson-multi" data-correct="1,2,3"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Select all that apply:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Ask yourself which pieces let the model chase noise in the predictors, not just shift the baseline average.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Remember the table rule: all candidate terms minus the intercept.</div></div></div><button aria-pressed="false" class="lesson-mopt" data-i="1" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">Dummy columns created for a multi-brand categorical predictor</span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="2" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">Extra basis terms added for a curved spline predictor</span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="3" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">A candidate variable you tested with a p-value and then dropped</span></button>
+<button aria-pressed="false" class="lesson-mopt" data-i="4" type="button"><span aria-hidden="true" class="lesson-mopt-box"></span><span class="lesson-opt-tx">The model intercept term</span></button><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check answer</button></div><div class="lesson-qfb lesson-qfb-ok">Right. Multi-level dummies, nonlinear basis terms, and screened-out candidates all spend degrees of freedom; the intercept does not.</div><div class="lesson-qfb lesson-qfb-no">Count every candidate slope parameter you let the data search over, excluding the single intercept term.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="6" data-step-type="concept">
+<h2>How Low EPV Pushes Probabilities to Extremes</h2>
+<p class="lrp-lead">With only 4 failures per term, maximum likelihood estimates wobble wildly around the truth.</p><p data-lrp-split="1">Even when average coefficients look unbiased, random fitting noise adds extra variance to the <strong>linear predictor</strong> <code class="lrp-r">lp</code> (each turbine's log-odds score), systematically pushing high and low predicted probabilities outward toward 0 and 1.</p>
+<p class="lrp-cue">Run this tiny check in R. <code class="lrp-r">plogis()</code> turns a log-odds value into a probability between 0 and 1 (and its inverse, <code class="lrp-r">qlogis()</code>, turns a probability back into log-odds).</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Build one simulated set of patients and see how many had the outcome
-set.seed(1)
-n &lt;- 1250
-x1 &lt;- rnorm(n)
-x2 &lt;- rnorm(n)
-x3 &lt;- rnorm(n)
-x4 &lt;- rnorm(n)
-x5 &lt;- rnorm(n)
-true_log_odds &lt;- -1.6 + 0.8 * x1 - 0.6 * x2 + 0.5 * x3 - 0.4 * x4 + 0.3 * x5
-y &lt;- rbinom(n, 1, plogis(true_log_odds))
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Compare true log-odds with stretched, noisy log-odds from a low-EPV fit
+true_lp &lt;- c(1.0, -2.0)
+noisy_lp &lt;- c(2.2, -3.5)
 
-n_events &lt;- sum(y)
-epv &lt;- n_events / 5
-cat(sprintf(&quot;patients (n): %d\n&quot;, n))
-cat(sprintf(&quot;events (readmissions): %d\n&quot;, n_events))
-cat(sprintf(&quot;events per variable (EPV): %.1f\n&quot;, epv))
-#&gt; patients (n): 1250
-#&gt; events (readmissions): 272
-#&gt; events per variable (EPV): 54.4</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+data.frame(
+  case = c("risky", "safe"),
+  true_prob = round(plogis(true_lp), 3),
+  noisy_prob = round(plogis(noisy_lp), 3)
+)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
-
-<p>With 1250 patients, only 272 of them were actually readmitted, and with 5 predictors that gives an EPV of 54.4. A long-standing rule of thumb, from Peduzzi and colleagues in 1996, says a logistic regression needs at least 10 events per variable to be trusted. Rather than take that on faith, let's refit this exact true model at several descending events-per-variable levels and watch what actually happens to it.</p>
+<div class="lrp-exp-wrap" data-exp-raw="   case true_prob noisy_prob
+1 risky     0.731      0.900
+2  safe     0.119      0.029"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (3 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">   case true_prob noisy_prob
+1 risky     0.731      0.900
+2  safe     0.119      0.029</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>Look closely at what broke. The ranking of risky above safe turbines barely flinches.</p><p data-lrp-split="1">Yet the predicted probabilities jumped from <strong>73% to 90%</strong> at the top and from <strong>12% down to 3%</strong> at the bottom. The model became <strong>overconfident</strong>.</p></div>
 </section>
-
-<section class="lesson-step" data-step="3" data-step-type="concept">
-<h2>Running the same model at five events-per-variable ratios</h2>
-
-<p>One dataset is just one draw. To see a real pattern rather than one lucky or unlucky draw, let's refit this same true model 300 times over, at each of five sample sizes: 1250, 500, 250, 125 and 50 patients. Everything about the true relationship stays exactly as it was. Only the sample size changes.</p>
-
-<p>At each of those 300 fits, we track three things about the fitted model.</p>
-
-<ol>
-
-<li>How far the estimated coefficient for x1 lands from its true value of 0.8, as a percent bias.</li>
-
-<li>Whether the usual 95% confidence interval for that coefficient, a Wald interval, actually contains 0.8. A Wald interval is the estimate plus or minus 1.96 standard errors, the standard formula behind most reported confidence intervals.</li>
-
-<li>A fourth number called the calibration slope, which checks whether the model's predicted probabilities on new patients it never saw are as confident as they deserve to be. A slope of 1 means yes. A slope below 1 means the model is overconfident, so its probabilities sit closer to 0 or 1 than reality actually supports.</li>
-
-</ol>
-
-<pre><code class="language-r"># Refit the true model 300 times at each of 5 sample sizes and track bias,
-# interval coverage and calibration
-simulate_patients &lt;- function(n) {
-  x1 &lt;- rnorm(n)
-  x2 &lt;- rnorm(n)
-  x3 &lt;- rnorm(n)
-  x4 &lt;- rnorm(n)
-  x5 &lt;- rnorm(n)
-  log_odds &lt;- -1.6 + 0.8 * x1 - 0.6 * x2 + 0.5 * x3 - 0.4 * x4 + 0.3 * x5
-  y &lt;- rbinom(n, 1, plogis(log_odds))
-  data.frame(x1, x2, x3, x4, x5, y)
-}
-
-fit_and_check &lt;- function(n) {
-  train &lt;- simulate_patients(n)
-  fit &lt;- suppressWarnings(glm(y ~ x1 + x2 + x3 + x4 + x5, data = train, family = binomial))
-  x1_coef &lt;- coef(fit)[[&quot;x1&quot;]]
-  x1_se &lt;- summary(fit)$coefficients[&quot;x1&quot;, &quot;Std. Error&quot;]
-  interval_covers_truth &lt;- (x1_coef - 1.96 * x1_se &lt;= 0.8) &amp;&amp; (x1_coef + 1.96 * x1_se &gt;= 0.8)
-
-  test &lt;- simulate_patients(5000)
-  predicted_log_odds &lt;- predict(fit, newdata = test, type = &quot;link&quot;)
-  calibration_fit &lt;- suppressWarnings(glm(test$y ~ predicted_log_odds, family = binomial))
-  calibration_slope &lt;- coef(calibration_fit)[[&quot;predicted_log_odds&quot;]]
-
-  c(events = sum(train$y), bias_pct = 100 * (x1_coef - 0.8) / 0.8,
-    covered = interval_covers_truth, calibration_slope = calibration_slope)
-}
-
-set.seed(1)
-sample_sizes &lt;- c(1250, 500, 250, 125, 50)
-reps &lt;- 300
-epv_table &lt;- data.frame()
-for (n in sample_sizes) {
-  runs &lt;- t(replicate(reps, fit_and_check(n)))
-  epv_table &lt;- rbind(epv_table, data.frame(
-    n = n,
-    epv = round(mean(runs[, &quot;events&quot;]) / 5),
-    bias_pct = round(median(runs[, &quot;bias_pct&quot;])),
-    coverage_pct = round(100 * mean(runs[, &quot;covered&quot;])),
-    calibration_slope = round(median(runs[, &quot;calibration_slope&quot;]), 2)
-  ))
-}
-print(epv_table, row.names = FALSE)
-#&gt;     n epv bias_pct coverage_pct calibration_slope
-#&gt;  1250  55        1           95              0.97
-#&gt;   500  22        3           94              0.93
-#&gt;   250  11        1           95              0.90
-#&gt;   125   6       14           94              0.76
-#&gt;    50   2       12           97              0.53</code></pre>
-
-<p>Read that table one column at a time. The bias column stays small, 1% to 3%, all the way down to an EPV of 11, and only below that does it jump, to 14% at EPV 6 and 12% at EPV 2. At every one of these five levels the typical estimate for x1 came out above its true value of 0.8, never below it, so a small sample does not just add noise here, it pushes the estimate further out than the truth.</p>
-
-<p>The coverage column barely moves at all. It stays between 94% and 97% at every level tested, including the worst one, never once giving a reason for concern.</p>
-
-<p>The calibration column is the one that actually moves, and moves first. It starts at 0.97, drops to 0.93, and by an EPV of 11, the rule of thumb's own safe threshold, it has already fallen to 0.90. By EPV 2 it has fallen all the way to 0.53.</p>
-
-<p>Bias and coverage both still look healthy at EPV 11. Calibration does not.</p>
+<section class="lesson-step" data-step="7" data-step-type="concept">
+<h2>Calibration-in-the-Large: Checking the Average Risk</h2>
+<p class="lrp-lead">To check whether a model is calibrated on a fresh fleet, inspect two numbers: first the overall average risk, then how far individual predictions spread.</p>
+<p>Suppose your model predicts a 10% average failure rate on a fresh fleet while only 6% actually fail (over-predicting on average), or while 14% fail (under-predicting on average).</p>
+<p>To measure that gap, grab the model's linear predictor <code class="lrp-r">lp</code> with <code class="lrp-r">predict(fit, newdata = test, type = "link")</code>. Unlike <code class="lrp-math">type = "response"</code> (which returns probabilities between 0 and 1), <code class="lrp-math">type = "link"</code> stays on the log-odds scale where logistic regression is linear.</p>
+<p>Then fit <code class="lrp-r">glm(y_test ~ offset(lp), family = binomial)</code> against the real test outcomes <code class="lrp-r">y_test</code>. Here <code class="lrp-r">offset(lp)</code> locks the slope of <code class="lrp-r">lp</code> at 1 while R estimates one intercept shift:</p>
+<p>$$\text{log-odds}(y_{\text{test}}) = \text{intercept} + 1 \cdot \text{lp}$$</p>
+<p>The ideal <strong>calibration-in-the-large</strong> intercept is <strong>0</strong>: negative means predicted risks are too high on average, and positive means too low.</p>
 </section>
-
-<section class="lesson-step" data-step="4" data-step-type="widget">
-<h2>Why the usual confidence interval stops matching the truth</h2>
-
-<p>Why would coverage stay fine while calibration is already breaking down? The answer is in the shape of the curve a Wald interval assumes.</p>
-
-<p>Fitting a model by maximum likelihood means scoring every possible value of a parameter by how well it explains the data you saw, then picking the best-scoring one. That scoring function is called the likelihood, and plotted against the parameter it traces out a curve with a single peak at the best-scoring value. A Wald interval assumes that curve is a smooth, symmetric parabola around its peak.</p>
-
-<p>At a large sample size that assumption holds well. At a small sample size it does not: the real curve turns lopsided, wider on one side than the other, while the parabola the Wald formula assumes stays perfectly symmetric.</p>
-
-<p>The widget below shows this directly, with a simpler example: flips of a coin, instead of patients. The number of flips plays the same role the number of events plays in this lesson's simulated study, both setting how much information the fit actually has.</p>
-<div class="lesson-widget" data-widget-type="likelihood-curve" data-widget-config='{"model":"bern","n":20}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Slide the sample size down and watch the solid curve and the dashed parabola pull apart. When they disagree, the Wald interval does not shrink or mis-centre quietly. It widens, because the parabola it is built from has drifted away from the real curve.</p>
-
-<p>That is why this lesson's simulated readmission study never saw its interval coverage collapse at a low events-per-variable ratio. A wider interval is more likely to contain the truth even while the point estimate inside it, x1's coefficient, keeps drifting further from 0.8.</p>
+<section class="lesson-step lrp-step-diagram" data-step="8" data-step-type="concept">
+<h2>Calibration Slope: Checking Extreme Spread</h2>
+<p class="lrp-lead">Even when the average risk matches reality, individual predictions can still sit too close to 0 and 1. Fit <code class="lrp-r">glm(y_test ~ lp, family = binomial)</code> so R estimates both terms of <code class="lrp-math">intercept + slope · lp</code> against the real test outcomes <code class="lrp-r">y_test</code>.</p>
+<p>The ideal <strong>calibration slope</strong> is <strong>1</strong>: a slope <strong>below 1</strong> means predictions are too extreme (overconfident) and need shrinking inward.</p><p data-lrp-split="1">Notice <code class="lrp-math">slope · lp</code> acts on the <strong>log-odds</strong> scale, not on raw probabilities: <code class="lrp-math">plogis(0.60 · qlogis(0.90)) = 0.79</code> and <code class="lrp-math">plogis(0.60 · qlogis(0.10)) = 0.21</code>.</p>
+<figure class="lrp-diagram-frame"><div class="lrp-diagram-bar"><button aria-label="Expand diagram" class="lrp-zoom-btn" title="Expand diagram" type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" x2="14" y1="3" y2="10"></line><line x1="3" x2="10" y1="21" y2="14"></line></svg><span>Expand</span></button></div><img alt="Calibration curves on a 0-to-1 grid comparing the ideal diagonal slope 1.00, an overconfident curve with slope 0.60, and a curve with slope 0.60 shifted down by intercept -0.50" class="lesson-diagram lrp-zoomable" src="www/lesson-diagrams/How-Many-Events-per-Variable-You-Can-Afford/calibration-curves.svg"/></figure>
+<p>All three curves share the same predicted-versus-observed grid:</p>
+<div class="lrp-spec-grid"><div class="lrp-card"><div class="lrp-card-head"><span class="lrp-card-title">Green dashed diagonal</span></div><div class="lrp-card-body">ideal calibration (intercept <code class="lrp-num">0</code>, slope <code class="lrp-num">1.00</code>).</div></div><div class="lrp-card"><div class="lrp-card-head"><span class="lrp-card-title">Amber curve</span></div><div class="lrp-card-body">overconfident slope <code class="lrp-num">0.60</code> with intercept <code class="lrp-num">0</code> (predicting <code class="lrp-num">0.10</code> when true is <code class="lrp-num">0.21</code>, and <code class="lrp-num">0.90</code> when true is <code class="lrp-num">0.79</code>).</div></div><div class="lrp-card"><div class="lrp-card-head"><span class="lrp-card-title">Blue dashed curve</span></div><div class="lrp-card-body">slope <code class="lrp-num">0.60</code> shifted by intercept <code class="lrp-num">-0.50</code> (predicting <code class="lrp-num">0.50</code> when true is <code class="lrp-num">0.38</code>, both too high on average and too extreme).</div></div></div>
 </section>
-
-<section class="lesson-step" data-step="5" data-step-type="quiz" data-gate="1">
-<h2>Quick check: can you trust interval coverage?</h2>
-
-<p>Across the five events-per-variable levels in this simulated study, the 95% Wald interval's coverage stayed between 94% and 97% at every level tested, right down to the worst one. What does that tell you about using interval coverage to catch a model fitted on too little data?</p>
-<section class="exercise" data-exercise-id="How-Many-Events-per-Variable-You-Can-Afford-step5" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="2"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Coverage fell well below 80% once events per variable dropped under 10, so it did warn of trouble, just a little later than the other two diagnostics.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Coverage stayed close to 95% at every level tested, from 94% up to 97%, so it gave no warning at all, even at the lowest level where the calibration slope had already fallen to 0.53.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Coverage cannot be computed for a logistic regression, so the comparison does not really mean anything.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">Coverage dropped in step with the calibration slope, reaching 0.53 at the lowest events-per-variable level, just like the calibration slope did.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Exactly right. The interval widens to compensate for the extra uncertainty at a low events-per-variable ratio instead of exposing it, so coverage keeps its nominal rate even while the model's predicted probabilities are already drifting off.</div><div class="lesson-qfb lesson-qfb-no">Coverage and calibration are two different numbers, computed two different ways. Coverage checks whether an interval contains the true coefficient. Calibration checks whether predicted probabilities match reality on new patients. In this simulated study coverage stayed between 94% and 97% at every level tested, while calibration fell steadily from 0.97 to 0.53. The two did not move together, so coverage alone would have told you nothing was wrong.</div></div>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="9" data-step-type="quiz">
+<h2>Predict: Reality Check a 90% Alert</h2>
+<p class="lrp-lead">Suppose your calibration check on a fresh fleet gives intercept <code class="lrp-num">0.02</code> and slope <code class="lrp-num">0.58</code> from the slope model. A new turbine receives a model alert of <strong>90%</strong> risk. Using <code class="lrp-r">qlogis(0.90)</code> to get its log-odds and <code class="lrp-r">plogis()</code> to convert back, roughly what failure probability do the test data actually support?</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="How-Many-Events-per-Variable-You-Can-Afford-step9" data-grade-mode="self-check">
+<div class="lesson-predict" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Predict the result before running:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> A slope below 1 compresses positive log-odds toward zero.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Compute 0.58 times roughly 2.2, then convert back to probability (0.73 is log-odds 1.0).</div></div></div><pre class="lesson-predict-code"><code>plogis(0.02 + 0.58 * qlogis(0.90))</code></pre><button class="lesson-opt" data-i="1" type="button"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">About 0.90 (matches the alert closely)</span></button>
+<button class="lesson-opt" data-i="2" type="button"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">About 0.79 (pulled down toward the center)</span></button>
+<button class="lesson-opt" data-i="3" type="button"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">About 0.96 (pushed even closer to 1.00)</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Spot on. qlogis(0.90) is 2.197, computing 0.02 plus 0.58 times 2.197 gives 1.294, and plogis(1.294) is 0.785 (about 79%, not 90%).</div><div class="lesson-qfb lesson-qfb-no">Because the calibration slope is 0.58 (well below 1), a bold 90% prediction gets pulled back down toward the middle.</div></div>
 </section>
 </section>
-
-<section class="lesson-step" data-step="6" data-step-type="concept">
-<h2>Calibration: why it degrades earliest</h2>
-
-<p>Here is exactly how that calibration slope gets computed. Fit the model once, on one set of patients. Then take a fresh set of patients the model has never seen, and get its predicted probabilities for them, converted to predicted log odds.</p>
-
-<p>Regress the new patients' true outcomes on those predicted log odds. The slope of that regression is the calibration slope.</p>
-
-<p>A slope of 1 means the predictions are exactly as confident as they deserve to be. A slope below 1 means the model is overconfident: on patients it called very likely or very unlikely to be readmitted, reality agrees less often than the model's own number says it should.</p>
-
-<div class="callout callout-insight"><div class="callout-label">Key Insight</div><div class="callout-body">A coefficient's bias and an interval's coverage are both properties of one number, the coefficient itself. Calibration is a property of the model's actual predictions, checked against patients it never saw. That is a strictly harder thing to get right, which is exactly why it breaks down first.</div></div>
-
-<p>Let's compute it by hand at an events-per-variable ratio of 11, fitting on 250 patients.</p>
-
+<section class="lesson-step lrp-step-code" data-step="10" data-step-type="concept">
+<h2>Auditing Our Wind-Farm Model in Base R</h2>
+<p class="lrp-lead">Let us simulate our 400-turbine training fleet (<code class="lrp-num">df = 10</code>, with a 4-brand <code class="lrp-r">make</code> factor contributing 3 dummies plus 7 numeric columns) and evaluate it on a fresh 5,000-turbine test fleet.</p>
+<p>Notice we set the true effect of brand B (<code class="lrp-r">makeB</code>) to <strong>0.25</strong> inside <code class="lrp-r">make_fleet()</code>, using 3 extra noise columns in place of Slide 3's spline to hold total candidate df at <code class="lrp-num">10</code>.</p>
+<p>In the code, <code class="lrp-r">eta</code> is true log-odds, <code class="lrp-math">(make == "B")</code> turns <code class="lrp-r">TRUE/FALSE</code> into <code class="lrp-math">1/0</code>, <code class="lrp-r">rbinom(n, 1, plogis(eta))</code> draws failures, <code class="lrp-r">y ~ .</code> uses all other columns, and <code class="lrp-r">unname()</code> strips names.</p>
 <div class="webr-container">
-  <div class="webr-code-block">
-    <div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button type="button" class="webr-copy-btn" aria-label="Copy code" title="Copy code"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
-    <div class="webr-editor" data-language="r"># Fit the true model once at EPV 11, then check its calibration on a
-# fresh set of patients it never saw
-set.seed(2)
-n &lt;- 250
-x1 &lt;- rnorm(n)
-x2 &lt;- rnorm(n)
-x3 &lt;- rnorm(n)
-x4 &lt;- rnorm(n)
-x5 &lt;- rnorm(n)
-log_odds &lt;- -1.6 + 0.8 * x1 - 0.6 * x2 + 0.5 * x3 - 0.4 * x4 + 0.3 * x5
-y &lt;- rbinom(n, 1, plogis(log_odds))
-train &lt;- data.frame(x1, x2, x3, x4, x5, y)
-fit &lt;- glm(y ~ x1 + x2 + x3 + x4 + x5, data = train, family = binomial)
-
-n_test &lt;- 5000
-x1 &lt;- rnorm(n_test)
-x2 &lt;- rnorm(n_test)
-x3 &lt;- rnorm(n_test)
-x4 &lt;- rnorm(n_test)
-x5 &lt;- rnorm(n_test)
-test_log_odds &lt;- -1.6 + 0.8 * x1 - 0.6 * x2 + 0.5 * x3 - 0.4 * x4 + 0.3 * x5
-y_test &lt;- rbinom(n_test, 1, plogis(test_log_odds))
-test &lt;- data.frame(x1, x2, x3, x4, x5, y = y_test)
-
-predicted_log_odds &lt;- predict(fit, newdata = test, type = &quot;link&quot;)
-calibration_fit &lt;- glm(test$y ~ predicted_log_odds, family = binomial)
-cat(sprintf(&quot;events at this sample size (n = 250): %d\n&quot;, sum(train$y)))
-cat(sprintf(&quot;calibration slope: %.2f\n&quot;, coef(calibration_fit)[[&quot;predicted_log_odds&quot;]]))
-#&gt; events at this sample size (n = 250): 59
-#&gt; calibration slope: 0.90</div>
-    <div class="webr-buttons">
-      <button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">&#9654; Run</button>
-      <button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">&#8634; Reset</button>
-    </div>
-    <pre class="webr-output"></pre>
-  </div>
-  <div class="webr-plot-output"></div>
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Fit a 10-df logistic model on 400 turbines and audit it on 5,000 unseen ones
+set.seed(77)
+make_fleet &lt;- function(n) {
+  vibration &lt;- rnorm(n)
+  oil_temp &lt;- rnorm(n)
+  age_years &lt;- rnorm(n)
+  wind_gust &lt;- rnorm(n)
+  make &lt;- factor(sample(c("A", "B", "C", "D"), n, replace = TRUE))
+  noise1 &lt;- rnorm(n)
+  noise2 &lt;- rnorm(n)
+  noise3 &lt;- rnorm(n)
+  eta &lt;- -2.65 +
+    0.85 * vibration + 0.55 * oil_temp + 0.35 * age_years +
+    0.25 * (make == "B") - 0.15 * (make == "C") + 0.10 * (make == "D") +
+    0.20 * wind_gust
+  data.frame(
+    y = rbinom(n, 1, plogis(eta)),
+    vibration, oil_temp, age_years, make, wind_gust,
+    noise1, noise2, noise3
+  )
+}
+train &lt;- make_fleet(400)
+test &lt;- make_fleet(5000)
+fit &lt;- glm(y ~ ., family = binomial, data = train)
+lp_test &lt;- predict(fit, newdata = test, type = "link")
+cal_large &lt;- glm(y ~ offset(lp_test), family = binomial, data = test)
+cal_slope &lt;- glm(y ~ lp_test, family = binomial, data = test)
+round(c(
+  train_failures = sum(train$y),
+  epv = sum(train$y) / 10,
+  makeB_est = unname(coef(fit)["makeB"]),
+  cal_in_large = unname(coef(cal_large)[1]),
+  cal_slope = unname(coef(cal_slope)[2])
+), 3)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
 </div>
-
-<p>59 events over 5 predictors is an EPV of about 11.8, the same safe-looking level this lesson's simulated study ran at 250 patients. At that level, x1's bias came out at only 1% and the interval's coverage at a reassuring 95%. The calibration slope here comes out at 0.90.</p>
-
-<p>Two of the three diagnostics look fine at this sample size. Calibration has already moved.</p>
+<div class="lrp-exp-wrap" data-exp-raw="train_failures            epv      makeB_est   cal_in_large      cal_slope 
+        38.000          3.800          1.299          0.195          0.728"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (5 summary values)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">train_failures            epv      makeB_est   cal_in_large      cal_slope 
+        38.000          3.800          1.299          0.195          0.728</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>With only <strong>38 failures</strong> (<code class="lrp-num">EPV = 3.8</code>), the estimate for <code class="lrp-r">makeB</code> exploded from the true <strong>0.25</strong> to <strong>1.299</strong> (more than five times too large).</p><p data-lrp-split="1">Meanwhile, <code class="lrp-r">cal_slope</code> dropped to <strong>0.728</strong>, confirming overconfident predictions on unseen turbines, while <code class="lrp-r">cal_in_large</code> (<code class="lrp-num">0.195</code>) shows average predicted risk sits slightly too low.</p></div>
 </section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="11" data-step-type="tryit">
+<h2>Hands-On: Measure Calibration on a New Fleet</h2>
+<p class="lrp-lead">Complete the two <code class="lrp-r">glm()</code> formulas below so <code class="lrp-r">cal_large</code> estimates <strong>calibration-in-the-large</strong> (locking the slope of <code class="lrp-r">lp_test</code> at 1) and <code class="lrp-r">cal_slope</code> estimates the <strong>calibration slope</strong> on <code class="lrp-r">test</code>. Leave the <code class="lrp-math">data = test</code> and <code class="lrp-math">family = binomial</code> arguments in place.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="How-Many-Events-per-Variable-You-Can-Afford-step11" data-grade-mode="self-check">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*(cal_large|cal_slope)[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*\1[ \t]*(?:&lt;-|=)(?![=]))(?=[\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*cal_large[ \t]*(?:&lt;-|=)[ \t]*(?:(?:stats::)?glm[ \t]*[(][ \t]*(?:(?:formula[ \t]*=[ \t]*)?y[ \t]*~[ \t]*(?:1[ \t]*\+[ \t]*offset[ \t]*[(][ \t]*lp_test[ \t]*[)]|offset[ \t]*[(][ \t]*lp_test[ \t]*[)][ \t]*\+[ \t]*1|offset[ \t]*[(][ \t]*lp_test[ \t]*[)])[ \t]*,[ \t]*(?:family[ \t]*=[ \t]*(?:&quot;binomial&quot;|'binomial'|binomial(?:[ \t]*[(][ \t]*[)])?)[ \t]*,[ \t]*data[ \t]*=[ \t]*test|data[ \t]*=[ \t]*test[ \t]*,[ \t]*family[ \t]*=[ \t]*(?:&quot;binomial&quot;|'binomial'|binomial(?:[ \t]*[(][ \t]*[)])?))|(?:formula[ \t]*=[ \t]*)?test\$y[ \t]*~[ \t]*(?:1[ \t]*\+[ \t]*offset[ \t]*[(][ \t]*lp_test[ \t]*[)]|offset[ \t]*[(][ \t]*lp_test[ \t]*[)][ \t]*\+[ \t]*1|offset[ \t]*[(][ \t]*lp_test[ \t]*[)])[ \t]*,[ \t]*(?:family[ \t]*=[ \t]*(?:&quot;binomial&quot;|'binomial'|binomial(?:[ \t]*[(][ \t]*[)])?)(?:[ \t]*,[ \t]*data[ \t]*=[ \t]*test)?|data[ \t]*=[ \t]*test[ \t]*,[ \t]*family[ \t]*=[ \t]*(?:&quot;binomial&quot;|'binomial'|binomial(?:[ \t]*[(][ \t]*[)])?)))[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))(?=[\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*cal_slope[ \t]*(?:&lt;-|=)[ \t]*(?:(?:stats::)?glm[ \t]*[(][ \t]*(?:(?:formula[ \t]*=[ \t]*)?y[ \t]*~[ \t]*(?:1[ \t]*\+[ \t]*lp_test|lp_test)[ \t]*,[ \t]*(?:family[ \t]*=[ \t]*(?:&quot;binomial&quot;|'binomial'|binomial(?:[ \t]*[(][ \t]*[)])?)[ \t]*,[ \t]*data[ \t]*=[ \t]*test|data[ \t]*=[ \t]*test[ \t]*,[ \t]*family[ \t]*=[ \t]*(?:&quot;binomial&quot;|'binomial'|binomial(?:[ \t]*[(][ \t]*[)])?))|(?:formula[ \t]*=[ \t]*)?test\$y[ \t]*~[ \t]*(?:1[ \t]*\+[ \t]*lp_test|lp_test)[ \t]*,[ \t]*(?:family[ \t]*=[ \t]*(?:&quot;binomial&quot;|'binomial'|binomial(?:[ \t]*[(][ \t]*[)])?)(?:[ \t]*,[ \t]*data[ \t]*=[ \t]*test)?|data[ \t]*=[ \t]*test[ \t]*,[ \t]*family[ \t]*=[ \t]*(?:&quot;binomial&quot;|'binomial'|binomial(?:[ \t]*[(][ \t]*[)])?)))[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))[\s\S]*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Calibration-in-the-large fixes the slope of lp_test at 1 using offset().</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> For cal_slope, regress y directly on lp_test with no offset().</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Fit calibration-in-the-large and calibration slope on unseen turbines
+set.seed(14)
+make_df &lt;- function(n) {
+  vib &lt;- rnorm(n); temp &lt;- rnorm(n); age &lt;- rnorm(n)
+  y &lt;- rbinom(n, 1, plogis(-2.4 + 0.9 * vib + 0.6 * temp + 0.4 * age))
+  data.frame(y, vib, temp, age)
+}
+train &lt;- make_df(300)
+test &lt;- make_df(1500)
+fit &lt;- glm(y ~ vib + temp + age, family = binomial, data = train)
+lp_test &lt;- predict(fit, newdata = test, type = "link")
 
-<section class="lesson-step" data-step="7" data-step-type="widget">
-<h2>What an overconfident model's probabilities look like</h2>
+cal_large &lt;- glm(y ~ ____, family = binomial, data = test)
+cal_slope &lt;- glm(y ~ ____, family = binomial, data = test)
 
-<p>A calibration slope has a direct picture: the reliability diagram. Bin a model's predicted probabilities into groups, from near 0 up to near 1, then for each group plot the actual fraction of patients who were readmitted against the model's average prediction in that group. A perfectly calibrated model lands every group right on the diagonal, where predicted matches observed.</p>
+round(c(intercept = unname(coef(cal_large)[1]),
+        slope = unname(coef(cal_slope)[2])), 3)</textarea><div class="lesson-tryit-actions"><button class="lesson-tryit-check" type="button">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Nice work. Locking lp_test inside offset() frees only the intercept (-0.286), while using lp_test as a predictor estimates the slope (1.070). Notice a single small draw can wobble on either side of 1.</span><span class="lesson-tryit-fb lesson-tryit-no">Use offset(lp_test) for cal_large so the slope stays locked at 1, and use plain lp_test for cal_slope so the slope is free to vary.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Fit calibration-in-the-large and calibration slope on unseen turbines
+set.seed(14)
+make_df &lt;- function(n) {
+  vib &lt;- rnorm(n); temp &lt;- rnorm(n); age &lt;- rnorm(n)
+  y &lt;- rbinom(n, 1, plogis(-2.4 + 0.9 * vib + 0.6 * temp + 0.4 * age))
+  data.frame(y, vib, temp, age)
+}
+train &lt;- make_df(300)
+test &lt;- make_df(1500)
+fit &lt;- glm(y ~ vib + temp + age, family = binomial, data = train)
+lp_test &lt;- predict(fit, newdata = test, type = "link")
 
-<p>The widget below carries its own simulated fit rather than this lesson's readmission model, and a slider that tilts it from under-confident to over-confident. A slope like 0.53, the weakest events-per-variable level tested in this lesson, bows the curve below the diagonal the same way this widget does once you push its slider toward over-confident.</p>
-<div class="lesson-widget" data-widget-type="calibration-curve" data-widget-config='{}'><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
-<p>Push the slider up past 1 and watch the curve sag below the diagonal: the model's high predictions, close to 1, do not come true as often as their own number says. Pull it below 1 and the curve bows the other way, above the diagonal, the model hedging more than the data call for. A calibration slope is just a single number that summarises how far that curve has bowed off the diagonal, in one direction or the other.</p>
+cal_large &lt;- glm(y ~ offset(lp_test), family = binomial, data = test)
+cal_slope &lt;- glm(y ~ lp_test, family = binomial, data = test)
+
+round(c(intercept = unname(coef(cal_large)[1]),
+        slope = unname(coef(cal_slope)[2])), 3)</code></pre></details></div>
 </section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="12" data-step-type="concept">
+<h2>Watching EPV Fall Across Repeated Fleets</h2>
+<p class="lrp-lead">One fleet can wobble by luck, just like the <code class="lrp-num">1.070</code> slope on the single 300-turbine fleet you just ran.</p><p data-lrp-split="1">Repeat the fit across 40 fleets at <code class="lrp-num">n = 2000</code> (EPV near 20), <code class="lrp-num">n = 1000</code> (EPV near 10), and <code class="lrp-num">n = 500</code> (EPV near 5).</p>
+<p>Here <code class="lrp-num">df = 10</code> (three real signals, <code class="lrp-r">V1</code> slope <strong>0.70</strong>, plus seven noise columns) and about 10% fail. <code class="lrp-r">as.data.frame()</code> names unnamed matrix columns <code class="lrp-r">V1</code>..<code class="lrp-r">V10</code>, and <code class="lrp-r">suppressWarnings()</code> silences near-0/1 separation warnings that low-EPV models can trigger.</p>
+<p>Below, <code class="lrp-r">confint.default()</code> gives the fast Wald 95% CI (<code class="lrp-math">estimate ± 1.96 · SE</code>), and <code class="lrp-r">mean(cov1) * 100</code> averages <code class="lrp-r">TRUE</code>/<code class="lrp-r">FALSE</code> as <code class="lrp-num">1</code>/<code class="lrp-num">0</code> to get percent 95% CI coverage.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Simulate 40 fleets at EPV ~ 20, 10, and 5 (df = 10, ~10% failure rate)
+set.seed(2026)
+p_fn &lt;- function(X) {
+  plogis(-2.55 + 0.7 * X[, 1] - 0.5 * X[, 2] + 0.4 * X[, 3])
+}
+X_te &lt;- matrix(rnorm(4000 * 10), ncol = 10)
+y_te &lt;- rbinom(4000, 1, p_fn(X_te))
+te_df &lt;- as.data.frame(X_te)
 
-<section class="lesson-step" data-step="8" data-step-type="quiz" data-gate="1">
-<h2>Quick check: which diagnostic to trust</h2>
+sim_epv &lt;- function(n_tr, reps = 40) {
+  slopes &lt;- numeric(reps)
+  b1 &lt;- numeric(reps)
+  cov1 &lt;- logical(reps)
+  ev &lt;- numeric(reps)
+  for (i in seq_len(reps)) {
+    X_tr &lt;- matrix(rnorm(n_tr * 10), ncol = 10)
+    y_tr &lt;- rbinom(n_tr, 1, p_fn(X_tr))
+    ev[i] &lt;- min(sum(y_tr), n_tr - sum(y_tr))
+    tr_df &lt;- as.data.frame(X_tr)
+    tr_df$y &lt;- y_tr
+    f &lt;- suppressWarnings(glm(y ~ ., family = binomial, data = tr_df))
+    lp &lt;- predict(f, newdata = te_df, type = "link")
+    slopes[i] &lt;- unname(coef(glm(y_te ~ lp, family = binomial))[2])
+    b1[i] &lt;- unname(coef(f)["V1"])
+    ci &lt;- suppressWarnings(confint.default(f)["V1", ])
+    cov1[i] &lt;- ci[1] &lt;= 0.7 &amp;&amp; 0.7 &lt;= ci[2]
+  }
+  round(c(
+    epv = mean(ev) / 10,
+    cal_slope = mean(slopes),
+    mean_b1 = mean(b1),
+    ci_cov_pct = mean(cov1) * 100
+  ), 3)
+}
 
-<p>At an events-per-variable ratio of 11, the textbook-safe threshold, the typical x1 coefficient was biased by about 1%, the 95% interval's coverage was 95%, and the calibration slope had already fallen to 0.90. Which of the three diagnostics already showed trouble at that point, and why trust it over the other two?</p>
-<section class="exercise" data-exercise-id="How-Many-Events-per-Variable-You-Can-Afford-step8" data-grade-mode="self-check" data-difficulty="intermediate">
-<div class="lesson-quiz" data-correct="3"><button type="button" class="lesson-opt" data-i="1"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Coverage, because a 95% interval is the only one of the three built from a formal confidence level.</span></button>
-<button type="button" class="lesson-opt" data-i="2"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Bias, because a 1% bias is already large enough to change a treatment decision.</span></button>
-<button type="button" class="lesson-opt" data-i="3"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Calibration, because its slope had already dropped to 0.90, the same overconfident, bowed-off-the-diagonal pattern a reliability diagram draws for an overconfident model, while bias and coverage both still looked fine.</span></button>
-<button type="button" class="lesson-opt" data-i="4"><span class="lesson-opt-mk">D</span><span class="lesson-opt-tx">None of them, because a model fitted at an events-per-variable ratio of 11 should be thrown out entirely.</span></button>
-<div class="lesson-qfb lesson-qfb-ok">Right. Bias stayed near 1% and coverage near 95% at this same sample size, both looking perfectly healthy. Only the calibration slope had already moved, from 1.0 down to 0.90, a 10% overconfidence the other two diagnostics gave no hint of.</div><div class="lesson-qfb lesson-qfb-no">Look at all three numbers at this one events-per-variable level together: bias about 1%, coverage 95%, calibration slope 0.90. Two of the three diagnostics look fine here. Only the calibration slope has already moved away from 1.0, which is what makes it the one worth checking first.</div></div>
+rbind(n2000 = sim_epv(2000), n1000 = sim_epv(1000), n500 = sim_epv(500))</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="         epv cal_slope mean_b1 ci_cov_pct
+n2000 19.730     0.891   0.690       97.5
+n1000  9.703     0.809   0.728       97.5
+n500   5.090     0.753   0.706       97.5"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (4 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">         epv cal_slope mean_b1 ci_cov_pct
+n2000 19.730     0.891   0.690       97.5
+n1000  9.703     0.809   0.728       97.5
+n500   5.090     0.753   0.706       97.5</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>Even while <code class="lrp-r">mean_b1</code> stays near <code class="lrp-num">0.70</code> and 95% CI coverage looks calm, the <strong>calibration slope falls straight down</strong> from <code class="lrp-num">0.891</code> to <code class="lrp-num">0.809</code> to <code class="lrp-num">0.753</code>.</p><p data-lrp-split="1">Positive and negative coefficient wobbles partly cancel across fleets, yet within each fleet noise stretches predictions outward. Calibration fails before single-coefficient checks warn you.</p></div>
+</section>
+<section class="lesson-step lrp-step-widget" data-step="13" data-step-type="widget">
+<h2>Explore Calibration Slope as EPV Changes</h2>
+<p class="lrp-lead">Switch between <code class="lrp-r">bar</code> and <code class="lrp-r">line</code> to see the same 10-df simulation averaged over <strong>400 fleets per sample size</strong> (using 400 fleets with large fresh test sets so the smooth curve emerges).</p><p class="lrp-cue" data-lrp-split="1">Watch the curve flatten above EPV 15 to 20 and plunge sharply below EPV 10, staying well under the dashed <code class="lrp-num">1.0</code> line.</p>
+<div class="lesson-widget" data-widget-config='{"data":[{"x":4,"y":0.724},{"x":4.9,"y":0.761},{"x":7.9,"y":0.847},{"x":9.9,"y":0.878},{"x":14.7,"y":0.91},{"x":19.7,"y":0.94},{"x":29.5,"y":0.958}],"geoms":["bar","line"],"x":"epv","y":"cal_slope","code":{"bar":"ggplot(epv_df, aes(factor(epv), cal_slope)) +\n  geom_col(fill = \"#1f7a55\") +\n  ylim(0, 1.1) +\n  geom_hline(yintercept = 1, linetype = \"dashed\")","line":"ggplot(epv_df, aes(epv, cal_slope)) +\n  geom_line(linewidth = 1, color = \"#1f7a55\") +\n  geom_point(size = 3, color = \"#1f7a55\") +\n  ylim(0, 1.1) +\n  geom_hline(yintercept = 1, linetype = \"dashed\")"}}' data-widget-type="chart-plotter"><noscript><p class="lesson-widget-fallback">Interactive widget. Enable JavaScript to explore it.</p></noscript></div>
+<div class="lrp-takeaway"><p>In that 400-fleet average, the famous <strong>EPV = 10</strong> mark (<code class="lrp-num">9.9</code>) still leaves a calibration slope of <strong>0.878</strong>.</p><p data-lrp-split="1">Relative bias on <code class="lrp-r">V1</code> (percent drift above the true <code class="lrp-num">0.70</code> slope) rises modestly (<code class="lrp-num">+0.8%</code> at EPV 19.7, <code class="lrp-num">+1.6%</code> at 9.9, <code class="lrp-num">+4.8%</code> at 4.9, and <code class="lrp-num">+7.5%</code> at 4.0) while 95% CI coverage stays between 93% and 96% here, yet calibration slope drops steeply.</p><p>The chart plots the 400-fleet summary averages.</p></div>
+
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="14" data-step-type="quiz">
+<h2>Check: Match Each Clue to Its Meaning</h2>
+<p class="lrp-lead">Match each diagnostic observation on the left to the failure mode it reveals on the right.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="How-Many-Events-per-Variable-You-Can-Afford-step14" data-grade-mode="self-check">
+<div class="lesson-match"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Pair each diagnostic number with what it tells you.</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Negative calibration-in-the-large means observed outcomes happen less often than predicted on average.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> A calibration slope below 1 means the model stretches risk probabilities too far apart.</div></div></div><div class="lesson-match-grid"><div class="lesson-match-col lesson-match-left"><button class="lesson-match-item lesson-match-l" data-pair="1" type="button"><span class="lesson-match-tag"></span><span>Calibration slope = 0.62</span></button>
+<button class="lesson-match-item lesson-match-l" data-pair="2" type="button"><span class="lesson-match-tag"></span><span>Calibration-in-the-large = -0.45</span></button>
+<button class="lesson-match-item lesson-match-l" data-pair="3" type="button"><span class="lesson-match-tag"></span><span>EPV = 4.0 on 40 failures</span></button>
+<button class="lesson-match-item lesson-match-l" data-pair="4" type="button"><span class="lesson-match-tag"></span><span>Relative bias on V1 grows as EPV shrinks</span></button></div><div class="lesson-match-col lesson-match-right"><button class="lesson-match-item lesson-match-r" data-pair="1" type="button"><span class="lesson-match-tag"></span><span>Predicted risks are too extreme (overconfident)</span></button>
+<button class="lesson-match-item lesson-match-r" data-pair="2" type="button"><span class="lesson-match-tag"></span><span>Average predicted risk is too high</span></button>
+<button class="lesson-match-item lesson-match-r" data-pair="3" type="button"><span class="lesson-match-tag"></span><span>Too few rare events for the candidate df</span></button>
+<button class="lesson-match-item lesson-match-r" data-pair="4" type="button"><span class="lesson-match-tag"></span><span>Low EPV inflates estimates away from zero</span></button></div></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check matches</button><button class="lesson-reset-btn" type="button">Reset</button></div><div class="lesson-qfb lesson-qfb-ok">Every pair matches. Calibration slope checks spread, calibration-in-the-large checks the average, EPV checks your data budget, and inflated slopes drive extreme predictions.</div><div class="lesson-qfb lesson-qfb-no">Focus on what each measure tests: slope measures spread (extremeness), intercept measures overall level, and EPV compares rare events to candidate df.</div></div>
 </section>
 </section>
-
-<section class="lesson-step" data-step="9" data-step-type="tryit" data-gate="1">
-<h2>Your turn: measure how far calibration has drifted</h2>
-
-<p>The calibration slope was 0.90 at an events-per-variable ratio of 11, and the table of simulated results found it at 0.53 at an events-per-variable ratio of 2. Compute how far the slope dropped between those two levels, as a percent of its starting value.</p>
-<section class="exercise" data-exercise-id="How-Many-Events-per-Variable-You-Can-Afford-step9" data-grade-mode="self-check" data-difficulty="beginner">
-<div class="lesson-tryit" data-check-regex="(?=.*calibration_epv11)(?=.*calibration_epv2)(?=.*100)(?=.*/)"><textarea class="lesson-tryit-input" spellcheck="false"># calibration_epv11 is the calibration slope at EPV 11
-# calibration_epv2 is the calibration slope at EPV 2
-calibration_epv11 &lt;- 0.90
-calibration_epv2 &lt;- 0.53
-
-# Compute the percent drop from the EPV 11 slope to the EPV 2 slope
-# One line. Press Check when you have it.</textarea><div class="lesson-tryit-actions"><button type="button" class="lesson-tryit-check">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Right: a drop of 41.1%. The calibration slope fell by more than 40% between these two events-per-variable levels, even though at the higher of the two levels the x1 coefficient's bias and the interval's coverage both still looked perfectly healthy.</span><span class="lesson-tryit-fb lesson-tryit-no">Divide the drop by the starting value, then multiply by 100: 100 * (calibration_epv11 - calibration_epv2) / calibration_epv11.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compute the percent drop from the EPV 11 slope to the EPV 2 slope
-percent_drop &lt;- 100 * (calibration_epv11 - calibration_epv2) / calibration_epv11
-round(percent_drop, 1)
-#&gt; [1] 41.1</code></pre></details></div>
+<section class="lesson-step" data-step="15" data-step-type="concept">
+<h2>Why "EPV at Least 10" Is Only a Rough Floor</h2>
+<p class="lrp-lead">For decades, modeling guides repeated one rule: make sure you have at least <strong>10 events per variable</strong>. In our 400-fleet simulation, <code class="lrp-num">EPV = 9.9</code> still yielded a calibration slope of <code class="lrp-num">0.878</code>, clearly short of <code class="lrp-num">1.0</code>.</p>
+<p>Modern sample-size planning (Riley et al.) replaces one magic cutoff with three questions about your specific study:</p>
+<div class="lrp-spec-grid"><div class="lrp-card"><div class="lrp-card-head"><span class="lrp-card-title">Outcome prevalence</span></div><div class="lrp-card-body">50 failures among 500 turbines (10%) gives different overall-risk precision (how precisely you estimate the baseline 10% vs 1% failure rate) than 50 failures among 5,000 turbines (1%).</div></div><div class="lrp-card"><div class="lrp-card-head"><span class="lrp-card-title">Expected signal strength</span></div><div class="lrp-card-body">a model with weak predictors needs far more events per degree of freedom to avoid chasing noise than a model with strong predictors (think a crisp vibration sensor vs noisy weather columns).</div></div><div class="lrp-card"><div class="lrp-card-head"><span class="lrp-card-title">Target calibration slope (shrinkage, taught next)</span></div><div class="lrp-card-body">you choose an acceptable expected calibration slope up front (commonly <code class="lrp-num">0.90</code> or higher) and size the sample to hit it.</div></div></div>
+<p>In practice, R analysts compute those Riley et al. sample sizes with the <code class="lrp-r">pmsampsize</code> package before collecting data or locking in candidate predictors.</p>
 </section>
-<p>A 41.1% drop in the calibration slope, between two events-per-variable levels where bias and interval coverage barely moved at all. Calibration is not just the diagnostic that fails earliest. Once it starts failing, it keeps falling a long way while the other two diagnostics stay quiet.</p>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="16" data-step-type="quiz">
+<h2>Quick Check: Why Ten Events Can Still Fall Short</h2>
+<p class="lrp-lead">Two analysts each have <strong>100 failures</strong> and plan a <strong>10-df</strong> logistic regression (<code class="lrp-num">EPV = 10</code>). Team A expects very strong predictors; Team B expects weak, noisy predictors. Which team faces the bigger overfitting risk?</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="How-Many-Events-per-Variable-You-Can-Afford-step16" data-grade-mode="self-check">
+<div class="lesson-quiz" data-correct="2" data-retry="1"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Our simulation showed that EPV = 9.9 does not guarantee a slope of 1.00.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Imagine fitting 10 noisy terms when the true signal is barely above flat chance.</div></div></div><button class="lesson-opt" data-i="1" type="button"><span class="lesson-opt-mk">A</span><span class="lesson-opt-tx">Team A, because strong predictors always pull the calibration slope down</span></button>
+<button class="lesson-opt" data-i="2" type="button"><span class="lesson-opt-mk">B</span><span class="lesson-opt-tx">Team B, because weak signal means noise dominates a larger share of the fit</span></button>
+<button class="lesson-opt" data-i="3" type="button"><span class="lesson-opt-mk">C</span><span class="lesson-opt-tx">Neither, because EPV = 10 guarantees a calibration slope near 1.00</span></button>
+<div class="lesson-qfb lesson-qfb-ok">Correct. When predictors carry weak signal, the model has a much harder time separating signal from noise, so EPV = 10 leaves far more overfitting and a lower calibration slope.</div><div class="lesson-qfb lesson-qfb-no">Both teams have EPV = 10, so prevalence alone is not the only difference. Think about which model ends up fitting more noise when signal is weak.</div></div>
 </section>
+</section>
+<section class="lesson-step" data-step="17" data-step-type="concept">
+<h2>Calming Extremes With Heuristic Shrinkage</h2>
+<p class="lrp-lead">Suppose you cannot wait a year for 200 more gearbox failures. You have 38 failures (just like our simulated wind-farm draw), and your model is pushing risky predictions too far toward 0 and 1.</p>
+<p>Start with the model's <strong>likelihood-ratio chi-square</strong>, written <strong>LR</strong> (<code class="lrp-r">fit$null.deviance - fit$deviance</code>). It measures how much better the fitted model explains outcomes than a flat average.</p><p data-lrp-split="1">Pure noise adds roughly 1 point of LR per df on average, so <code class="lrp-math">LR − df</code> estimates real signal.</p>
+<p>Compare two <code class="lrp-num">10</code>-df models (using total candidate <code class="lrp-sym">df</code>):</p>
+<ul class="lrp-list">
+<li>If a <code class="lrp-num">10</code>-df model barely beats a flat average (<code class="lrp-num">LR = 20</code>), then <code class="lrp-math">(20 − 10) / 20 = 0.50</code>: cut every log-odds spread in half.</li>
+<li>If a <code class="lrp-num">10</code>-df model beats chance strongly (<code class="lrp-num">LR = 100</code>), then <code class="lrp-math">(100 − 10) / 100 = 0.90</code>: trim only 10%.</li>
+</ul>
+<p>That ratio is <strong>Van Houwelingen and Le Cessie's heuristic shrinkage</strong>, which estimates what fraction of the apparent log-odds spread is real signal rather than noise:</p>
+<p>$$\hat{s} = \max\!\left(0, \frac{\text{LR} - \text{df}}{\text{LR}}\right)$$</p>
+<p>In R, <code class="lrp-r">pmax(0, ...)</code> returns the larger of <code class="lrp-num">0</code> and the ratio, clamping the factor at <code class="lrp-num">0</code> when <code class="lrp-r">LR</code> is at or below <code class="lrp-sym">df</code> because the model shows no more signal than noise.</p>
+<p>Multiply the linear predictor by $\hat{s}$ and re-estimate the intercept with <code class="lrp-r">glm(y ~ offset(s_hat * lp_train), family = binomial)</code>: shrinking <code class="lrp-r">lp</code> pulls predictions toward 0 log-odds (50% risk), so refitting the intercept brings the average back to the true failure rate.</p>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="18" data-step-type="quiz">
+<h2>Quick Check: Estimate the Shrinkage Factor</h2>
+<p class="lrp-lead">Fill in the three blanks for a model whose LR is four times its degrees of freedom.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="How-Many-Events-per-Variable-You-Can-Afford-step18" data-grade-mode="self-check">
+<div class="lesson-fill"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Tap chips below to fill the blanks:</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> The numerator subtracts candidate degrees of freedom from LR.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> 1 minus 0.75 equals 0.25, or 25%.</div></div></div><div class="lesson-fill-sent">A model with <button class="lesson-blank-slot" data-answer="df" data-slot="0" type="button">___</button> = 10 and likelihood-ratio chi-square LR = 40 gives heuristic shrinkage s = (40 - 10) / 40 = <button class="lesson-blank-slot" data-answer="0.75" data-slot="1" type="button">___</button>, pulling extreme predictions back toward the average risk because <button class="lesson-blank-slot" data-answer="25%" data-slot="2" type="button">___</button> of the apparent signal is expected noise.</div><div class="lesson-chip-bank"><button class="lesson-chip" data-chip="0" data-val="df" type="button">df</button><button class="lesson-chip" data-chip="1" data-val="0.75" type="button">0.75</button><button class="lesson-chip" data-chip="2" data-val="25%" type="button">25%</button><button class="lesson-chip" data-chip="3" data-val="0.25" type="button">0.25</button><button class="lesson-chip" data-chip="4" data-val="75%" type="button">75%</button><button class="lesson-chip" data-chip="5" data-val="EPV" type="button">EPV</button></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check answer</button><button class="lesson-reset-btn" type="button">Clear</button></div><div class="lesson-qfb lesson-qfb-ok">Exact. Subtracting df = 10 from LR = 40 leaves 30/40 = 0.75 signal, so 25% of the apparent spread is trimmed away.</div><div class="lesson-qfb lesson-qfb-no">Plug LR = 40 and df = 10 into (LR - df) / LR. The leftover share (1 - s) is the fraction attributed to noise.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-code" data-step="19" data-step-type="concept">
+<h2>Shrinking the Wind-Farm Model in Base R</h2>
+<p class="lrp-lead">Let us apply heuristic shrinkage directly to our 400-turbine wind-farm fit (<code class="lrp-num">seed = 77</code>), where <code class="lrp-r">cal_slope</code> started at <strong>0.728</strong>. Below, <code class="lrp-r">fit$df.null - fit$df.residual</code> extracts the fitted model's df, here <code class="lrp-num">10</code>, and <code class="lrp-r">pmax(0, ...)</code> keeps <code class="lrp-r">s_hat</code> from turning negative.</p>
+<div class="webr-container">
+<div class="webr-code-block">
+<div class="webr-header"><div class="webr-header-left"><span class="webr-header-badge">R</span><span class="webr-header-label">Interactive R</span></div><div class="webr-header-right"><button aria-label="Copy code" class="webr-copy-btn" title="Copy code" type="button"><svg aria-hidden="true" fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="14"><rect height="13" rx="2" ry="2" width="13" x="9" y="9"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button><button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run <span class="webr-run-shortcut">Ctrl+Enter</span></button></div></div>
+<div class="webr-editor" data-language="r"># Compute heuristic shrinkage s_hat and recalibrate the intercept
+set.seed(77)
+make_fleet &lt;- function(n) {
+  vibration &lt;- rnorm(n)
+  oil_temp &lt;- rnorm(n)
+  age_years &lt;- rnorm(n)
+  wind_gust &lt;- rnorm(n)
+  make &lt;- factor(sample(c("A", "B", "C", "D"), n, replace = TRUE))
+  noise1 &lt;- rnorm(n)
+  noise2 &lt;- rnorm(n)
+  noise3 &lt;- rnorm(n)
+  eta &lt;- -2.65 +
+    0.85 * vibration + 0.55 * oil_temp + 0.35 * age_years +
+    0.25 * (make == "B") - 0.15 * (make == "C") + 0.10 * (make == "D") +
+    0.20 * wind_gust
+  data.frame(
+    y = rbinom(n, 1, plogis(eta)),
+    vibration, oil_temp, age_years, make, wind_gust,
+    noise1, noise2, noise3
+  )
+}
+train &lt;- make_fleet(400)
+test &lt;- make_fleet(5000)
+fit &lt;- glm(y ~ ., family = binomial, data = train)
+LR &lt;- fit$null.deviance - fit$deviance
+df_model &lt;- fit$df.null - fit$df.residual
+s_hat &lt;- pmax(0, (LR - df_model) / LR)
+lp_train &lt;- predict(fit, type = "link")
+lp_test &lt;- predict(fit, newdata = test, type = "link")
+adj &lt;- glm(y ~ offset(s_hat * lp_train), family = binomial, data = train)
+lp_shrunk &lt;- unname(coef(adj)[1]) + s_hat * lp_test
+round(c(
+  LR = LR,
+  df = df_model,
+  s_hat = s_hat,
+  slope_raw = unname(coef(glm(y ~ lp_test, family = binomial, data = test))[2]),
+  slope_shrunk = unname(coef(glm(y ~ lp_shrunk, family = binomial, data = test))[2]),
+  max_p_raw = max(plogis(lp_test)),
+  max_p_shrunk = max(plogis(lp_shrunk))
+), 3)</div>
+<div class="webr-buttons">
+<button class="btn btn-sm btn-primary webr-run-btn" onclick="runWebR(this)">▶ Run</button>
+<button class="btn btn-sm btn-default webr-reset-btn" onclick="resetWebR(this)">↺ Reset</button>
+</div>
+<div class="lrp-exp-wrap" data-exp-raw="          LR           df        s_hat    slope_raw slope_shrunk    max_p_raw 
+      46.567       10.000        0.785        0.728        0.927        0.918 
+max_p_shrunk 
+       0.817"><button aria-expanded="false" class="lrp-exp-toggle" type="button"><span aria-hidden="true" class="lrp-exp-dot"></span><span class="lrp-exp-lbl">Expected output (4 lines)</span><span class="lrp-exp-cta">Preview</span></button><div class="lrp-exp-body" hidden=""><pre class="lrp-exp-raw">          LR           df        s_hat    slope_raw slope_shrunk    max_p_raw 
+      46.567       10.000        0.785        0.728        0.927        0.918 
+max_p_shrunk 
+       0.817</pre></div></div><pre class="webr-output"></pre>
+</div>
+<div class="webr-plot-output"></div>
+</div>
+<div class="lrp-takeaway"><p>Multiplying the linear predictor by <strong>0.785</strong> lifted the test calibration slope from <strong>0.728</strong> to <strong>0.927</strong> and calmed the highest predicted risk from <strong>91.8%</strong> down to <strong>81.7%</strong>.</p><p>Shrinkage fixes the <em>spread</em> of overconfident predictions, though it cannot restore information you never collected or undo bias from p-value variable screening.</p></div>
 
-<section class="lesson-step" data-step="10" data-step-type="concept">
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="20" data-step-type="quiz">
+<h2>Order the Calibration and Shrinkage Workflow</h2>
+<p class="lrp-lead">Drag these four steps into the order you should run them when auditing a binary logistic model.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="How-Many-Events-per-Variable-You-Can-Afford-step20" data-grade-mode="self-check">
+<div class="lesson-reorder"><div class="lesson-hints" data-total="2"><div class="lesson-check-top"><div class="lesson-check-prompt">Arrange from planning to post-fit correction.</div><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> You cannot check calibration until you have the linear predictor from a fitted model.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Shrinkage is only computed after you have seen the model's LR and calibration behavior.</div></div></div><div class="lesson-ro-list"><div class="lesson-ro-item" data-order="1" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Count the rarer outcome and all candidate df to compute EPV</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div>
+<div class="lesson-ro-item" data-order="2" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Fit the logistic model and compute the linear predictor on the log-odds scale</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div>
+<div class="lesson-ro-item" data-order="3" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Measure calibration-in-the-large and calibration slope on unseen data</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div>
+<div class="lesson-ro-item" data-order="4" draggable="true"><span aria-hidden="true" class="lesson-ro-grip">⋮⋮</span><span class="lesson-ro-tx">Compute heuristic shrinkage and re-estimate the intercept with offset()</span><span class="lesson-ro-ctrls"><button aria-label="Move up" class="lesson-ro-up" type="button">↑</button><button aria-label="Move down" class="lesson-ro-dn" type="button">↓</button></span></div></div><div class="lesson-check-actions"><button class="lesson-check-btn" type="button">Check order</button></div><div class="lesson-qfb lesson-qfb-ok">Clean sequence. Budget EPV first, fit and extract log-odds, test calibration on unseen data, then shrink and re-center if the slope sits below 1.</div><div class="lesson-qfb lesson-qfb-no">Start with counting your data budget before fitting, then extract the linear predictor, measure calibration on new data, and shrink last.</div></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-check" data-gate="1" data-step="21" data-step-type="tryit">
+<h2>Hands-On: Apply Heuristic Shrinkage</h2>
+<p class="lrp-lead">Complete the two <code class="lrp-r">____</code> blanks below to calculate <code class="lrp-r">s_hat</code> (clamped at zero with <code class="lrp-r">pmax()</code>) and refit the training intercept <code class="lrp-r">adj</code> with <code class="lrp-r">offset(s_hat * lp_train)</code>. Remember parentheses around <code class="lrp-math">LR − df_model</code> before dividing by <code class="lrp-r">LR</code>.</p>
+<section class="exercise" data-difficulty="beginner" data-exercise-id="How-Many-Events-per-Variable-You-Can-Afford-step21" data-grade-mode="self-check">
+<div class="lesson-tryit" data-check-regex="^(?![\s\S]*#&gt;)(?![\s\S]*(?:^|\n)[ \t]*&gt; )(?![\s\S]*____)(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*(s_hat|adj)[ \t]*(?:&lt;-|=)(?![=])(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*\1[ \t]*(?:&lt;-|=)(?![=]))(?![\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*(?:adj[ \t]*(?:&lt;-|=)(?![=])[^\n#;]*\bs_hat\b(?:[^\n#]*;|[^\n]*\n(?:[\s\S]*\n)?(?:[^#\n]*;)?)[ \t]*s_hat[ \t]*(?:&lt;-|=)(?![=])))(?=[\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*s_hat[ \t]*(?:&lt;-|=)[ \t]*(?:(?:base::)?pmax[ \t]*[(][ \t]*(?:0[ \t]*,[ \t]*(?:[(][ \t]*LR[ \t]*-[ \t]*df_model[ \t]*[)][ \t]*/[ \t]*LR|1[ \t]*-[ \t]*(?:[(][ \t]*df_model[ \t]*/[ \t]*LR[ \t]*[)]|df_model[ \t]*/[ \t]*LR))|(?:[(][ \t]*LR[ \t]*-[ \t]*df_model[ \t]*[)][ \t]*/[ \t]*LR|1[ \t]*-[ \t]*(?:[(][ \t]*df_model[ \t]*/[ \t]*LR[ \t]*[)]|df_model[ \t]*/[ \t]*LR))[ \t]*,[ \t]*0)[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))(?=[\s\S]*(?:^|\n)(?:[^#\n]*;)?[ \t]*adj[ \t]*(?:&lt;-|=)[ \t]*(?:(?:stats::)?glm[ \t]*[(][ \t]*(?:formula[ \t]*=[ \t]*)?y_train[ \t]*~[ \t]*(?:1[ \t]*\+[ \t]*offset[ \t]*[(][ \t]*(?:s_hat[ \t]*\*[ \t]*lp_train|lp_train[ \t]*\*[ \t]*s_hat)[ \t]*[)]|offset[ \t]*[(][ \t]*(?:s_hat[ \t]*\*[ \t]*lp_train|lp_train[ \t]*\*[ \t]*s_hat)[ \t]*[)][ \t]*\+[ \t]*1|offset[ \t]*[(][ \t]*(?:s_hat[ \t]*\*[ \t]*lp_train|lp_train[ \t]*\*[ \t]*s_hat)[ \t]*[)])[ \t]*,[ \t]*family[ \t]*=[ \t]*(?:&quot;binomial&quot;|'binomial'|binomial(?:[ \t]*[(][ \t]*[)])?)[ \t]*[)])[ \t]*(?:;|(?:#[^\n]*)?(?:$|\n)))[\s\S]*$"><div class="lesson-hints" data-total="2"><div class="lesson-check-top lesson-check-top-right"><div class="lesson-check-top-r"><button aria-expanded="false" class="lesson-hint-btn" type="button"><svg aria-hidden="true" class="lesson-hint-ic" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewbox="0 0 24 24"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg><span class="lesson-hint-lbl">Hint</span></button></div></div><div class="lesson-hint-list" hidden=""><div class="lesson-hint-item" data-hint-i="1" hidden=""><span class="lesson-hint-n">Hint 1</span> Check operator precedence: (LR - df_model) / LR is different from LR - df_model / LR.</div>
+<div class="lesson-hint-item" data-hint-i="2" hidden=""><span class="lesson-hint-n">Hint 2</span> Multiply s_hat by lp_train inside offset() so the slope stays fixed at s_hat while only the intercept updates.</div></div></div><textarea class="lesson-tryit-input" spellcheck="false"># Compute heuristic shrinkage and refit the intercept with an offset
+set.seed(77)
+tr_x &lt;- matrix(rnorm(400 * 10), ncol = 10); te_x &lt;- matrix(rnorm(2000 * 10), ncol = 10)
+y_train &lt;- rbinom(400, 1, plogis(-2.6 + 0.85 * tr_x[, 1] + 0.55 * tr_x[, 2] + 0.35 * tr_x[, 3]))
+y_test &lt;- rbinom(2000, 1, plogis(-2.6 + 0.85 * te_x[, 1] + 0.55 * te_x[, 2] + 0.35 * te_x[, 3]))
+tr_df &lt;- as.data.frame(tr_x); tr_df$y &lt;- y_train
+fit_tr &lt;- glm(y ~ ., family = binomial, data = tr_df)
+LR &lt;- fit_tr$null.deviance - fit_tr$deviance; df_model &lt;- fit_tr$df.null - fit_tr$df.residual
+lp_train &lt;- predict(fit_tr, type = "link"); lp_test &lt;- predict(fit_tr, newdata = as.data.frame(te_x), type = "link")
+
+s_hat &lt;- pmax(0, ____)
+adj &lt;- glm(y_train ~ ____, family = binomial)
+lp_shrunk &lt;- unname(coef(adj)[1]) + s_hat * lp_test
+round(c(s_hat = s_hat, slope_before = unname(coef(glm(y_test ~ lp_test, family = binomial))[2]),
+        slope_after = unname(coef(glm(y_test ~ lp_shrunk, family = binomial))[2])), 3)</textarea><div class="lesson-tryit-actions"><button class="lesson-tryit-check" type="button">Check</button><span class="lesson-tryit-fb lesson-tryit-ok">Well done. Heuristic shrinkage of 0.805 pulled the unseen calibration slope from 0.781 straight up to 0.971.</span><span class="lesson-tryit-fb lesson-tryit-no">Put (LR - df_model) / LR inside pmax(0, ...), and pass offset() around s_hat times lp_train as the formula term in adj.</span></div><details class="lesson-tryit-sol"><summary>Show answer</summary><pre><code class="language-r"># Compute heuristic shrinkage and refit the intercept with an offset
+set.seed(77)
+tr_x &lt;- matrix(rnorm(400 * 10), ncol = 10); te_x &lt;- matrix(rnorm(2000 * 10), ncol = 10)
+y_train &lt;- rbinom(400, 1, plogis(-2.6 + 0.85 * tr_x[, 1] + 0.55 * tr_x[, 2] + 0.35 * tr_x[, 3]))
+y_test &lt;- rbinom(2000, 1, plogis(-2.6 + 0.85 * te_x[, 1] + 0.55 * te_x[, 2] + 0.35 * te_x[, 3]))
+tr_df &lt;- as.data.frame(tr_x); tr_df$y &lt;- y_train
+fit_tr &lt;- glm(y ~ ., family = binomial, data = tr_df)
+LR &lt;- fit_tr$null.deviance - fit_tr$deviance; df_model &lt;- fit_tr$df.null - fit_tr$df.residual
+lp_train &lt;- predict(fit_tr, type = "link"); lp_test &lt;- predict(fit_tr, newdata = as.data.frame(te_x), type = "link")
+
+s_hat &lt;- pmax(0, (LR - df_model) / LR)
+adj &lt;- glm(y_train ~ offset(s_hat * lp_train), family = binomial)
+lp_shrunk &lt;- unname(coef(adj)[1]) + s_hat * lp_test
+round(c(s_hat = s_hat, slope_before = unname(coef(glm(y_test ~ lp_test, family = binomial))[2]),
+        slope_after = unname(coef(glm(y_test ~ lp_shrunk, family = binomial))[2])), 3)</code></pre></details></div>
+</section>
+</section>
+<section class="lesson-step lrp-step-data" data-step="22" data-step-type="concept">
+<h2>Checklist Before You Trust a Risk Model</h2>
+<p class="lrp-lead">Keep this four-line audit handy whenever you size or validate a binary logistic regression:</p>
+<div class="lrp-table-wrap"><table class="lrp-table">
+<thead>
+<tr>
+<th>Diagnostic</th>
+<th>Formula or target</th>
+<th>What to do when it misses</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="lrp-key-col">True EPV</td>
+<td>$\min(n_1, n_0) / \text{df}$ (all candidate terms minus intercept)</td>
+<td>Cut candidate df using subject knowledge or collect more rare events</td>
+</tr>
+<tr>
+<td class="lrp-key-col">Calibration-in-the-large</td>
+<td><code class="lrp-r">glm(y ~ offset(lp), family = binomial)</code>, target <code class="lrp-num">0</code></td>
+<td>Update the intercept if average predicted risk drifts from reality</td>
+</tr>
+<tr>
+<td class="lrp-key-col">Calibration slope</td>
+<td><code class="lrp-r">glm(y ~ lp, family = binomial)</code>, target <code class="lrp-num">1</code></td>
+<td>Apply shrinkage (<code class="lrp-math">s_hat · lp</code>) when slope sits noticeably below <code class="lrp-num">1</code></td>
+</tr>
+<tr>
+<td class="lrp-key-col">Sample-size target</td>
+<td>Beyond old ten-events rule</td>
+<td>Account for prevalence, expected signal strength, and target calibration slope (shrinkage)</td>
+</tr>
+</tbody>
+</table></div>
+<div class="lrp-takeaway"><p>With your model sized honestly and calibrated, the final step is presenting its estimates, curves, and checks so a skeptical reviewer can inspect every choice clearly.</p></div>
+</section>
+<section class="lesson-step" data-step="23" data-step-type="concept">
 <h2>References</h2>
-
-<ul>
-
-<li><a href="https://doi.org/10.1016/s0895-4356(96">A simulation study of the number of events per variable in logistic regression analysis</a>00236-3) - Peduzzi, P., Concato, J., Kemper, E., Holford, T.R. and Feinstein, A.R. (1996), Journal of Clinical Epidemiology, 49(12), 1373-1379. The source of the events-per-variable-of-10 rule of thumb this lesson tests.</li>
-
-<li><a href="https://hbiostat.org/rmsc">Regression Modeling Strategies, course notes</a> - Harrell, F.E. Companion to the book (2nd ed., Springer, 2015); sample size, overfitting and events-per-variable guidance for a fitted model.</li>
-
-<li><a href="https://doi.org/10.1002/9781118548387">Applied Logistic Regression, 3rd ed.</a> - Hosmer, D.W., Lemeshow, S. and Sturdivant, R.X. (2013), Wiley. Calibration and goodness-of-fit in logistic regression.</li>
-
-<li><a href="https://doi.org/10.1007/978-3-030-16399-0">Clinical Prediction Models, 2nd ed.</a> - Steyerberg, E.W. (2019), Springer. Overfitting, shrinkage and the validation of a fitted prediction model.</li>
-
+<ul class="lrp-refs">
+<li class="lrp-ref-item">Riley, R. D. et al. (2020). <em>Calculating the sample size required for developing a clinical prediction model</em>. BMJ, 368:m441. <a href="https://www.bmj.com/content/368/bmj.m441">https://www.bmj.com/content/368/bmj.m441</a></li>
+<li class="lrp-ref-item">Peduzzi, P. et al. (1996). <em>A simulation study of the number of events per variable in logistic regression analysis</em>. Journal of Clinical Epidemiology, 49(12), 1373-1379. <a href="https://pubmed.ncbi.nlm.nih.gov/8970487/">https://pubmed.ncbi.nlm.nih.gov/8970487/</a></li>
+<li class="lrp-ref-item">van Houwelingen, J. C., and le Cessie, S. (1990). <em>Predictive value of statistical models</em>. Statistics in Medicine, 9(11), 1303-1325. <a href="https://pubmed.ncbi.nlm.nih.gov/2277880/">https://pubmed.ncbi.nlm.nih.gov/2277880/</a></li>
+<li class="lrp-ref-item">Harrell, F. E. <em>Regression Modeling Strategies</em> course notes and companion resource. <a href="https://hbiostat.org/rmsc">https://hbiostat.org/rmsc</a></li>
 </ul>
 </section>
-
-<section class="lesson-step" data-step="11" data-step-type="complete">
-<h2>Spending an events budget honestly</h2>
-
-<p>Across this simulated study, three diagnostics told three different stories as events per variable fell from 55 to 2.</p>
-
-<p>Bias stayed small, 1% to 3%, all the way down to an events-per-variable ratio of 11, then jumped to 14% and 12% below that. Coverage barely moved: it stayed between 94% and 97% at every level tested, including the worst one. Calibration told the real story. Its slope had already fallen to 0.90, a 10% overconfidence, at an events-per-variable ratio of 11, the textbook-safe threshold, and it kept falling to 0.53 by an events-per-variable ratio of 2.</p>
-
-<p>So the familiar rule, at least 10 events per variable, is not wrong. It just is not the safety net it looks like. A model that clears it can still be handing out overconfident probabilities, and the two diagnostics people check most often, a coefficient's bias and a confidence interval's coverage, will not tell you so.</p>
-
-<p>Treat an events-per-variable ratio of 10 as a floor worth clearing, not a guarantee worth trusting. And check a fitted model's calibration against patients it has not seen, rather than trusting a confidence interval's coverage to warn you if something has gone wrong.</p>
+<section class="lesson-step" data-step="24" data-step-type="complete">
+<p>You can now calculate effective Events Per Variable from the rarer outcome count and total candidate degrees of freedom, and you saw why low EPV pushes calibration slopes below 1 long before single p-values look broken.</p>
+<p>You also measured calibration-in-the-large and calibration slope on unseen data in base R, traced how slope degrades as EPV falls from 20 to 10 to 5, and applied heuristic shrinkage with an offset intercept to calm overconfident risk predictions.</p>
 </section>
+<script data-lrp="1">
+(function () {
+  'use strict';
 
+  function ready(fn) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
+    else setTimeout(fn, 0);
+  }
+
+  /* ---- Deterministic parser for R console output (KPI strip + styled table) ---- */
+  function isNumToken(s) { return /^[+-]?\d+(?:\.\d+)?%?$/.test(s); }
+  function isIdentToken(s) { return /^[A-Za-z0-9_.%]+$/.test(s) && !isNumToken(s); }
+
+  function parseROutputToHTML(rawText, titleLabel) {
+    var lines = (rawText || '').replace(/\r/g, '').split('\n').filter(function (l) { return l.trim().length > 0; });
+    if (!lines.length) return null;
+
+    var blocks = [];
+    var i = 0;
+    while (i < lines.length) {
+      var ln = lines[i].trim();
+
+      /* Pattern 1: "Grand mean: 60 minutes | kappa: 9" */
+      if (/^[A-Za-z][^:]{1,28}:\s+\S+/.test(ln) && (ln.indexOf('|') !== -1 || ln.length < 50)) {
+        var pairs = ln.split('|').map(function (seg) {
+          var idx = seg.indexOf(':');
+          if (idx === -1) return null;
+          return { k: seg.slice(0, idx).trim(), v: seg.slice(idx + 1).trim() };
+        }).filter(Boolean);
+        if (pairs.length) {
+          blocks.push({ kind: 'kpi', items: pairs });
+          i++;
+          continue;
+        }
+      }
+
+      /* Pattern 2: Header row + 1..N aligned rows (either 1-row named vector or multi-row data.frame) */
+      var hCols = ln.split(/\s+/);
+      if (i + 1 < lines.length && hCols.length >= 2 && hCols.every(isIdentToken)) {
+        var nextCols = lines[i + 1].trim().split(/\s+/);
+        if (nextCols.length === hCols.length) {
+          var rows = [];
+          var j = i + 1;
+          while (j < lines.length) {
+            var rc = lines[j].trim().split(/\s+/);
+            if (rc.length === hCols.length) { rows.push(rc); j++; }
+            else break;
+          }
+          if (rows.length === 1 && rows[0].every(isNumToken) && hCols.length <= 5) {
+            var kpis = hCols.map(function (k, ci) { return { k: k, v: rows[0][ci] }; });
+            /* Highlight minimum when comparing pooling MSEs (no_pool / complete / partial) */
+            var joined = hCols.join(' ').toLowerCase();
+            if (joined.indexOf('partial') !== -1 && (joined.indexOf('no_pool') !== -1 || joined.indexOf('complete') !== -1)) {
+              var minIdx = 0;
+              for (var m = 1; m < kpis.length; m++) {
+                if (parseFloat(kpis[m].v) < parseFloat(kpis[minIdx].v)) minIdx = m;
+              }
+              kpis[minIdx].best = true;
+            }
+            blocks.push({ kind: 'kpi', items: kpis });
+            i = j;
+            continue;
+          }
+          if (rows.length >= 2) {
+            blocks.push({ kind: 'table', headers: hCols, rows: rows });
+            i = j;
+            continue;
+          }
+        }
+      }
+      i++;
+    }
+
+    if (!blocks.length) return null;
+
+    function esc(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    var out = '<div class="lrp-parsed-head">' +
+      '<span class="lrp-parsed-title">' + esc(titleLabel) + '</span>' +
+      '<button type="button" class="lrp-raw-btn" data-mode="fmt">Raw console</button>' +
+      '</div><div class="lrp-parsed-vis">';
+
+    blocks.forEach(function (b) {
+      if (b.kind === 'kpi') {
+        out += '<div class="lrp-kpi-strip">';
+        b.items.forEach(function (it) {
+          out += '<div class="lrp-kpi-cell' + (it.best ? ' is-best' : '') + '">' +
+            '<span class="lrp-kpi-k">' + esc(it.k) + '</span>' +
+            '<span class="lrp-kpi-v">' + esc(it.v) + '</span></div>';
+        });
+        out += '</div>';
+      } else if (b.kind === 'table') {
+        var nc = b.headers.length;
+        var colNum = [];
+        var colUnit = [];
+        for (var c = 0; c < nc; c++) {
+          var allN = b.rows.every(function (r) { return isNumToken(r[c]); });
+          colNum.push(allN);
+          var allU = allN && /^(?:B|B_\w+|weight|share|prob\w*)$/.test(b.headers[c]) &&
+            b.rows.every(function (r) { var v = parseFloat(r[c]); return v >= 0 && v <= 1; });
+          colUnit.push(allU);
+        }
+        out += '<div class="lrp-out-tbl-wrap"><table class="lrp-out-tbl"><thead><tr>';
+        b.headers.forEach(function (h, c) {
+          out += '<th' + (colNum[c] ? ' class="is-num"' : '') + '>' + esc(h) + '</th>';
+        });
+        out += '</tr></thead><tbody>';
+        b.rows.forEach(function (r) {
+          out += '<tr>';
+          r.forEach(function (val, c) {
+            var cls = [];
+            if (c === 0 && !colNum[0]) cls.push('is-key');
+            if (colNum[c]) cls.push('is-num');
+            if (b.headers[c].toLowerCase() === 'shift' && colNum[c]) {
+              var nv = parseFloat(val);
+              if (nv > 0) cls.push('is-pos');
+              else if (nv < 0) cls.push('is-neg');
+            }
+            var cellHtml = esc(val);
+            if (colUnit[c]) {
+              var pct = Math.max(2, Math.min(100, parseFloat(val) * 100)).toFixed(1);
+              cellHtml += '<div class="lrp-out-bar"><span style="width:' + pct + '%"></span></div>';
+            }
+            out += '<td' + (cls.length ? ' class="' + cls.join(' ') + '"' : '') + '>' + cellHtml + '</td>';
+          });
+          out += '</tr>';
+        });
+        out += '</tbody></table></div>';
+      }
+    });
+
+    out += '</div><pre class="lrp-exp-raw" hidden>' + esc(rawText) + '</pre>';
+    return out;
+  }
+
+  function wireRawToggle(root) {
+    var btn = root.querySelector('.lrp-raw-btn');
+    var vis = root.querySelector('.lrp-parsed-vis');
+    var raw = root.querySelector('.lrp-exp-raw');
+    if (!btn || !vis || !raw) return;
+    btn.addEventListener('click', function () {
+      var showRaw = btn.getAttribute('data-mode') === 'fmt';
+      btn.setAttribute('data-mode', showRaw ? 'raw' : 'fmt');
+      btn.textContent = showRaw ? 'Formatted view' : 'Raw console';
+      vis.hidden = showRaw;
+      raw.hidden = !showRaw;
+    });
+  }
+
+  function bootWhenMounted() {
+    var app = document.querySelector('.lm-app');
+    var stage = app && app.querySelector('.lm-stage');
+    if (app && stage) { initLRP(app, stage); return; }
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      var a = document.querySelector('.lm-app');
+      var s = a && a.querySelector('.lm-stage');
+      if (a && s) {
+        clearInterval(timer);
+        initLRP(a, s);
+      } else if (tries > 120) {
+        clearInterval(timer);
+      }
+    }, 30);
+  }
+
+  ready(bootWhenMounted);
+
+  function initLRP(app, stage) {
+    if (app.dataset.lrpInit === '1') return;
+    app.dataset.lrpInit = '1';
+
+    /* ---- 0. Architectural Top Chrome (Deduplicated Breadcrumb + Completion % + Daily Label + Utility Tray) ---- */
+    var compPctEl = null;
+    var stepnEl = null;
+    (function upgradeTopChrome() {
+      var topBar = app.querySelector('.lm-top');
+      if (!topBar) return;
+
+      /* A. Deduplicate breadcrumb text cleanly whenever lesson-mode.js renders or updates .lm-title */
+      var titleEl = topBar.querySelector('.lm-title');
+      function polishCrumbs() {
+        if (!titleEl) return;
+        var rawSig = titleEl.textContent || '';
+        if (titleEl.dataset.lrpCrumbSig === rawSig) return;
+
+        if (titleEl.classList.contains('lm-crumbs')) {
+          var links = Array.prototype.slice.call(titleEl.querySelectorAll('a'));
+          /* Rename "Roadmap" root crumb to "All Tracks" while keeping its /roadmap/ link */
+          if (links.length >= 1 && /^roadmap$/i.test((links[0].textContent || '').trim())) {
+            links[0].textContent = 'All Tracks';
+            links[0].setAttribute('title', 'All Tracks');
+            links[0].classList.add('lrp-crumb-root');
+            if (links.length >= 3) links[1].classList.add('lrp-crumb-track');
+          } else if (links.length >= 2) {
+            links[0].classList.add('lrp-crumb-track');
+          }
+          links.forEach(function (a) {
+            if (!a.getAttribute('title')) a.setAttribute('title', (a.textContent || '').trim());
+          });
+
+          /* Replace noisy chevron separators with crisp architectural slashes */
+          Array.prototype.forEach.call(titleEl.querySelectorAll('.lm-sep'), function (s) {
+            s.textContent = '/';
+          });
+
+          /* Strip duplicated "<Course Title> Lesson N: " prefix from current lesson crumb */
+          var cur = titleEl.querySelector('.lm-crumb-cur');
+          if (cur) {
+            var fullT = (cur.getAttribute('data-full-title') || cur.textContent || '').trim();
+            cur.setAttribute('data-full-title', fullT);
+            cur.setAttribute('title', fullT);
+            var cleanT = fullT.replace(/^.+?\bLesson\s+\d+\s*:\s*/i, '').trim();
+            if (!cleanT || cleanT === fullT) {
+              var courseLink = links.length ? links[links.length - 1] : null;
+              var cName = courseLink ? (courseLink.textContent || '').trim() : '';
+              if (cName && fullT.toLowerCase().indexOf(cName.toLowerCase()) === 0) {
+                var rest = fullT.slice(cName.length).replace(/^\s*[:\-]\s*/, '').trim();
+                if (rest) cleanT = rest;
+              }
+            }
+            if (cleanT) cur.textContent = cleanT;
+          }
+
+          /* Convert "· Lesson 2 of 7" into compact tabular index frame "2/7" */
+          var les = titleEl.querySelector('.lm-crumb-les');
+          if (les) {
+            var lTxt = (les.textContent || '').trim();
+            var m = lTxt.match(/Lesson\s+(\d+)\s+of\s+(\d+)/i);
+            if (m) {
+              les.textContent = m[1] + '/' + m[2];
+              les.setAttribute('title', 'Lesson ' + m[1] + ' of ' + m[2]);
+              les.classList.add('lrp-les-idx');
+            }
+          }
+        } else {
+          /* Fallback before/without courses.json roadmap: strip duplicated "<Course> Lesson N: " prefix */
+          var firstNode = titleEl.firstChild;
+          if (firstNode && firstNode.nodeType === 3) {
+            var txt = firstNode.nodeValue || '';
+            var cleaned = txt.replace(/^.+?\bLesson\s+\d+\s*:\s*/i, '');
+            if (cleaned !== txt) {
+              titleEl.setAttribute('title', txt.trim());
+              firstNode.nodeValue = cleaned;
+            }
+          }
+        }
+        titleEl.dataset.lrpCrumbSig = titleEl.textContent || '';
+      }
+
+      polishCrumbs();
+      if (titleEl) {
+        var cObs = new MutationObserver(polishCrumbs);
+        cObs.observe(titleEl, { childList: true, attributes: true, attributeFilter: ['class'] });
+      }
+
+      /* B. Add live Lesson Completion % prefix inside .lm-stepn */
+      stepnEl = topBar.querySelector('.lm-stepn');
+      if (stepnEl && !stepnEl.querySelector('.lrp-comp-pct')) {
+        compPctEl = document.createElement('span');
+        compPctEl.className = 'lrp-comp-pct';
+        compPctEl.textContent = '0%';
+        var dot = document.createElement('span');
+        dot.className = 'lrp-comp-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        dot.textContent = '\u00b7';
+        stepnEl.insertBefore(dot, stepnEl.firstChild);
+        stepnEl.insertBefore(compPctEl, dot);
+        Array.prototype.forEach.call(stepnEl.childNodes, function (nd) {
+          if (nd.nodeType === 3 && /\s*\/\s*/.test(nd.nodeValue || '')) {
+            nd.nodeValue = (nd.nodeValue || '').replace(/\s*\/\s*/g, '/');
+          }
+        });
+        stepnEl.setAttribute('title', 'Lesson completion and current step');
+      }
+
+      /* C. Clarify Daily XP Goal ring so it is never confused with lesson completion % */
+      var ringBtn = topBar.querySelector('.lm-ring-btn');
+      var ringTxt = ringBtn && ringBtn.querySelector('.lm-ring-txt');
+      if (ringTxt && !ringTxt.querySelector('.lrp-ring-lbl')) {
+        var rLbl = document.createElement('span');
+        rLbl.className = 'lrp-ring-lbl';
+        rLbl.textContent = 'Daily';
+        ringTxt.insertBefore(rLbl, ringTxt.firstChild);
+        ringBtn.setAttribute('title', 'Daily XP goal (click for streak details)');
+      }
+
+      /* D. Add estimated target duration tooltip on timer */
+      var timerEl = topBar.querySelector('.lm-timer');
+      var metaEl = document.querySelector('.lm-meta[data-target-minutes]');
+      if (timerEl) {
+        var tMin = metaEl && metaEl.getAttribute('data-target-minutes');
+        timerEl.setAttribute('title', tMin ? ('Elapsed time (~' + tMin + ' min lesson)') : 'Elapsed lesson time');
+      }
+
+      /* E. Join Sound + Fullscreen into a crisp 2-keycap mechanical switch tray */
+      var soundBtn = topBar.querySelector('.lm-sound');
+      var fsBtn = topBar.querySelector('.lm-fs');
+      if (soundBtn && fsBtn && !soundBtn.closest('.lrp-util-grp')) {
+        var tray = document.createElement('span');
+        tray.className = 'lrp-util-grp';
+        tray.setAttribute('role', 'group');
+        tray.setAttribute('aria-label', 'Audio and display controls');
+        soundBtn.parentNode.insertBefore(tray, soundBtn);
+        tray.appendChild(soundBtn);
+        tray.appendChild(fsBtn);
+        document.addEventListener('fullscreenchange', function () {
+          fsBtn.classList.toggle('is-fs', !!document.fullscreenElement);
+        });
+      }
+
+      /* F. Upgrade left-rail Course Certificate icon to clean 24px monochrome stroke certificate (SF Symbols / Phosphor style) */
+      var railEl = app.querySelector('.lm-rail');
+      var LRP_CERT_SEAL =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+          '<path d="M12.5 18H4.5A2 2 0 0 1 2.5 16V6A2 2 0 0 1 4.5 4H19.5A2 2 0 0 1 21.5 6V10.5"/>' +
+          '<line x1="6.5" y1="8.5" x2="14.5" y2="8.5"/>' +
+          '<line x1="6.5" y1="12.5" x2="11.5" y2="12.5"/>' +
+          '<circle cx="17.5" cy="15" r="3"/>' +
+          '<path d="M16 17.6V21.5L17.5 20.5L19 21.5V17.6"/>' +
+        '</svg>';
+      function upgradeRailCertSeal() {
+        if (!railEl) return;
+        var seals = railEl.querySelectorAll('.lm-rc-seal');
+        Array.prototype.forEach.call(seals, function (el) {
+          if (el.dataset.lrpSeal === '1') return;
+          el.dataset.lrpSeal = '1';
+          el.innerHTML = LRP_CERT_SEAL;
+        });
+      }
+      upgradeRailCertSeal();
+      if (railEl) {
+        var rObs = new MutationObserver(upgradeRailCertSeal);
+        rObs.observe(railEl, { childList: true, subtree: true });
+      }
+    })();
+
+    /* ---- 1. Light-backdrop SVG Lightbox ---- */
+    var lb = document.createElement('div');
+    lb.className = 'lrp-lightbox';
+    lb.innerHTML = '<div class="lrp-lightbox-inner"><img alt=""></div>';
+    document.body.appendChild(lb);
+    var lbImg = lb.querySelector('img');
+    function openLb(img) {
+      if (!img) return;
+      lbImg.src = img.src;
+      lbImg.alt = img.alt || '';
+      lb.classList.add('open');
+    }
+    lb.addEventListener('click', function (e) {
+      if (e.target === lb) lb.classList.remove('open');
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && lb.classList.contains('open')) lb.classList.remove('open');
+    });
+    stage.addEventListener('click', function (e) {
+      var btn = e.target.closest('.lrp-zoom-btn');
+      if (btn) {
+        var frame = btn.closest('.lrp-diagram-frame');
+        openLb(frame && frame.querySelector('img.lesson-diagram'));
+        return;
+      }
+      var img = e.target.closest('img.lrp-zoomable');
+      if (img) openLb(img);
+    });
+
+    /* ---- 1b. Pre-Click Syntax Highlighting + Line Numbers on ALL R Code Surfaces ---- */
+    (function enhanceAllCodeSurfaces() {
+      function highlightRToLines(raw, markBlanks) {
+        var code = (raw || '').replace(/\r\n/g, '\n').replace(/\n+$/, '');
+        var hl;
+        if (window.Prism && window.Prism.languages && window.Prism.languages.r) {
+          hl = window.Prism.highlight(code, window.Prism.languages.r, 'r');
+        } else {
+          hl = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+        if (markBlanks) {
+          hl = hl.replace(/____/g, '<span class="lrp-blank-tok">____</span>');
+        }
+        return hl.split('\n').map(function (ln) {
+          return '<span class="cl">' + ln + '</span>';
+        }).join('\n');
+      }
+
+      /* A. Any un-pygmentized .webr-editor gets instant Prism colors + line numbers before click */
+      Array.prototype.forEach.call(stage.querySelectorAll('.webr-editor'), function (ed) {
+        if (ed.dataset.webrHydrated || ed.querySelector('.cl')) return;
+        ed.innerHTML = highlightRToLines(ed.textContent || '', false);
+      });
+
+      /* B. ::predict code snippets and ::solution blocks get instant syntax coloring + line numbers */
+      Array.prototype.forEach.call(stage.querySelectorAll('.lesson-predict-code, .lesson-tryit-sol pre'), function (pre) {
+        if (pre.dataset.lrpHl === '1') return;
+        var codeEl = pre.querySelector('code') || pre;
+        codeEl.innerHTML = highlightRToLines(codeEl.textContent || '', false);
+        pre.classList.add('lrp-code-ln');
+        pre.dataset.lrpHl = '1';
+      });
+
+      /* C. Hands-on try-it <textarea> upgraded to live Prism + CodeJar editor with line numbers
+            while keeping the native <textarea> synced for lesson-mode.js grading & resume */
+      if (window.CodeJar && window.Prism && window.Prism.languages && window.Prism.languages.r) {
+        Array.prototype.forEach.call(stage.querySelectorAll('.lesson-tryit'), function (ti) {
+          var ta = ti.querySelector('textarea.lesson-tryit-input');
+          if (!ta || ta.dataset.lrpUpgraded === '1') return;
+          ta.dataset.lrpUpgraded = '1';
+
+          var shell = document.createElement('div');
+          shell.className = 'lrp-tryit-shell';
+          shell.innerHTML =
+            '<div class="lrp-tryit-head">' +
+              '<span class="lrp-tryit-head-l"><span class="lrp-r-mark">R</span><span class="lrp-tryit-lbl">Complete the R code</span></span>' +
+              '<span class="lrp-tryit-kbd">Ctrl+Enter to check</span>' +
+            '</div>';
+          var ed = document.createElement('div');
+          ed.className = 'lrp-tryit-code lrp-code-ln';
+          ed.setAttribute('role', 'textbox');
+          ed.setAttribute('aria-multiline', 'true');
+          ed.setAttribute('aria-label', 'Editable R exercise code');
+          ed.setAttribute('spellcheck', 'false');
+          shell.appendChild(ed);
+
+          ta.insertAdjacentElement('beforebegin', shell);
+          ta.classList.add('lrp-ta-hidden');
+
+          var jar = window.CodeJar(ed, function (el) {
+            el.innerHTML = highlightRToLines(el.textContent || '', true);
+          }, { tab: '  ', indentOn: /[({\[]$/, catchTab: true, preserveIdent: true, addClosing: false, history: true });
+
+          jar.updateCode(ta.value || '');
+          jar.onUpdate(function (val) { ta.value = val; });
+
+          /* Keep CodeJar in sync if lesson-mode.js Reset starter / Retry writes ta.value */
+          ti.addEventListener('click', function (e) {
+            if (e.target && e.target.closest('button') && !e.target.closest('.lrp-tryit-shell')) {
+              setTimeout(function () {
+                if (jar.toString() !== ta.value) jar.updateCode(ta.value || '');
+              }, 25);
+            }
+          });
+
+          ed.addEventListener('keydown', function (e) {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+              e.preventDefault();
+              ta.value = jar.toString();
+              var chk = ti.querySelector('.lesson-tryit-check');
+              if (chk) chk.click();
+            }
+          });
+        });
+      }
+    })();
+
+    /* ---- 2. Expected Output Shelf + Live WebR Output Formatter ---- */
+    Array.prototype.forEach.call(stage.querySelectorAll('.webr-code-block'), function (block) {
+      var expWrap = block.querySelector('.lrp-exp-wrap');
+      if (expWrap) {
+        var toggle = expWrap.querySelector('.lrp-exp-toggle');
+        var body = expWrap.querySelector('.lrp-exp-body');
+        var cta = expWrap.querySelector('.lrp-exp-cta');
+        var rawText = expWrap.getAttribute('data-exp-raw') || '';
+        var parsedHtml = parseROutputToHTML(rawText, 'Expected output');
+        if (parsedHtml && body) {
+          body.innerHTML = parsedHtml;
+          wireRawToggle(body);
+        }
+        if (toggle && body) {
+          toggle.addEventListener('click', function () {
+            var open = body.hasAttribute('hidden');
+            if (open) body.removeAttribute('hidden');
+            else body.setAttribute('hidden', '');
+            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (cta) cta.textContent = open ? 'Hide' : 'Preview';
+          });
+        }
+      }
+
+      var outPre = block.querySelector('pre.webr-output');
+      if (!outPre) return;
+      var obs = new MutationObserver(function () {
+        if (outPre.classList.contains('has-content') && !outPre.classList.contains('has-error')) {
+          if (expWrap) expWrap.classList.add('is-superseded');
+          var liveTxt = outPre.textContent || '';
+          var fmt = parseROutputToHTML(liveTxt, 'Live R output');
+          var existing = block.querySelector('.lrp-parsed-out');
+          if (existing) existing.remove();
+          if (fmt) {
+            var holder = document.createElement('div');
+            holder.className = 'lrp-parsed-out';
+            holder.innerHTML = fmt;
+            wireRawToggle(holder);
+            outPre.insertAdjacentElement('afterend', holder);
+            block.classList.add('lrp-fmt-active');
+          } else {
+            block.classList.remove('lrp-fmt-active');
+          }
+          /* In Focus Pace mode, clicking Run smoothly reveals the post-code takeaway! */
+          var step = block.closest('.lesson-step');
+          if (step && focusOn) revealNextBeat(step, true);
+        } else if (!outPre.classList.contains('has-content')) {
+          var ex2 = block.querySelector('.lrp-parsed-out');
+          if (ex2) ex2.remove();
+          block.classList.remove('lrp-fmt-active');
+        }
+      });
+      obs.observe(outPre, { attributes: true, attributeFilter: ['class'], childList: true });
+    });
+
+    /* ---- 3. Focus Pace (Progressive Beat Reveal) ---- */
+    var FOCUS_KEY = 'rsc-lrp-focus';
+    var SIZE_KEY = 'rsc-lrp-size';
+    var WIDE_KEY = 'rsc-lrp-wide';
+    var qs = new URLSearchParams(location.search);
+    var focusOn = qs.get('focus') === '1' || localStorage.getItem(FOCUS_KEY) === '1';
+    var curSize = localStorage.getItem(SIZE_KEY) || 'md';
+    var wideOn = localStorage.getItem(WIDE_KEY) === '1';
+    app.setAttribute('data-lrp-size', curSize);
+    if (wideOn) app.classList.add('lrp-wide-code');
+
+    function getStepBeats(step) {
+      if (step.getAttribute('data-step-type') !== 'concept') return [];
+      var h2 = step.querySelector(':scope > h2');
+      if (h2 && h2.textContent.trim().toLowerCase() === 'references') return [];
+      var kids = Array.prototype.slice.call(step.children).filter(function (el) {
+        return el.tagName !== 'H2' && !el.classList.contains('lrp-next-beat-wrap');
+      });
+      if (kids.length < 3) return [];
+      /* Group lead + cue with their attached visual into natural pedagogical beats */
+      var beats = [];
+      var cur = [];
+      kids.forEach(function (el) {
+        cur.push(el);
+        var isVisual = el.classList.contains('webr-container') ||
+          el.classList.contains('lrp-table-wrap') ||
+          el.classList.contains('lrp-diagram-frame') ||
+          el.classList.contains('lrp-intuition-fig') ||
+          el.classList.contains('lrp-eq-plate') ||
+          el.classList.contains('lrp-compare-grid') ||
+          el.classList.contains('lrp-spec-grid') ||
+          el.classList.contains('lrp-takeaway');
+        if (isVisual || cur.length >= 2) {
+          beats.push(cur);
+          cur = [];
+        }
+      });
+      if (cur.length) beats.push(cur);
+      return beats.length >= 2 ? beats : [];
+    }
+
+    function applyFocusToStep(step) {
+      var oldBtn = step.querySelector('.lrp-next-beat-wrap');
+      if (oldBtn) oldBtn.remove();
+      Array.prototype.forEach.call(step.children, function (el) {
+        el.classList.remove('lrp-beat-hidden', 'lrp-beat-reveal');
+      });
+      if (!focusOn) return;
+      var beats = getStepBeats(step);
+      if (!beats.length) return;
+      step._lrpBeats = beats;
+      step._lrpShown = 1;
+      for (var b = 1; b < beats.length; b++) {
+        beats[b].forEach(function (el) { el.classList.add('lrp-beat-hidden'); });
+      }
+      var wrap = document.createElement('div');
+      wrap.className = 'lrp-next-beat-wrap';
+      wrap.innerHTML =
+        '<button type="button" class="lrp-next-beat-btn">Continue reading &darr;</button>' +
+        '<span class="lrp-next-beat-hint">1 of ' + beats.length + ' parts</span>';
+      wrap.querySelector('.lrp-next-beat-btn').addEventListener('click', function () {
+        revealNextBeat(step, false);
+      });
+      step.appendChild(wrap);
+    }
+
+    function revealNextBeat(step, onlyTakeaway) {
+      if (!step || !step._lrpBeats) return;
+      var beats = step._lrpBeats;
+      if (step._lrpShown >= beats.length) return;
+      if (onlyTakeaway) {
+        var nextEls = beats[step._lrpShown];
+        if (!nextEls.some(function (el) { return el.classList.contains('lrp-takeaway'); })) return;
+      }
+      beats[step._lrpShown].forEach(function (el) {
+        el.classList.remove('lrp-beat-hidden');
+        el.classList.add('lrp-beat-reveal');
+      });
+      step._lrpShown++;
+      var wrap = step.querySelector('.lrp-next-beat-wrap');
+      if (wrap) {
+        if (step._lrpShown >= beats.length) wrap.remove();
+        else {
+          var hint = wrap.querySelector('.lrp-next-beat-hint');
+          if (hint) hint.textContent = step._lrpShown + ' of ' + beats.length + ' parts';
+        }
+      }
+    }
+
+    function applyFocusAll() {
+      Array.prototype.forEach.call(stage.querySelectorAll('.lesson-step'), applyFocusToStep);
+    }
+
+    /* ---- 4. Quiet Fixed-Position Reading Comfort Bar ---- */
+    var bar = document.createElement('div');
+    bar.className = 'lrp-comfort-bar';
+    bar.setAttribute('aria-label', 'Reading view controls');
+    bar.innerHTML =
+      '<span class="lrp-cb-left"></span>' +
+      '<div class="lrp-cb-right">' +
+        '<span class="lrp-cb-tray" role="group" aria-label="Reading mode">' +
+          '<button type="button" class="lrp-cb-btn lrp-cb-focus' + (focusOn ? ' is-on' : '') + '" aria-pressed="' + (focusOn ? 'true' : 'false') + '" title="Reveal multi-part concept slides step by step">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="10" y2="18"/></svg>' +
+            '<span>Focus pace</span></button>' +
+          '<button type="button" class="lrp-cb-btn lrp-cb-wide' + (wideOn ? ' is-on' : '') + '" aria-pressed="' + (wideOn ? 'true' : 'false') + '" title="Show R code and output side by side on wide screens">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>' +
+            '<span>Split code</span></button>' +
+        '</span>' +
+        '<span class="lrp-cb-grp" role="group" aria-label="Text size">' +
+          '<button type="button" data-sz="sm"' + (curSize === 'sm' ? ' class="is-on"' : '') + '>A-</button>' +
+          '<button type="button" data-sz="md"' + (curSize === 'md' ? ' class="is-on"' : '') + '>A</button>' +
+          '<button type="button" data-sz="lg"' + (curSize === 'lg' ? ' class="is-on"' : '') + '>A+</button>' +
+        '</span>' +
+      '</div>';
+    stage.insertBefore(bar, stage.firstChild);
+    var partLabelEl = bar.querySelector('.lrp-cb-left');
+
+    /* ---- 5. Grouped Chapter + Check Milestone Progress Bar ---- */
+    (function buildGroupedJourney() {
+      var main = app.querySelector('.lm-main');
+      var nativeSegsWrap = main && main.querySelector('.lm-segs');
+      if (!main || !nativeSegsWrap) return;
+      var nativeSegs = Array.prototype.slice.call(nativeSegsWrap.querySelectorAll('i'));
+      if (nativeSegs.length < 4) return;
+
+      /* Partition contiguous non-practice steps into blocks, interspaced by check milestones */
+      var groups = [];
+      var curBlock = null;
+      var partCount = 0;
+      var checkCount = 0;
+      nativeSegs.forEach(function (el, idx) {
+        var isCheck = el.hasAttribute('data-practice');
+        if (isCheck) {
+          curBlock = null;
+          checkCount++;
+          groups.push({ kind: 'check', idx: idx, checkNum: checkCount });
+        } else {
+          if (!curBlock) {
+            partCount++;
+            curBlock = { kind: 'block', partNum: partCount, indices: [] };
+            groups.push(curBlock);
+          }
+          curBlock.indices.push(idx);
+        }
+      });
+
+      var journey = document.createElement('div');
+      journey.className = 'lrp-journey';
+      journey.setAttribute('aria-label', 'Lesson section progress');
+      var inner = document.createElement('div');
+      inner.className = 'lrp-journey-inner';
+      journey.appendChild(inner);
+
+      var tip = document.createElement('div');
+      tip.className = 'lrp-j-tip';
+      document.body.appendChild(tip);
+
+      function showTip(anchor, text) {
+        if (!text) return;
+        tip.textContent = text;
+        tip.style.display = 'block';
+        var r = anchor.getBoundingClientRect();
+        var x = r.left + r.width / 2 - tip.offsetWidth / 2;
+        tip.style.left = Math.max(10, Math.min(x, window.innerWidth - tip.offsetWidth - 10)) + 'px';
+        tip.style.top = (r.bottom + 8) + 'px';
+      }
+      function hideTip() { tip.style.display = 'none'; }
+
+      var checkSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+
+      var renderedGroups = [];
+      groups.forEach(function (g) {
+        if (g.kind === 'block') {
+          var track = document.createElement('div');
+          track.className = 'lrp-j-track';
+          /* Gentle proportional width: scales smoothly with step count without letting 1 block dominate */
+          track.style.flex = String(Math.min(4.2, 0.7 + g.indices.length * 0.65)) + ' 1 0';
+          var fill = document.createElement('span');
+          fill.className = 'lrp-j-fill';
+          track.appendChild(fill);
+          var segBtns = g.indices.map(function (idx, localPos) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'lrp-j-seg';
+            b.setAttribute('data-step-idx', String(idx));
+            var rawTip = nativeSegs[idx].getAttribute('data-tip') || ('Step ' + (idx + 1));
+            var lbl = 'Part ' + g.partNum + ' (' + (localPos + 1) + '/' + g.indices.length + '): ' + rawTip;
+            b.setAttribute('aria-label', lbl);
+            b.addEventListener('mouseenter', function () { showTip(b, lbl); });
+            b.addEventListener('mouseleave', hideTip);
+            b.addEventListener('click', function () { nativeSegs[idx].click(); });
+            track.appendChild(b);
+            return { idx: idx, el: b };
+          });
+          inner.appendChild(track);
+          renderedGroups.push({ kind: 'block', partNum: g.partNum, indices: g.indices, track: track, fill: fill, segBtns: segBtns });
+        } else {
+          var cb = document.createElement('button');
+          cb.type = 'button';
+          cb.className = 'lrp-j-check';
+          cb.innerHTML = checkSvg;
+          var rawTip2 = nativeSegs[g.idx].getAttribute('data-tip') || ('Check ' + g.checkNum);
+          var lbl2 = 'Check ' + g.checkNum + ': ' + rawTip2;
+          cb.setAttribute('aria-label', lbl2);
+          cb.addEventListener('mouseenter', function () { showTip(cb, lbl2); });
+          cb.addEventListener('mouseleave', hideTip);
+          cb.addEventListener('click', function () { nativeSegs[g.idx].click(); });
+          inner.appendChild(cb);
+          renderedGroups.push({ kind: 'check', checkNum: g.checkNum, idx: g.idx, el: cb });
+        }
+      });
+
+      nativeSegsWrap.insertAdjacentElement('afterend', journey);
+      main.classList.add('lrp-has-journey');
+
+      function syncJourney() {
+        journey.classList.toggle('lm-gated', nativeSegsWrap.classList.contains('lm-gated'));
+        var curIdx = -1;
+        nativeSegs.forEach(function (el, idx) {
+          if (el.classList.contains('cur')) curIdx = idx;
+        });
+        /* Fallback when preview script sets .lm-on directly */
+        if (curIdx === -1) {
+          var activeStep = stage.querySelector('.lesson-step.lm-on, .lesson-step.on');
+          if (activeStep) {
+            var n = parseInt(activeStep.getAttribute('data-step') || '1', 10) - 1;
+            if (n >= 0 && n < nativeSegs.length) curIdx = n;
+          }
+        }
+
+        var statusText = '';
+        renderedGroups.forEach(function (rg) {
+          if (rg.kind === 'block') {
+            var doneCount = 0;
+            var hasCur = false;
+            rg.segBtns.forEach(function (sb) {
+              var nEl = nativeSegs[sb.idx];
+              var isDone = nEl.classList.contains('done') || (curIdx >= 0 && sb.idx < curIdx);
+              var isCur = nEl.classList.contains('cur') || sb.idx === curIdx;
+              var isVis = isDone || isCur || nEl.classList.contains('visited');
+              sb.el.classList.toggle('is-jumpable', isVis && !isCur);
+              if (isDone) doneCount += 1;
+              else if (isCur) { doneCount += 0.6; hasCur = true; }
+            });
+            var pct = Math.max(0, Math.min(100, (doneCount / rg.indices.length) * 100));
+            rg.fill.style.width = pct.toFixed(1) + '%';
+            rg.track.classList.toggle('is-active', hasCur);
+            if (hasCur) {
+              var posInBlock = rg.indices.indexOf(curIdx) + 1;
+              statusText = 'Part ' + rg.partNum + ' of ' + partCount +
+                (rg.indices.length > 1 ? '  \u00b7  ' + posInBlock + ' of ' + rg.indices.length : '');
+            }
+          } else {
+            var nEl2 = nativeSegs[rg.idx];
+            var isCur2 = nEl2.classList.contains('cur') || rg.idx === curIdx;
+            var isDone2 = nEl2.classList.contains('done') || (curIdx >= 0 && rg.idx < curIdx);
+            var isSolved2 = nEl2.classList.contains('solved');
+            var isVis2 = isDone2 || isCur2 || nEl2.classList.contains('visited');
+            rg.el.classList.toggle('is-cur', isCur2);
+            rg.el.classList.toggle('is-done', isDone2);
+            rg.el.classList.toggle('is-solved', isSolved2);
+            rg.el.classList.toggle('is-jumpable', isVis2 && !isCur2);
+            if (isCur2) {
+              statusText = 'Check ' + rg.checkNum + ' of ' + checkCount;
+            }
+          }
+        });
+        if (partLabelEl && statusText) partLabelEl.textContent = statusText;
+        /* Sync live lesson completion percentage in top telemetry bar */
+        if (compPctEl && stepnEl && curIdx >= 0 && nativeSegs.length > 0) {
+          var compPct = nativeSegs.length > 1
+            ? Math.round((curIdx / (nativeSegs.length - 1)) * 100)
+            : 100;
+          compPct = Math.max(0, Math.min(100, compPct));
+          compPctEl.textContent = compPct + '%';
+          stepnEl.style.setProperty('--lrp-comp-w', compPct + '%');
+        }
+        /* Hide Comfort Bar on completion celebration screen so the card centers cleanly */
+        var curStepEl = (curIdx >= 0 && stage.querySelectorAll('.lesson-step')[curIdx]) ||
+          stage.querySelector('.lesson-step.on, .lesson-step.lm-on');
+        var isComplete = !!(curStepEl && curStepEl.getAttribute('data-step-type') === 'complete');
+        bar.hidden = isComplete;
+      }
+
+      syncJourney();
+      var jObs = new MutationObserver(syncJourney);
+      jObs.observe(nativeSegsWrap, { attributes: true, subtree: true, attributeFilter: ['class'] });
+      var sObs = new MutationObserver(syncJourney);
+      sObs.observe(stage, { attributes: true, subtree: true, attributeFilter: ['class', 'style'] });
+    })();
+
+    var focusBtn = bar.querySelector('.lrp-cb-focus');
+    focusBtn.addEventListener('click', function () {
+      focusOn = !focusOn;
+      focusBtn.classList.toggle('is-on', focusOn);
+      focusBtn.setAttribute('aria-pressed', focusOn ? 'true' : 'false');
+      try { localStorage.setItem(FOCUS_KEY, focusOn ? '1' : '0'); } catch (e) {}
+      applyFocusAll();
+    });
+
+    var wideBtn = bar.querySelector('.lrp-cb-wide');
+    wideBtn.addEventListener('click', function () {
+      wideOn = !wideOn;
+      wideBtn.classList.toggle('is-on', wideOn);
+      wideBtn.setAttribute('aria-pressed', wideOn ? 'true' : 'false');
+      app.classList.toggle('lrp-wide-code', wideOn);
+      try { localStorage.setItem(WIDE_KEY, wideOn ? '1' : '0'); } catch (e) {}
+    });
+
+    Array.prototype.forEach.call(bar.querySelectorAll('[data-sz]'), function (b) {
+      b.addEventListener('click', function () {
+        curSize = b.getAttribute('data-sz');
+        app.setAttribute('data-lrp-size', curSize);
+        Array.prototype.forEach.call(bar.querySelectorAll('[data-sz]'), function (x) {
+          x.classList.toggle('is-on', x === b);
+        });
+        try { localStorage.setItem(SIZE_KEY, curSize); } catch (e) {}
+      });
+    });
+
+    if (focusOn) applyFocusAll();
+  }
+})();
+</script>
 {% endraw %}
