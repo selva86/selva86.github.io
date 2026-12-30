@@ -1,303 +1,447 @@
 ---
 title: "Probability and Estimation Lesson 6: Sampling Distributions of Statistics"
-catalog_blurb: "Why a statistic's standard error isn't the data's spread, and when normal approximation fails."
-description: "The mean's sampling distribution goes normal. Does a median's, a proportion's and a variance's? Simulate each and check the normal approximation by its tails."
-keywords: "sampling distribution, standard error, replicate, sample proportion, sample median, sample variance, order statistic, R"
+description: "Distinguish data spread from standard error, simulate sampling distributions for four statistics in base R, and test when normal cutoffs fail in the tails."
+catalog_blurb: "Simulate sampling distributions and catch where normal shortcuts fail."
 post_type: "LESSON"
 curriculum_id: "4.10.5"
-webr: true
-mathjax: false
-lesson_access: "pro"
 course_id: "res-probability"
 course_title: "Probability and Estimation, from the ground up"
 course_lesson: "6"
 course_total: "8"
 course_landing: "Probability-and-Estimation-Course.html"
-course_next: "Point-Estimates-and-the-Standard-Error.html"
 course_prev: "Why-Averages-Go-Normal.html"
+course_next: "Point-Estimates-and-the-Standard-Error.html"
+webr: true
+mathjax: false
+lesson_access: "pro"
+target_minutes: "11"
 ---
 
 === step === cover
 ## Sampling Distributions of Statistics
 
-The sample mean settles into a predictable spread when you draw repeated samples. Does a share, a median, or a variance do the same?
+<img src="www/lesson-scenes/The-Sampling-Distribution-of-a-Statistic.svg" alt="Minimalist illustration of a green city bike-share bicycle in a steel repair stand with a magnifying lens highlighting an amber hairline crack on its lower frame tube" class="lesson-scene-img">
 
-Kiran runs a small online bookstore. Some orders are for a single paperback and others are for a whole stack, so order values vary widely. Here is one day of 30 orders, in dollars, in the order they arrived.
+Maya manages a city bike-share repair shop. Most bikes need a quick brake or tire tweak, a few stubborn frames take over an hour, and roughly 1 in 25 carries a hairline crack.
 
-::widget chart-plotter {"data":[{"x":1,"y":26.43},{"x":2,"y":41.36},{"x":3,"y":5.1},{"x":4,"y":4.89},{"x":5,"y":15.26},{"x":6,"y":101.32},{"x":7,"y":43.03},{"x":8,"y":18.89},{"x":9,"y":33.48},{"x":10,"y":5.15},{"x":11,"y":48.68},{"x":12,"y":26.67},{"x":13,"y":43.32},{"x":14,"y":154.84},{"x":15,"y":36.91},{"x":16,"y":36.23},{"x":17,"y":65.66},{"x":18,"y":22.92},{"x":19,"y":11.79},{"x":20,"y":20.6},{"x":21,"y":82.76},{"x":22,"y":22.47},{"x":23,"y":10.29},{"x":24,"y":19.81},{"x":25,"y":3.71},{"x":26,"y":2.08},{"x":27,"y":20.25},{"x":28,"y":138.56},{"x":29,"y":41.07},{"x":30,"y":34.89}],"geoms":["bar"],"x":"order","y":"order_value","code":{"bar":"ggplot(orders, aes(factor(order), order_value)) +\n  geom_col() +\n  geom_hline(yintercept = 35, linetype = \"dashed\")"}}
+Every Friday she checks a random batch of bikes and logs four numbers: the average repair time, the middle repair time, the repair-time variance, and the crack rate. When she inspects larger batches, individual bikes still scatter just as wildly, yet her weekly averages suddenly calm down.
 
-Most orders sit below the dashed line at Kiran's $35 average, while a handful jump far above it, including one past $150. That long thin tail stretching to the right is a right-skewed distribution.
+Even stranger, when she builds the usual bell-curve margin around her weekly crack rate or repair-time variance, the lower end drops below zero.
 
-If you take the mean of a sample like this day after day, those daily averages settle into a predictable, bell-shaped distribution. Next, you will check whether a share of big orders, a median order, and a sample variance behave just as predictably, one statistic at a time.
+Why do some batch summaries tighten into a tidy bell curve as batches grow, while individual times stay wild and other summaries break below zero?
 
 === step === concept
-## The standard error is the spread of the statistic, not of the data
+## Four Bikes, Four Very Different Batches
 
-Kiran's bookstore models daily order values as an exponential distribution with rate 1/35. For an exponential distribution, that single rate sets both the population mean ($35) and the population standard deviation (also $35).
+Before running any simulation, look at four small morning batches from Maya's shop, measured in whole minutes:
 
-Compare the spread of one day's 30 orders with the spread of the sample mean across many simulated days.
+| Batch | Repair times (min) | Mean | Median | Variance |
+| --- | --- | --- | --- | --- |
+| 1 | 3, 8, 12, 21 | 11 | 10.0 | 58.0 |
+| 2 | 6, 10, 15, 65 | 24 | 12.5 | 760.7 |
+| 3 | 2, 5, 9, 16 | 8 | 7.0 | 36.7 |
+| 4 | 7, 14, 19, 36 | 19 | 16.5 | 152.7 |
 
-```r
-# Compare the spread of one day's 30 orders with the spread of the mean's sampling distribution
-set.seed(1)
-orders_day <- rexp(30, rate = 1/35)
-round(sd(orders_day), 2)
-#> [1] 37.37
+Every batch came from the exact same repair shop, yet the batch mean jumps from 8 to 24 minutes, the median moves from 7.0 to 16.5, and the variance explodes to 760.7 when one 65-minute repair lands in Batch 2.
 
-set.seed(2)
-means30 <- replicate(2000, mean(rexp(30, rate = 1/35)))
-round(sd(means30), 2)
-#> [1] 6.42
+That pattern of values a summary produces across repeated samples of the same size `n` is called its **sampling distribution**. Every summary statistic (mean, median, proportion, or variance) has its own sampling distribution with its own center, spread, and shape.
 
-round(35 / sqrt(30), 2)
-#> [1] 6.39
-```
+=== step === quiz
+## Quick Check: What Varies Across Batches?
 
-`orders_day` holds one day of 30 orders. Its standard deviation is 37.37, close to the population standard deviation of $35. That measures the spread of the data itself: how far a typical single order sits from the mean.
+Which statement best describes the sampling distribution of a sample statistic?
 
-`means30` measures something else. `replicate(2000, mean(rexp(30, rate = 1/35)))` draws a fresh sample of 30 orders, averages them, and repeats that 2000 times, producing 2000 separate daily means. Their standard deviation is 6.42, far smaller than 37.37, because an average of 30 orders varies much less from day to day than an individual order does.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly right. A sampling distribution tracks how a summary statistic behaves across many repeated samples of the same size n.", "no":"Look back at the four-batch table: the sampling distribution is not the raw repair times inside one batch, and it is not a single fixed number."}
+- The raw repair times collected inside one Friday batch of bikes.
+- The distribution of values a summary statistic takes across many repeated samples of size n.
+- A single average computed by pooling every bike in the city together.
+::hint Ask what each column in the four-batch table records: individual bike times, or one summary number per batch?
 
-That spread of the sample mean is called the **standard error**. For a mean, the standard error equals the population standard deviation divided by the square root of the sample size: 35 divided by the square root of 30 is 6.39, closely matching the simulated 6.42.
+=== step === concept
+## Two Spreads People Mix Up
 
-[KEY INSIGHT]
-A statistic's standard error is the standard deviation of its sampling distribution: how much that statistic varies when you recompute it on fresh samples. It is not the spread of the raw data. Here, individual orders have a standard deviation near 37, while their daily mean has a standard error of only 6.4.
+People often confuse two very different spreads whenever batch size `n` grows. Maya's right-skewed repair times average 20 minutes with a typical spread (SD) of 20 minutes. The chart below puts both on the exact same 0 to 80 minute axis using 2,000 simulated batches of those times (you will run that simulation in R shortly).
+
+<img src="www/lesson-diagrams/The-Sampling-Distribution-of-a-Statistic/data-vs-sampling-spread.svg" alt="Comparison on the same 0 to 80 minute axis showing individual bike repair time spread staying near 20 minutes across n equals 5, 30, and 120 while the sampling distribution of batch means narrows sharply from SE 8.93 down to 1.87 minutes" class="lesson-diagram">
+
+The **data distribution** tracks individual bikes, so its spread `s` stays near 20 minutes whether Maya logs 5, 30, or 120 bikes. The **standard error** (`SE`) tracks the spread of a summary statistic across repeated batches, so for the sample mean it shrinks sharply as `n` grows.
 
 === step === widget
-## The mean's sampling distribution, recalled with one slider
+## Watch Batch Size Narrow the Mean
 
-As n grows, the sampling distribution of the mean tightens into a bell curve, even when the population starts out heavily lopsided. This sampler uses a population with the same right-skewed shape as Kiran's orders on a different scale, letting you drag a slider instead of typing replicate() by hand for each n.
+Maya's repair times follow a right-skewed exponential curve averaging 20 minutes (with SD 20). The explorer below draws that same right-skewed shape scaled to mean 1 and SD 1: keep **Skewed** selected and drag `n` from 1 up to 100.
 
-::widget clt-sampler {"parent": "skew", "n": 10}
+::widget clt-sampler {"parent":"skew","n":5}
 
-This skewed population has a standard deviation of 1, so the formula predicts a standard error of 1 divided by the square root of 10, about 0.316, for the mean of 10 values. The readout reports an observed spread of 0.315; the tiny gap is just sampling noise from a single run of 1,200 repeats.
-
-Drag the slider toward 100 and the right panel narrows into the bell curve the formula predicts, even though the population on the left stays skewed. Drag it down to n = 1 and the two panels match, because the mean of a single value is that value itself.
-
-That gives you a baseline to compare against. Do a proportion, a median, and a variance settle into a predictable spread just as reliably, or do some of them behave differently?
-
-=== step === concept
-## The same recipe works for any statistic
-
-`replicate()` does not care which function you put inside it. Running `mean()` repeatedly produced the sampling distribution of the mean; swapping in any other function produces that statistic's sampling distribution instead.
-
-Next, test three statistics computed from the same 30 daily orders:
-
-- the share of orders over $50 (a proportion)
-- the median order
-- the variance of the orders
-
-Each follows the same steps: draw 30 orders, compute the statistic, repeat 2000 times, and inspect the resulting distribution.
-
-=== step === concept
-## A proportion is a mean of 0/1 values
-
-About 24% of Kiran's orders exceed $50 (`1 - pexp(50, rate = 1/35)` gives 0.2397). Mark each order as 1 if it is over $50 and 0 otherwise. The fraction of 1s in a sample of 30 orders is a sample proportion, which is just the mean of those 0s and 1s.
-
-Simulate its sampling distribution the same way you built means30.
-
-```r
-# Build the sampling distribution of the share of orders over $50, replicated 2000 times
-set.seed(3)
-props30 <- replicate(2000, mean(rexp(30, rate = 1/35) > 50))
-round(mean(props30), 3)
-#> [1] 0.239
-
-round(sd(props30), 3)
-#> [1] 0.079
-
-round(sqrt(0.24 * (1 - 0.24) / 30), 3)
-#> [1] 0.078
-```
-
-`rexp(30, rate = 1/35) > 50` turns the 30 orders into 30 TRUE/FALSE values, and `mean()` computes the share that are TRUE, just like averaging 1s and zeros. `props30` holds 2000 of those simulated daily shares, averaging 0.239, close to the population value of 0.2397.
-
-Because a proportion is a mean, it uses the same standard error formula, written for a 0/1 population: the square root of p times 1 minus p, divided by n. Plugging in p = 0.24 gives 0.078, closely matching the simulated 0.079.
-
-Here are 500 simulated shares of orders over $50, each from a fresh sample of 30 orders.
-
-::widget chart-plotter {"data":[{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.433},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.433},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.433},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.033},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.533},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.4},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.4},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.067},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.4},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.467},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.433},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.067},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.067},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.467},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.433},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.433},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.433},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.433},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.067},{"x":"share_over_50","y":0.433},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.467},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.4},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.433},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.4},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.167},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.333},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.4},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.433},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.2},{"x":"share_over_50","y":0.133},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.3},{"x":"share_over_50","y":0.367},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.233},{"x":"share_over_50","y":0.1},{"x":"share_over_50","y":0.267},{"x":"share_over_50","y":0.267}],"geoms":["histogram","boxplot"],"x":"statistic","y":"share_over_50","code":{"histogram":"ggplot(df, aes(share_over_50)) +\n  geom_histogram(bins = 20)"}}
-
-Switch between the histogram and the boxplot. Both look roughly symmetric around 0.239, forming the same bell shape as the sample mean because a proportion is a mean.
-
-=== step === concept
-## The median's sampling distribution, and what sets its spread
-
-The median is a different kind of statistic. Rather than summing values and dividing by n, it picks the middle value once the 30 orders are sorted from smallest to largest. The replicate() recipe still works the same way.
-
-```r
-# Build the sampling distribution of the median, replicated 2000 times
-set.seed(4)
-medians30 <- replicate(2000, median(rexp(30, rate = 1/35)))
-round(mean(medians30), 2)
-#> [1] 24.8
-
-round(sd(medians30), 2)
-#> [1] 6.34
-```
-
-`medians30` holds 2000 daily medians, averaging 24.8, close to the population median of $24.26 (`qexp(0.5, rate = 1/35)`). Its standard error of 6.34 looks almost identical to the mean's 6.42, but that similarity is a coincidence of this distribution. The median's spread does not come from sigma over the square root of n; it depends on how tightly orders crowd around that $24.26 middle value.
-
-The **density** of a distribution at a point measures how tightly values cluster there, and `dexp()` reads that height straight off the exponential curve. When density is high around the median, many observations fall near the middle, so sample medians stay close together from sample to sample. When density is low and flat there, sample medians wander much further.
-
-The exact formula for the median's standard error is 1 divided by twice the population's density at the median, times the square root of n.
-
-```r
-# The median's standard error formula: 1 over twice the population's density at the median, times sqrt(n)
-f_median <- dexp(qexp(0.5, rate = 1/35), rate = 1/35)
-round(f_median, 4)
-#> [1] 0.0143
-
-round(1 / (2 * f_median * sqrt(30)), 2)
-#> [1] 6.39
-```
-
-`dexp(qexp(0.5, rate = 1/35), rate = 1/35)` first finds the population median with `qexp()`, then reads the density at that point with `dexp()`: 0.0143. Plugging that value into the formula predicts a standard error of 6.39, close to the simulated 6.34. For this exponential population, the density formula happens to land on the same value as sigma over the square root of n, even though the two formulas work differently.
-
-Here are 500 simulated median orders, each from a fresh sample of 30.
-
-::widget chart-plotter {"data":[{"x":"median_order","y":33.69},{"x":"median_order","y":31.96},{"x":"median_order","y":28.53},{"x":"median_order","y":22.21},{"x":"median_order","y":16.66},{"x":"median_order","y":30.4},{"x":"median_order","y":20.37},{"x":"median_order","y":29.3},{"x":"median_order","y":19.3},{"x":"median_order","y":24.26},{"x":"median_order","y":27.25},{"x":"median_order","y":15.62},{"x":"median_order","y":29.7},{"x":"median_order","y":24.46},{"x":"median_order","y":24.17},{"x":"median_order","y":24.95},{"x":"median_order","y":23.97},{"x":"median_order","y":26.17},{"x":"median_order","y":22.72},{"x":"median_order","y":20.33},{"x":"median_order","y":30.26},{"x":"median_order","y":38.64},{"x":"median_order","y":30.87},{"x":"median_order","y":19.02},{"x":"median_order","y":23.99},{"x":"median_order","y":28.43},{"x":"median_order","y":25.49},{"x":"median_order","y":19.08},{"x":"median_order","y":24.48},{"x":"median_order","y":26.01},{"x":"median_order","y":19.05},{"x":"median_order","y":21.56},{"x":"median_order","y":31.74},{"x":"median_order","y":24.84},{"x":"median_order","y":32.65},{"x":"median_order","y":22.29},{"x":"median_order","y":30.22},{"x":"median_order","y":17.61},{"x":"median_order","y":25.66},{"x":"median_order","y":21.1},{"x":"median_order","y":22.33},{"x":"median_order","y":21.1},{"x":"median_order","y":25},{"x":"median_order","y":22.84},{"x":"median_order","y":17.12},{"x":"median_order","y":17.73},{"x":"median_order","y":23.45},{"x":"median_order","y":21.28},{"x":"median_order","y":24.94},{"x":"median_order","y":15.43},{"x":"median_order","y":28.04},{"x":"median_order","y":22.43},{"x":"median_order","y":18.45},{"x":"median_order","y":28.62},{"x":"median_order","y":30.54},{"x":"median_order","y":25.57},{"x":"median_order","y":34.25},{"x":"median_order","y":21.29},{"x":"median_order","y":31.27},{"x":"median_order","y":18.75},{"x":"median_order","y":19.29},{"x":"median_order","y":24.12},{"x":"median_order","y":37.67},{"x":"median_order","y":21},{"x":"median_order","y":30.29},{"x":"median_order","y":14.53},{"x":"median_order","y":27.96},{"x":"median_order","y":32.88},{"x":"median_order","y":14.48},{"x":"median_order","y":20.04},{"x":"median_order","y":26.34},{"x":"median_order","y":19.27},{"x":"median_order","y":16.45},{"x":"median_order","y":16.63},{"x":"median_order","y":28.14},{"x":"median_order","y":26.64},{"x":"median_order","y":28.44},{"x":"median_order","y":25.42},{"x":"median_order","y":22.76},{"x":"median_order","y":22.24},{"x":"median_order","y":24.08},{"x":"median_order","y":25.59},{"x":"median_order","y":16.37},{"x":"median_order","y":18.79},{"x":"median_order","y":34.58},{"x":"median_order","y":19.72},{"x":"median_order","y":30.21},{"x":"median_order","y":18.97},{"x":"median_order","y":39.93},{"x":"median_order","y":24.67},{"x":"median_order","y":23.62},{"x":"median_order","y":15.25},{"x":"median_order","y":23.43},{"x":"median_order","y":30.99},{"x":"median_order","y":19.16},{"x":"median_order","y":37.26},{"x":"median_order","y":31.48},{"x":"median_order","y":35.03},{"x":"median_order","y":38.69},{"x":"median_order","y":24.91},{"x":"median_order","y":25.8},{"x":"median_order","y":19.86},{"x":"median_order","y":18.44},{"x":"median_order","y":17.5},{"x":"median_order","y":17.3},{"x":"median_order","y":31.47},{"x":"median_order","y":31.69},{"x":"median_order","y":21.43},{"x":"median_order","y":18.74},{"x":"median_order","y":36.91},{"x":"median_order","y":22.66},{"x":"median_order","y":15.09},{"x":"median_order","y":23.38},{"x":"median_order","y":16.35},{"x":"median_order","y":41.2},{"x":"median_order","y":21.81},{"x":"median_order","y":19.34},{"x":"median_order","y":25.16},{"x":"median_order","y":32.54},{"x":"median_order","y":15.85},{"x":"median_order","y":24.05},{"x":"median_order","y":25.13},{"x":"median_order","y":29.91},{"x":"median_order","y":25.86},{"x":"median_order","y":29.73},{"x":"median_order","y":34.47},{"x":"median_order","y":21.04},{"x":"median_order","y":17.01},{"x":"median_order","y":24.43},{"x":"median_order","y":31.85},{"x":"median_order","y":21.38},{"x":"median_order","y":23.8},{"x":"median_order","y":14.87},{"x":"median_order","y":33.14},{"x":"median_order","y":22.66},{"x":"median_order","y":21.11},{"x":"median_order","y":29.38},{"x":"median_order","y":20.38},{"x":"median_order","y":23.05},{"x":"median_order","y":32.02},{"x":"median_order","y":22.79},{"x":"median_order","y":23.36},{"x":"median_order","y":27.32},{"x":"median_order","y":23.69},{"x":"median_order","y":27.29},{"x":"median_order","y":17.87},{"x":"median_order","y":31.9},{"x":"median_order","y":32.14},{"x":"median_order","y":19.21},{"x":"median_order","y":30.67},{"x":"median_order","y":29.99},{"x":"median_order","y":26.16},{"x":"median_order","y":24.38},{"x":"median_order","y":23.97},{"x":"median_order","y":22.59},{"x":"median_order","y":28.16},{"x":"median_order","y":23.59},{"x":"median_order","y":23.07},{"x":"median_order","y":31.93},{"x":"median_order","y":34.53},{"x":"median_order","y":13.26},{"x":"median_order","y":30.05},{"x":"median_order","y":25.93},{"x":"median_order","y":23.39},{"x":"median_order","y":24.86},{"x":"median_order","y":21.71},{"x":"median_order","y":20.88},{"x":"median_order","y":22.81},{"x":"median_order","y":25.87},{"x":"median_order","y":22.47},{"x":"median_order","y":19.24},{"x":"median_order","y":18.8},{"x":"median_order","y":19.52},{"x":"median_order","y":19.9},{"x":"median_order","y":18.46},{"x":"median_order","y":24.83},{"x":"median_order","y":32.44},{"x":"median_order","y":14.78},{"x":"median_order","y":24.46},{"x":"median_order","y":20.51},{"x":"median_order","y":26.49},{"x":"median_order","y":15.79},{"x":"median_order","y":22.45},{"x":"median_order","y":16.59},{"x":"median_order","y":15},{"x":"median_order","y":22.29},{"x":"median_order","y":22.33},{"x":"median_order","y":31},{"x":"median_order","y":22.64},{"x":"median_order","y":12.76},{"x":"median_order","y":22.54},{"x":"median_order","y":23.05},{"x":"median_order","y":22.02},{"x":"median_order","y":15.08},{"x":"median_order","y":26.14},{"x":"median_order","y":22.43},{"x":"median_order","y":25.81},{"x":"median_order","y":25.45},{"x":"median_order","y":29.43},{"x":"median_order","y":22.79},{"x":"median_order","y":25.29},{"x":"median_order","y":23.96},{"x":"median_order","y":26.15},{"x":"median_order","y":31.9},{"x":"median_order","y":15.2},{"x":"median_order","y":16.73},{"x":"median_order","y":21.7},{"x":"median_order","y":24.28},{"x":"median_order","y":28.02},{"x":"median_order","y":34.64},{"x":"median_order","y":14.84},{"x":"median_order","y":32.01},{"x":"median_order","y":37.11},{"x":"median_order","y":35.84},{"x":"median_order","y":26.23},{"x":"median_order","y":22.4},{"x":"median_order","y":25.89},{"x":"median_order","y":22.89},{"x":"median_order","y":26.06},{"x":"median_order","y":28.63},{"x":"median_order","y":18.21},{"x":"median_order","y":18.96},{"x":"median_order","y":27.01},{"x":"median_order","y":30.44},{"x":"median_order","y":13.71},{"x":"median_order","y":23.88},{"x":"median_order","y":25.12},{"x":"median_order","y":19.77},{"x":"median_order","y":19.73},{"x":"median_order","y":21.91},{"x":"median_order","y":25.59},{"x":"median_order","y":32.65},{"x":"median_order","y":20.15},{"x":"median_order","y":16.05},{"x":"median_order","y":27.38},{"x":"median_order","y":26.36},{"x":"median_order","y":54.83},{"x":"median_order","y":28.35},{"x":"median_order","y":28.87},{"x":"median_order","y":30.33},{"x":"median_order","y":24.71},{"x":"median_order","y":19.33},{"x":"median_order","y":19.48},{"x":"median_order","y":31.3},{"x":"median_order","y":13.3},{"x":"median_order","y":33.75},{"x":"median_order","y":23.19},{"x":"median_order","y":33.68},{"x":"median_order","y":13.14},{"x":"median_order","y":22.41},{"x":"median_order","y":25.52},{"x":"median_order","y":30.35},{"x":"median_order","y":18.44},{"x":"median_order","y":26.1},{"x":"median_order","y":19.21},{"x":"median_order","y":28.46},{"x":"median_order","y":20.83},{"x":"median_order","y":36.37},{"x":"median_order","y":30.01},{"x":"median_order","y":31.25},{"x":"median_order","y":22.7},{"x":"median_order","y":17.12},{"x":"median_order","y":40.03},{"x":"median_order","y":18.83},{"x":"median_order","y":19.4},{"x":"median_order","y":30.48},{"x":"median_order","y":27.96},{"x":"median_order","y":27.88},{"x":"median_order","y":30.72},{"x":"median_order","y":20.15},{"x":"median_order","y":28.74},{"x":"median_order","y":34.06},{"x":"median_order","y":28.47},{"x":"median_order","y":33.27},{"x":"median_order","y":22.01},{"x":"median_order","y":21.94},{"x":"median_order","y":32.81},{"x":"median_order","y":35.65},{"x":"median_order","y":20.85},{"x":"median_order","y":26.59},{"x":"median_order","y":19.63},{"x":"median_order","y":24.81},{"x":"median_order","y":23.84},{"x":"median_order","y":26.49},{"x":"median_order","y":22.1},{"x":"median_order","y":29.61},{"x":"median_order","y":16.44},{"x":"median_order","y":29.84},{"x":"median_order","y":17.03},{"x":"median_order","y":26.21},{"x":"median_order","y":23.9},{"x":"median_order","y":25.45},{"x":"median_order","y":14.64},{"x":"median_order","y":20.41},{"x":"median_order","y":24.27},{"x":"median_order","y":21.72},{"x":"median_order","y":21.39},{"x":"median_order","y":17},{"x":"median_order","y":34.98},{"x":"median_order","y":16.73},{"x":"median_order","y":22.51},{"x":"median_order","y":30.34},{"x":"median_order","y":29.75},{"x":"median_order","y":25.99},{"x":"median_order","y":22.34},{"x":"median_order","y":28.25},{"x":"median_order","y":45.79},{"x":"median_order","y":32.16},{"x":"median_order","y":24.73},{"x":"median_order","y":23.61},{"x":"median_order","y":43.24},{"x":"median_order","y":32.6},{"x":"median_order","y":17.57},{"x":"median_order","y":16.97},{"x":"median_order","y":24.41},{"x":"median_order","y":21.22},{"x":"median_order","y":28.2},{"x":"median_order","y":14.51},{"x":"median_order","y":32.09},{"x":"median_order","y":27.27},{"x":"median_order","y":28.24},{"x":"median_order","y":13.33},{"x":"median_order","y":33.81},{"x":"median_order","y":34.31},{"x":"median_order","y":19.46},{"x":"median_order","y":19.78},{"x":"median_order","y":16.87},{"x":"median_order","y":22.29},{"x":"median_order","y":24.56},{"x":"median_order","y":21.31},{"x":"median_order","y":24.81},{"x":"median_order","y":27.61},{"x":"median_order","y":30.36},{"x":"median_order","y":18.98},{"x":"median_order","y":26.55},{"x":"median_order","y":34.65},{"x":"median_order","y":28.18},{"x":"median_order","y":21.06},{"x":"median_order","y":27.87},{"x":"median_order","y":36.6},{"x":"median_order","y":35.22},{"x":"median_order","y":22.23},{"x":"median_order","y":17.36},{"x":"median_order","y":10.61},{"x":"median_order","y":30.92},{"x":"median_order","y":17.47},{"x":"median_order","y":35.05},{"x":"median_order","y":23.91},{"x":"median_order","y":26.02},{"x":"median_order","y":16.7},{"x":"median_order","y":13.78},{"x":"median_order","y":19.56},{"x":"median_order","y":18.61},{"x":"median_order","y":36.23},{"x":"median_order","y":20.05},{"x":"median_order","y":27.2},{"x":"median_order","y":28.09},{"x":"median_order","y":24.81},{"x":"median_order","y":17.45},{"x":"median_order","y":27.54},{"x":"median_order","y":16.75},{"x":"median_order","y":29.52},{"x":"median_order","y":21.87},{"x":"median_order","y":38.05},{"x":"median_order","y":19.71},{"x":"median_order","y":35.37},{"x":"median_order","y":16.79},{"x":"median_order","y":28.1},{"x":"median_order","y":29.55},{"x":"median_order","y":22.63},{"x":"median_order","y":24.19},{"x":"median_order","y":26.56},{"x":"median_order","y":20.86},{"x":"median_order","y":26.65},{"x":"median_order","y":29.82},{"x":"median_order","y":15.75},{"x":"median_order","y":29.66},{"x":"median_order","y":21.2},{"x":"median_order","y":22.3},{"x":"median_order","y":16.13},{"x":"median_order","y":25.76},{"x":"median_order","y":26.4},{"x":"median_order","y":29.31},{"x":"median_order","y":28.08},{"x":"median_order","y":37.11},{"x":"median_order","y":26.36},{"x":"median_order","y":21.64},{"x":"median_order","y":32.92},{"x":"median_order","y":18.61},{"x":"median_order","y":28.81},{"x":"median_order","y":28.34},{"x":"median_order","y":20.15},{"x":"median_order","y":26.68},{"x":"median_order","y":22.17},{"x":"median_order","y":26.13},{"x":"median_order","y":25.36},{"x":"median_order","y":29.3},{"x":"median_order","y":27.31},{"x":"median_order","y":26.62},{"x":"median_order","y":23.91},{"x":"median_order","y":27.93},{"x":"median_order","y":22.14},{"x":"median_order","y":14.97},{"x":"median_order","y":37.45},{"x":"median_order","y":25.08},{"x":"median_order","y":31.39},{"x":"median_order","y":18.73},{"x":"median_order","y":29.74},{"x":"median_order","y":15.92},{"x":"median_order","y":27.08},{"x":"median_order","y":36.01},{"x":"median_order","y":18.57},{"x":"median_order","y":18.8},{"x":"median_order","y":28.36},{"x":"median_order","y":21.59},{"x":"median_order","y":32.94},{"x":"median_order","y":17.02},{"x":"median_order","y":22.79},{"x":"median_order","y":21.88},{"x":"median_order","y":27.87},{"x":"median_order","y":28.04},{"x":"median_order","y":32.49},{"x":"median_order","y":18.87},{"x":"median_order","y":18.38},{"x":"median_order","y":20.38},{"x":"median_order","y":21.71},{"x":"median_order","y":20.89},{"x":"median_order","y":44.97},{"x":"median_order","y":26.22},{"x":"median_order","y":31.43},{"x":"median_order","y":30.2},{"x":"median_order","y":24.28},{"x":"median_order","y":27.12},{"x":"median_order","y":30.98},{"x":"median_order","y":18.1},{"x":"median_order","y":32.03},{"x":"median_order","y":18.85},{"x":"median_order","y":26.3},{"x":"median_order","y":23.55},{"x":"median_order","y":32.31},{"x":"median_order","y":21.87},{"x":"median_order","y":28.37},{"x":"median_order","y":23.55},{"x":"median_order","y":32.52},{"x":"median_order","y":27.37},{"x":"median_order","y":15.51},{"x":"median_order","y":24.14},{"x":"median_order","y":26.79},{"x":"median_order","y":22.12},{"x":"median_order","y":30.92},{"x":"median_order","y":18.05},{"x":"median_order","y":25.68},{"x":"median_order","y":35.11},{"x":"median_order","y":20.41},{"x":"median_order","y":24.98},{"x":"median_order","y":26.52},{"x":"median_order","y":21.84},{"x":"median_order","y":20.3},{"x":"median_order","y":26.28},{"x":"median_order","y":19.04},{"x":"median_order","y":23.28},{"x":"median_order","y":23.17},{"x":"median_order","y":32.39},{"x":"median_order","y":13.71},{"x":"median_order","y":40.32},{"x":"median_order","y":19.41},{"x":"median_order","y":16},{"x":"median_order","y":18.27},{"x":"median_order","y":19.57},{"x":"median_order","y":26.1},{"x":"median_order","y":30.55},{"x":"median_order","y":23.83},{"x":"median_order","y":22.43},{"x":"median_order","y":17.33},{"x":"median_order","y":19.35},{"x":"median_order","y":20.8},{"x":"median_order","y":20.54},{"x":"median_order","y":25.97},{"x":"median_order","y":24.21},{"x":"median_order","y":20.55},{"x":"median_order","y":21.96},{"x":"median_order","y":19.26},{"x":"median_order","y":32.05},{"x":"median_order","y":27.37},{"x":"median_order","y":22.41},{"x":"median_order","y":25.01},{"x":"median_order","y":31.4},{"x":"median_order","y":20.53},{"x":"median_order","y":19.21},{"x":"median_order","y":16.29},{"x":"median_order","y":17.54},{"x":"median_order","y":20.21},{"x":"median_order","y":24.06},{"x":"median_order","y":24.82},{"x":"median_order","y":25.28},{"x":"median_order","y":21.24},{"x":"median_order","y":23.23},{"x":"median_order","y":34.08},{"x":"median_order","y":22.99},{"x":"median_order","y":18.33}],"geoms":["histogram","boxplot"],"x":"statistic","y":"median_order","code":{"histogram":"ggplot(df, aes(median_order)) +\n  geom_histogram(bins = 20)"}}
-
-Both the histogram and the boxplot look roughly symmetric around $24.8, much like the mean and the proportion, even though a different formula controls the median's spread.
+Notice both panels share a pinned horizontal axis. The left panel (individual observations) never shrinks, while the right panel (batch means) visibly tightens and tracks `sigma / sqrt(n)`.
 
 === step === quiz
-## Quick check: what shrinks the median's standard error
+## Match Each Quantity to Its Behavior
 
-Metro Books, a nearby online bookstore, also models daily orders as exponential, with a mean of $20 instead of Kiran's $35. Its density at the median is 0.025 (`dexp(qexp(0.5, rate = 1/20), rate = 1/20)`), higher than the 0.0143 you computed for Kiran's $35 orders. At the same sample size, n = 30, how does the standard error of Metro Books' sample median compare with Kiran's 6.39?
+Pair each quantity from Maya's shop with how it behaves as batch size `n` grows from 5 to 120 bikes.
 
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- It is smaller, because the higher density sits in the denominator of the formula: 1 over twice 0.025 times the square root of 30 comes out to 3.65, well under Kiran's 6.39. ::ok Right. A taller density at the median packs more orders near the middle, so the sample median varies less from sample to sample. Metro Books' smaller orders create that taller peak.
-- It is larger, because more orders are competing to be the median when the density there is higher, which spreads the median's sampling distribution out further. ::no
-- It stays at 6.39, because a statistic's standard error only depends on the sample size and the population's own standard deviation, the same way it does for the mean. ::no That formula applies to the mean. The median's standard error depends on the population's density at the median rather than sigma over the square root of n. Metro Books' higher density of 0.025 shrinks that standard error even with n fixed at 30.
+::match {"gate":true, "prompt":"Match each term on the left to its behavior on the right.", "pairs":[["Single bike repair time","Still ranges from quick tweaks to long overhauls"],["Sample SD s of one batch","Stays close to 20 minutes as n grows"],["Batch mean across weeks","Clusters tighter around 20 minutes as n grows"],["Standard error SE of the mean","Shrinks roughly like 20 divided by sqrt(n)"]], "ok":"Clean separation. Data spread reflects individual bikes, while standard error reflects how tightly a statistic repeats across batches.", "no":"Keep two worlds apart: raw bikes and their sample SD s do not calm down with bigger n, while repeated batch means and their SE do."}
+::hint Ask whether each item describes one bike inside a batch or a summary measured across many batches.
 
 === step === concept
-## The variance's sampling distribution does not look like the others
+## Simulating Both Spreads at One Batch Size
 
-The sample variance is a third kind of statistic, built from squared distances from the mean. Simulate its sampling distribution with the same pattern.
+Let us build the spread comparison from earlier in base R, starting with one batch size (`n = 30`). We draw repair times with `rexp(n, rate = 1 / 20)` (for an exponential curve, `rate = 1 / mean`, not the mean itself, so `1 / 20` gives mean 20 min and SD 20 min).
+
+`set.seed(42)` makes the random draws reproducible, `numeric(reps)` creates a vector of `reps` zeros to fill in, and `seq_len(reps)` steps through `1` to `reps`.
 
 ```r
-# Build the sampling distribution of the variance, replicated 2000 times
-set.seed(5)
-vars30 <- replicate(2000, var(rexp(30, rate = 1/35)))
-round(mean(vars30), 0)
-#> [1] 1245
-
-round(sd(vars30), 0)
-#> [1] 652
-
-round(range(vars30), 0)
-#> [1]  218 8372
+# Simulate one batch size (n = 30): data spread vs SE of the mean
+set.seed(42)
+reps <- 2000
+n <- 30
+sds <- numeric(reps)
+means <- numeric(reps)
+for (i in seq_len(reps)) {
+  x <- rexp(n, rate = 1 / 20)
+  sds[i] <- sd(x)
+  means[i] <- mean(x)
+}
+round(c(avg_sd = mean(sds), se_mean = sd(means), theory = 20 / sqrt(n)), 2)
+#>  avg_sd se_mean  theory 
+#>   19.42    3.68    3.65 
 ```
 
-`vars30` holds 2000 daily sample variances, averaging 1245, close to the population variance of 1225 (35 squared). Look at how wildly it swings: values run from 218 up to 8372, and the standard error is 652, more than half as large as the average itself. Variance is measured in squared dollars, so 652 is on a different scale from the mean's 6.4 or the proportion's 0.08, yet even relative to its own center, the variance is far more volatile.
-
-Two things drive that shape. First, squaring exaggerates large distances, so a single huge order like the $154.84 order from the first chart pulls a day's sample variance sharply upward. Second, a variance can never fall below zero, which puts a hard floor on the left while the right side stretches out freely.
-
-Here are 500 simulated sample variances, each from a fresh sample of 30 orders.
-
-::widget chart-plotter {"data":[{"x":"sample_variance","y":1445.4},{"x":"sample_variance","y":514},{"x":"sample_variance","y":853.9},{"x":"sample_variance","y":941.1},{"x":"sample_variance","y":2000.9},{"x":"sample_variance","y":539.4},{"x":"sample_variance","y":1821.6},{"x":"sample_variance","y":657.6},{"x":"sample_variance","y":866.1},{"x":"sample_variance","y":1244.3},{"x":"sample_variance","y":530.9},{"x":"sample_variance","y":1457},{"x":"sample_variance","y":2771.6},{"x":"sample_variance","y":985.3},{"x":"sample_variance","y":432.7},{"x":"sample_variance","y":2273.7},{"x":"sample_variance","y":1667.5},{"x":"sample_variance","y":1099.4},{"x":"sample_variance","y":1438},{"x":"sample_variance","y":1094.4},{"x":"sample_variance","y":1641.6},{"x":"sample_variance","y":1193.2},{"x":"sample_variance","y":422},{"x":"sample_variance","y":739.2},{"x":"sample_variance","y":1269.7},{"x":"sample_variance","y":1529.2},{"x":"sample_variance","y":1144.5},{"x":"sample_variance","y":1018.4},{"x":"sample_variance","y":1298.8},{"x":"sample_variance","y":1420.3},{"x":"sample_variance","y":1647.4},{"x":"sample_variance","y":974.9},{"x":"sample_variance","y":1206},{"x":"sample_variance","y":693.2},{"x":"sample_variance","y":1089.1},{"x":"sample_variance","y":2074.9},{"x":"sample_variance","y":1959.6},{"x":"sample_variance","y":903.4},{"x":"sample_variance","y":1253.9},{"x":"sample_variance","y":1242.1},{"x":"sample_variance","y":952.8},{"x":"sample_variance","y":731.1},{"x":"sample_variance","y":576.8},{"x":"sample_variance","y":1888.6},{"x":"sample_variance","y":1141.4},{"x":"sample_variance","y":1043.2},{"x":"sample_variance","y":651.1},{"x":"sample_variance","y":1117.4},{"x":"sample_variance","y":1138.2},{"x":"sample_variance","y":1269.9},{"x":"sample_variance","y":1002.7},{"x":"sample_variance","y":2394.4},{"x":"sample_variance","y":600.5},{"x":"sample_variance","y":465.4},{"x":"sample_variance","y":891.8},{"x":"sample_variance","y":1086.6},{"x":"sample_variance","y":1909.5},{"x":"sample_variance","y":795.9},{"x":"sample_variance","y":1898.3},{"x":"sample_variance","y":770},{"x":"sample_variance","y":706.2},{"x":"sample_variance","y":1966.2},{"x":"sample_variance","y":921.1},{"x":"sample_variance","y":2251.1},{"x":"sample_variance","y":1917.9},{"x":"sample_variance","y":409.1},{"x":"sample_variance","y":4021.9},{"x":"sample_variance","y":1350.2},{"x":"sample_variance","y":1734.5},{"x":"sample_variance","y":1241.6},{"x":"sample_variance","y":2070.1},{"x":"sample_variance","y":593.4},{"x":"sample_variance","y":656.1},{"x":"sample_variance","y":1865.4},{"x":"sample_variance","y":1047.3},{"x":"sample_variance","y":1157.3},{"x":"sample_variance","y":827.4},{"x":"sample_variance","y":854.8},{"x":"sample_variance","y":1728},{"x":"sample_variance","y":1169.2},{"x":"sample_variance","y":903.6},{"x":"sample_variance","y":848.1},{"x":"sample_variance","y":4489},{"x":"sample_variance","y":2513.8},{"x":"sample_variance","y":1006.1},{"x":"sample_variance","y":713.5},{"x":"sample_variance","y":1406.9},{"x":"sample_variance","y":1768.6},{"x":"sample_variance","y":1349.1},{"x":"sample_variance","y":572.5},{"x":"sample_variance","y":1848.8},{"x":"sample_variance","y":865.4},{"x":"sample_variance","y":1058.5},{"x":"sample_variance","y":1113.1},{"x":"sample_variance","y":1547.8},{"x":"sample_variance","y":1432.1},{"x":"sample_variance","y":1737.5},{"x":"sample_variance","y":883.7},{"x":"sample_variance","y":875.4},{"x":"sample_variance","y":1056.4},{"x":"sample_variance","y":826.9},{"x":"sample_variance","y":1245.6},{"x":"sample_variance","y":1212.3},{"x":"sample_variance","y":1959.2},{"x":"sample_variance","y":1586.6},{"x":"sample_variance","y":978.4},{"x":"sample_variance","y":1375.5},{"x":"sample_variance","y":775.7},{"x":"sample_variance","y":1221.8},{"x":"sample_variance","y":759.5},{"x":"sample_variance","y":431.1},{"x":"sample_variance","y":1278.1},{"x":"sample_variance","y":1116.4},{"x":"sample_variance","y":2276.1},{"x":"sample_variance","y":1317.8},{"x":"sample_variance","y":1227},{"x":"sample_variance","y":1362.4},{"x":"sample_variance","y":1323.3},{"x":"sample_variance","y":1132.9},{"x":"sample_variance","y":1070},{"x":"sample_variance","y":2220.5},{"x":"sample_variance","y":996.1},{"x":"sample_variance","y":1484.5},{"x":"sample_variance","y":285.7},{"x":"sample_variance","y":2320.2},{"x":"sample_variance","y":977.8},{"x":"sample_variance","y":575.2},{"x":"sample_variance","y":920},{"x":"sample_variance","y":1703},{"x":"sample_variance","y":1897.8},{"x":"sample_variance","y":2258.9},{"x":"sample_variance","y":1777.9},{"x":"sample_variance","y":2438.3},{"x":"sample_variance","y":884.3},{"x":"sample_variance","y":1116.3},{"x":"sample_variance","y":693.6},{"x":"sample_variance","y":1373.8},{"x":"sample_variance","y":1088.8},{"x":"sample_variance","y":954.2},{"x":"sample_variance","y":1352.1},{"x":"sample_variance","y":791.9},{"x":"sample_variance","y":835.3},{"x":"sample_variance","y":844.7},{"x":"sample_variance","y":836.6},{"x":"sample_variance","y":1055.3},{"x":"sample_variance","y":634.1},{"x":"sample_variance","y":1960.9},{"x":"sample_variance","y":1132.8},{"x":"sample_variance","y":784.4},{"x":"sample_variance","y":1413.8},{"x":"sample_variance","y":1653.3},{"x":"sample_variance","y":578.2},{"x":"sample_variance","y":881.5},{"x":"sample_variance","y":1128.7},{"x":"sample_variance","y":839.7},{"x":"sample_variance","y":1582.2},{"x":"sample_variance","y":619},{"x":"sample_variance","y":2258.2},{"x":"sample_variance","y":1961.7},{"x":"sample_variance","y":1055.2},{"x":"sample_variance","y":1736.7},{"x":"sample_variance","y":960.5},{"x":"sample_variance","y":508.4},{"x":"sample_variance","y":1092.6},{"x":"sample_variance","y":979.5},{"x":"sample_variance","y":1319.9},{"x":"sample_variance","y":613.4},{"x":"sample_variance","y":2054.6},{"x":"sample_variance","y":1668.2},{"x":"sample_variance","y":651.9},{"x":"sample_variance","y":1081.8},{"x":"sample_variance","y":753.1},{"x":"sample_variance","y":1274.5},{"x":"sample_variance","y":1317.4},{"x":"sample_variance","y":668.3},{"x":"sample_variance","y":645.1},{"x":"sample_variance","y":670.1},{"x":"sample_variance","y":670.3},{"x":"sample_variance","y":902.9},{"x":"sample_variance","y":687.8},{"x":"sample_variance","y":716},{"x":"sample_variance","y":2050.3},{"x":"sample_variance","y":383.1},{"x":"sample_variance","y":1071.3},{"x":"sample_variance","y":472.2},{"x":"sample_variance","y":761.7},{"x":"sample_variance","y":1359.1},{"x":"sample_variance","y":1930.9},{"x":"sample_variance","y":1509.2},{"x":"sample_variance","y":1539.9},{"x":"sample_variance","y":2288.3},{"x":"sample_variance","y":1296.7},{"x":"sample_variance","y":367.7},{"x":"sample_variance","y":1360.4},{"x":"sample_variance","y":2134.4},{"x":"sample_variance","y":1766.2},{"x":"sample_variance","y":1528.6},{"x":"sample_variance","y":1187.6},{"x":"sample_variance","y":1018.1},{"x":"sample_variance","y":503},{"x":"sample_variance","y":1861.7},{"x":"sample_variance","y":878.5},{"x":"sample_variance","y":821.5},{"x":"sample_variance","y":624.5},{"x":"sample_variance","y":1549.8},{"x":"sample_variance","y":715.2},{"x":"sample_variance","y":1083.1},{"x":"sample_variance","y":2044.7},{"x":"sample_variance","y":1281},{"x":"sample_variance","y":1307.5},{"x":"sample_variance","y":2147.4},{"x":"sample_variance","y":1449.4},{"x":"sample_variance","y":476},{"x":"sample_variance","y":2443.1},{"x":"sample_variance","y":978.4},{"x":"sample_variance","y":1129.4},{"x":"sample_variance","y":1025.7},{"x":"sample_variance","y":587.1},{"x":"sample_variance","y":1132.7},{"x":"sample_variance","y":1416.8},{"x":"sample_variance","y":1540.3},{"x":"sample_variance","y":638.5},{"x":"sample_variance","y":1105.5},{"x":"sample_variance","y":571.4},{"x":"sample_variance","y":983.5},{"x":"sample_variance","y":1301.1},{"x":"sample_variance","y":1489.2},{"x":"sample_variance","y":659.4},{"x":"sample_variance","y":623.1},{"x":"sample_variance","y":1528.6},{"x":"sample_variance","y":1195.2},{"x":"sample_variance","y":1013.9},{"x":"sample_variance","y":1115.4},{"x":"sample_variance","y":720.1},{"x":"sample_variance","y":1443.9},{"x":"sample_variance","y":1627.5},{"x":"sample_variance","y":749.5},{"x":"sample_variance","y":2134.5},{"x":"sample_variance","y":1078.1},{"x":"sample_variance","y":2054.8},{"x":"sample_variance","y":800.6},{"x":"sample_variance","y":901.9},{"x":"sample_variance","y":1298.7},{"x":"sample_variance","y":4153.2},{"x":"sample_variance","y":652.5},{"x":"sample_variance","y":820},{"x":"sample_variance","y":499.2},{"x":"sample_variance","y":976.7},{"x":"sample_variance","y":1058.8},{"x":"sample_variance","y":860.9},{"x":"sample_variance","y":736.7},{"x":"sample_variance","y":1657.8},{"x":"sample_variance","y":1134.5},{"x":"sample_variance","y":739.4},{"x":"sample_variance","y":702.9},{"x":"sample_variance","y":1813.6},{"x":"sample_variance","y":1883.3},{"x":"sample_variance","y":1375.5},{"x":"sample_variance","y":2027.7},{"x":"sample_variance","y":1272.5},{"x":"sample_variance","y":965.2},{"x":"sample_variance","y":1240.3},{"x":"sample_variance","y":1315.7},{"x":"sample_variance","y":687.4},{"x":"sample_variance","y":1897.3},{"x":"sample_variance","y":1923.7},{"x":"sample_variance","y":634.9},{"x":"sample_variance","y":1879.3},{"x":"sample_variance","y":1874.8},{"x":"sample_variance","y":1609.4},{"x":"sample_variance","y":1347.8},{"x":"sample_variance","y":1908.2},{"x":"sample_variance","y":1103.7},{"x":"sample_variance","y":1954.6},{"x":"sample_variance","y":2010.4},{"x":"sample_variance","y":760.6},{"x":"sample_variance","y":1614.5},{"x":"sample_variance","y":1380.2},{"x":"sample_variance","y":687.4},{"x":"sample_variance","y":1244.7},{"x":"sample_variance","y":1566.4},{"x":"sample_variance","y":2011},{"x":"sample_variance","y":1944.7},{"x":"sample_variance","y":668.2},{"x":"sample_variance","y":1630},{"x":"sample_variance","y":1255.4},{"x":"sample_variance","y":657.8},{"x":"sample_variance","y":1085.2},{"x":"sample_variance","y":437.7},{"x":"sample_variance","y":1083.3},{"x":"sample_variance","y":790.8},{"x":"sample_variance","y":2334.7},{"x":"sample_variance","y":1206.2},{"x":"sample_variance","y":832.8},{"x":"sample_variance","y":483.9},{"x":"sample_variance","y":2057},{"x":"sample_variance","y":2899.2},{"x":"sample_variance","y":813.1},{"x":"sample_variance","y":1068.7},{"x":"sample_variance","y":592},{"x":"sample_variance","y":783},{"x":"sample_variance","y":1008.4},{"x":"sample_variance","y":689.1},{"x":"sample_variance","y":1379.3},{"x":"sample_variance","y":2400},{"x":"sample_variance","y":4860.9},{"x":"sample_variance","y":1368.6},{"x":"sample_variance","y":2143.5},{"x":"sample_variance","y":1290.7},{"x":"sample_variance","y":1438.6},{"x":"sample_variance","y":1425.9},{"x":"sample_variance","y":1355.1},{"x":"sample_variance","y":2109.6},{"x":"sample_variance","y":1436.4},{"x":"sample_variance","y":1626.4},{"x":"sample_variance","y":746.3},{"x":"sample_variance","y":1732.1},{"x":"sample_variance","y":2596.5},{"x":"sample_variance","y":2517.8},{"x":"sample_variance","y":822},{"x":"sample_variance","y":791.8},{"x":"sample_variance","y":2419.6},{"x":"sample_variance","y":1478.5},{"x":"sample_variance","y":828.9},{"x":"sample_variance","y":1031.1},{"x":"sample_variance","y":1328.8},{"x":"sample_variance","y":1215.2},{"x":"sample_variance","y":638},{"x":"sample_variance","y":481.6},{"x":"sample_variance","y":364.3},{"x":"sample_variance","y":1784.9},{"x":"sample_variance","y":2224.8},{"x":"sample_variance","y":655.6},{"x":"sample_variance","y":1076.2},{"x":"sample_variance","y":1214.5},{"x":"sample_variance","y":917},{"x":"sample_variance","y":629.3},{"x":"sample_variance","y":1067.7},{"x":"sample_variance","y":485.1},{"x":"sample_variance","y":707.9},{"x":"sample_variance","y":727.5},{"x":"sample_variance","y":1060.6},{"x":"sample_variance","y":798.2},{"x":"sample_variance","y":699.8},{"x":"sample_variance","y":1244.7},{"x":"sample_variance","y":988.4},{"x":"sample_variance","y":1014.2},{"x":"sample_variance","y":524.1},{"x":"sample_variance","y":535.1},{"x":"sample_variance","y":1588.7},{"x":"sample_variance","y":1156.9},{"x":"sample_variance","y":991.2},{"x":"sample_variance","y":1559.5},{"x":"sample_variance","y":950.8},{"x":"sample_variance","y":1551.7},{"x":"sample_variance","y":474.2},{"x":"sample_variance","y":1062.2},{"x":"sample_variance","y":722},{"x":"sample_variance","y":2239.2},{"x":"sample_variance","y":797.7},{"x":"sample_variance","y":1147.7},{"x":"sample_variance","y":3378},{"x":"sample_variance","y":1392.1},{"x":"sample_variance","y":660.8},{"x":"sample_variance","y":973.1},{"x":"sample_variance","y":559.7},{"x":"sample_variance","y":1621.6},{"x":"sample_variance","y":1552.6},{"x":"sample_variance","y":1733.6},{"x":"sample_variance","y":884.1},{"x":"sample_variance","y":1505.6},{"x":"sample_variance","y":693.1},{"x":"sample_variance","y":1497},{"x":"sample_variance","y":916.6},{"x":"sample_variance","y":2327.4},{"x":"sample_variance","y":730.7},{"x":"sample_variance","y":1105.9},{"x":"sample_variance","y":1314.4},{"x":"sample_variance","y":1595.6},{"x":"sample_variance","y":754.7},{"x":"sample_variance","y":3242},{"x":"sample_variance","y":2243.9},{"x":"sample_variance","y":1335.9},{"x":"sample_variance","y":753.2},{"x":"sample_variance","y":797.7},{"x":"sample_variance","y":601.4},{"x":"sample_variance","y":588.2},{"x":"sample_variance","y":801.2},{"x":"sample_variance","y":1427.7},{"x":"sample_variance","y":661.5},{"x":"sample_variance","y":2665.5},{"x":"sample_variance","y":949.3},{"x":"sample_variance","y":993.3},{"x":"sample_variance","y":494.4},{"x":"sample_variance","y":1470.1},{"x":"sample_variance","y":1011.1},{"x":"sample_variance","y":552.9},{"x":"sample_variance","y":1775.3},{"x":"sample_variance","y":605},{"x":"sample_variance","y":811},{"x":"sample_variance","y":998.5},{"x":"sample_variance","y":276.5},{"x":"sample_variance","y":606.5},{"x":"sample_variance","y":882.5},{"x":"sample_variance","y":677.2},{"x":"sample_variance","y":1047.7},{"x":"sample_variance","y":947.4},{"x":"sample_variance","y":829.9},{"x":"sample_variance","y":1735.2},{"x":"sample_variance","y":606},{"x":"sample_variance","y":1074.7},{"x":"sample_variance","y":724.7},{"x":"sample_variance","y":2201.6},{"x":"sample_variance","y":1387.8},{"x":"sample_variance","y":793.9},{"x":"sample_variance","y":397.3},{"x":"sample_variance","y":784.5},{"x":"sample_variance","y":424.1},{"x":"sample_variance","y":1115.7},{"x":"sample_variance","y":408.8},{"x":"sample_variance","y":1775.1},{"x":"sample_variance","y":1010.1},{"x":"sample_variance","y":858.1},{"x":"sample_variance","y":1759.8},{"x":"sample_variance","y":705.4},{"x":"sample_variance","y":1458.6},{"x":"sample_variance","y":2169.6},{"x":"sample_variance","y":520.9},{"x":"sample_variance","y":1442.9},{"x":"sample_variance","y":1153.8},{"x":"sample_variance","y":904},{"x":"sample_variance","y":1079.8},{"x":"sample_variance","y":1040.1},{"x":"sample_variance","y":2577.9},{"x":"sample_variance","y":1154.3},{"x":"sample_variance","y":1437.2},{"x":"sample_variance","y":1640.2},{"x":"sample_variance","y":1285.2},{"x":"sample_variance","y":685.9},{"x":"sample_variance","y":703.2},{"x":"sample_variance","y":562.3},{"x":"sample_variance","y":1898.8},{"x":"sample_variance","y":849},{"x":"sample_variance","y":1153},{"x":"sample_variance","y":742.8},{"x":"sample_variance","y":939.7},{"x":"sample_variance","y":1725.7},{"x":"sample_variance","y":1131.3},{"x":"sample_variance","y":469.8},{"x":"sample_variance","y":1686.7},{"x":"sample_variance","y":757.9},{"x":"sample_variance","y":812.6},{"x":"sample_variance","y":1590.9},{"x":"sample_variance","y":932.8},{"x":"sample_variance","y":3503.4},{"x":"sample_variance","y":1353.1},{"x":"sample_variance","y":881.3},{"x":"sample_variance","y":3043.5},{"x":"sample_variance","y":778.2},{"x":"sample_variance","y":876.5},{"x":"sample_variance","y":1265.9},{"x":"sample_variance","y":1183.6},{"x":"sample_variance","y":510.7},{"x":"sample_variance","y":1368.1},{"x":"sample_variance","y":1280.6},{"x":"sample_variance","y":558.8},{"x":"sample_variance","y":801.5},{"x":"sample_variance","y":2232.6},{"x":"sample_variance","y":806.8},{"x":"sample_variance","y":1036.1},{"x":"sample_variance","y":1002.3},{"x":"sample_variance","y":1268},{"x":"sample_variance","y":1371},{"x":"sample_variance","y":662.2},{"x":"sample_variance","y":680.2},{"x":"sample_variance","y":1374.6},{"x":"sample_variance","y":1103},{"x":"sample_variance","y":684.4},{"x":"sample_variance","y":599.7},{"x":"sample_variance","y":2011},{"x":"sample_variance","y":515.3},{"x":"sample_variance","y":1200.6},{"x":"sample_variance","y":1001.6},{"x":"sample_variance","y":891},{"x":"sample_variance","y":1983.6},{"x":"sample_variance","y":3142.4},{"x":"sample_variance","y":969.7},{"x":"sample_variance","y":1438.5},{"x":"sample_variance","y":549},{"x":"sample_variance","y":2119.3},{"x":"sample_variance","y":607.5},{"x":"sample_variance","y":1662.4},{"x":"sample_variance","y":1436.3},{"x":"sample_variance","y":1441.7},{"x":"sample_variance","y":1373.9},{"x":"sample_variance","y":1047.5},{"x":"sample_variance","y":1786.7},{"x":"sample_variance","y":1633.2},{"x":"sample_variance","y":917.8},{"x":"sample_variance","y":581.3}],"geoms":["histogram","boxplot"],"x":"statistic","y":"sample_variance","code":{"histogram":"ggplot(df, aes(sample_variance)) +\n  geom_histogram(bins = 25)"}}
-
-Instead of mirroring itself like the mean and the median, the histogram piles up on the left and trails off slowly to the right. That is a **right-skewed** shape, just like Kiran's individual orders on the first chart, except now the sampling distribution of the statistic itself is skewed.
+Across 2,000 batches of 30 bikes, `avg_sd` stays close to 20 minutes (`19.42`), while `se_mean` is only `3.68` minutes, right beside `20 / sqrt(30) = 3.65`.
 
 === step === concept
-## Deciding by simulation whether the normal approximation is close enough
+## Comparing Three Batch Sizes in One Loop
 
-A normal distribution makes a specific prediction about its tails: 2.3% of values fall more than 2 standard errors above the mean, and another 2.3% fall more than 2 standard errors below it. Test that prediction against what the variance and the proportion actually did across 2000 simulated days.
+Now wrap that exact loop inside `for (n in c(5, 30, 120))` so R compares small, medium, and large batches side by side. The only new function is `cat()`, which prints one tidy line per batch size.
 
 ```r
-# How far 2 standard errors sits above and below the mean, for the variance and the proportion
-v_upper <- mean(vars30) + 2 * sd(vars30)
-v_lower <- mean(vars30) - 2 * sd(vars30)
-round(c(lower = v_lower, upper = v_upper), 0)
-#> lower upper
-#>   -60  2549
-
-p_upper <- mean(props30) + 2 * sd(props30)
-p_lower <- mean(props30) - 2 * sd(props30)
-round(c(lower = p_lower, upper = p_upper), 3)
-#> lower upper
-#> 0.081 0.397
-
-# The share of the 2000 simulated values landing beyond each cutoff
-round(c(vars_above = mean(vars30 > v_upper), vars_below = mean(vars30 < v_lower),
-        props_above = mean(props30 > p_upper), props_below = mean(props30 < p_lower)) * 100, 1)
-#>  vars_above  vars_below props_above props_below
-#>         4.0         0.0         4.2         1.7
-
-# What normal theory claims for both tails beyond 2 standard errors
-round((1 - pnorm(2)) * 100, 1)
-#> [1] 2.3
+# Compare average batch SD (data spread) with SE of the mean (sampling spread)
+set.seed(42)
+reps <- 2000
+for (n in c(5, 30, 120)) {
+  sds <- numeric(reps)
+  means <- numeric(reps)
+  for (i in seq_len(reps)) {
+    x <- rexp(n, rate = 1 / 20)
+    sds[i] <- sd(x)
+    means[i] <- mean(x)
+  }
+  cat("n =", n, "| avg_sd =", round(mean(sds), 1),
+      "| se_mean =", round(sd(means), 2), "| theory =", round(20 / sqrt(n), 2), "\n")
+}
+#> n = 5 | avg_sd = 17.5 | se_mean = 8.93 | theory = 8.94 
+#> n = 30 | avg_sd = 19.4 | se_mean = 3.62 | theory = 3.65 
+#> n = 120 | avg_sd = 19.9 | se_mean = 1.87 | theory = 1.83 
 ```
 
-For the variance, the lower cutoff of -60 is impossible because a variance cannot be negative, so 0.0% of the 2000 simulated values fall below it. Above the upper cutoff of 2549, 4.0% of values land in the right tail, nearly double what normal theory predicts for that side.
+The average batch SD stays near 20 minutes (dipping slightly to 17.5 at `n = 5` because tiny batches often miss rare long fixes).
 
-The proportion does better: 1.7% below its lower cutoff and 4.2% above its upper one, both reasonably close to the 2.3% normal theory predicts on each side, nowhere near as far off as the variance's one sided failure.
-
-Comparing a statistic's simulated tails against the normal curve's 2.3% benchmark works as a general test. If both simulated tails land close to 2.3%, the normal approximation holds up well enough to use. If either side misses badly, as the variance did, it does not.
-
-=== step === concept
-## What makes a statistic's sampling distribution go normal, and what does not
-
-[KEY INSIGHT]
-A statistic built as a plain average, like the mean or a proportion, inherits the central limit theorem automatically: its sampling distribution approaches normal as n grows, with no separate check required. A statistic built another way, like a median or a variance, does not get that guarantee for free. The median still has a density-based formula and turned out close to normal here. The variance has no such formula handed to it at n = 30, and its simulated tails showed how far it sits from normal: 4.0% in the upper tail against normal theory's 2.3%, and a lower cutoff below zero where a variance can never go.
-
-Before relying on a normal approximation for a statistic, ask whether it is a plain average. If it is, the guarantee is automatic. If it is not, simulate its sampling distribution and compare both tails to normal theory, just as you did for the variance.
+Meanwhile, `se_mean` falls more than fourfold from 8.93 to 1.87 minutes, matching `20 / sqrt(n)` (8.94, 3.65, and 1.83). At `n = 30`, `se_mean` shifts from `3.68` to `3.62` only because the `n = 5` loop drew random numbers first.
 
 === step === quiz
-## Practice: does the standard deviation inherit the theorem automatically like the mean
+## Predict What Happens When n Quadruples
 
-The sample standard deviation is the square root of the sample variance. Does its sampling distribution inherit the central limit theorem automatically, the way the mean and the proportion did?
+Maya expands her Friday audit from `n = 30` bikes to `n = 120` bikes (four times as many). Predict what the final line of this R block prints.
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Yes. Once n is large enough, the central limit theorem guarantees that every statistic computed from a sample settles into a bell shape. ::no
-- No. The standard deviation is the square root of an average of squared deviations, not itself a plain average, so it does not inherit the guarantee the way the mean and the proportion did. Like the median and the variance, it needs its own check. ::ok Right. Only a plain average gets the automatic normal shortcut. Because the standard deviation squares deviations, averages them, and takes a square root, it needs to be checked on its own, just like the median and the variance.
-- No, and growing n would not change that, because the standard deviation's sampling distribution is fixed by the data, not by the sample size. ::no You are right that the standard deviation is not a plain average and does not get the mean's free pass. Sample size still matters, though. Like the sample variance, its sampling distribution tightens and becomes more symmetric as n grows; you just need to check it by simulation rather than assuming it up front.
+::predict {"correct":2, "gate":true, "code":"set.seed(42)\nreps <- 2000\nmeans30 <- numeric(reps)\nmeans120 <- numeric(reps)\nsds120 <- numeric(reps)\nfor (i in seq_len(reps)) {\n  means30[i] <- mean(rexp(30, rate = 1 / 20))\n  x120 <- rexp(120, rate = 1 / 20)\n  means120[i] <- mean(x120)\n  sds120[i] <- sd(x120)\n}\nround(c(se_30 = sd(means30), se_120 = sd(means120), avg_sd_120 = mean(sds120)), 2)", "ok":"Spot on. Quadrupling n multiplies sqrt(n) by 2, which cuts se_120 to roughly half of se_30 (1.84 vs 3.62) while avg_sd_120 stays near 20 (19.88).", "no":"Remember the square root: 4 times as many bikes cuts the standard error in half, not to a quarter, while the average individual SD stays near 20."}
+- `se_30 = 3.62, se_120 = 0.91, avg_sd_120 = 19.88`
+- `se_30 = 3.62, se_120 = 1.84, avg_sd_120 = 19.88`
+- `se_30 = 3.62, se_120 = 1.84, avg_sd_120 = 9.94`
+::hint Square root of 4 is 2, so SE shrinks by a factor of 2, not 4. Individual bike spread never shrinks.
+
+=== step === concept
+## Mean vs Median: Two Centers, Two Spreads
+
+Every summary statistic gets its own sampling distribution, not just the mean. Rare long fixes pull the mean right while leaving the middle bike lower, and for an exponential curve, the exact population median is mean times natural log(2), here `20 * log(2) = 13.86` minutes.
+
+```r
+# Compare sampling distributions of the mean and median at n = 30
+set.seed(42)
+reps <- 2000
+means <- numeric(reps)
+meds <- numeric(reps)
+for (i in seq_len(reps)) {
+  x <- rexp(30, rate = 1 / 20)
+  means[i] <- mean(x)
+  meds[i] <- median(x)
+}
+round(c(mean_ctr = mean(means), mean_se = sd(means),
+        med_ctr = mean(meds), med_se = sd(meds)), 2)
+#> mean_ctr  mean_se  med_ctr   med_se 
+#>    19.96     3.68    14.13     3.64 
+```
+
+The batch mean centers at 19.96 minutes (`SE = 3.68`, slightly shifted from `3.62` in the three-size loop by a fresh random draw position), while the batch median centers near 14.13 minutes (`SE = 3.64`).
+
+Like the mean's SE, a median's SE also shrinks at a `1 / sqrt(n)` rate as batch size grows. On these strongly skewed repair times its SE happens to match the mean's (whereas on bell-shaped data it is about 25% larger).
+
+=== step === concept
+## Proportions: Counting Rare Frame Cracks
+
+Now switch to Maya's second Friday log: rare hairline frame cracks affecting 4% of bikes (`p = 0.04`).
+
+Here `rbinom(n, size = 1, prob = 0.04)` flips `n` biased coins, returning `1` for a cracked frame and `0` for an intact bike. Taking `mean()` gives the batch crack proportion, whose theoretical SE follows the binomial formula `sqrt(p * (1 - p) / n)` (with `1 - 0.04 = 0.96`).
+
+```r
+# Simulate weekly (n = 25) vs quarterly (n = 250) crack-rate audits
+set.seed(42)
+reps <- 2000
+for (n in c(25, 250)) {
+  props <- numeric(reps)
+  for (i in seq_len(reps)) {
+    props[i] <- mean(rbinom(n, size = 1, prob = 0.04))
+  }
+  cat("n =", n,
+      "| avg_p =", round(mean(props), 3),
+      "| se_p =", round(sd(props), 3),
+      "| theory =", round(sqrt(0.04 * 0.96 / n), 3),
+      "| zero_share =", round(mean(props == 0), 3), "\n")
+}
+#> n = 25 | avg_p = 0.041 | se_p = 0.039 | theory = 0.039 | zero_share = 0.344 
+#> n = 250 | avg_p = 0.04 | se_p = 0.013 | theory = 0.012 | zero_share = 0 
+```
+
+The expression `props == 0` marks each zero-crack batch as `TRUE`, and because R counts `TRUE` as 1 and `FALSE` as 0, `mean(props == 0)` reports their share.
+
+In weekly 25-bike checks, 34.4% of batches find zero cracks (`avg_p = 0.041`, `se_p = 0.039`, matching theory `0.039`). In quarterly 250-bike checks, the center stays at `avg_p = 0.04`, zero-crack batches drop to 0, and `se_p` shrinks to 0.013 (theory 0.012).
+
+=== step === quiz
+## Fill the Pattern for Sampling Distributions
+
+Complete the sentence using the exact terms from this lesson.
+
+::fill-blank {"gate":true, "prompt":"Across repeated batches of size n, individual repair times follow the ___ distribution, while a batch summary follows its own ___ distribution whose spread is called the ___.", "blanks":["data","sampling","standard error"], "bank":["data","sampling","standard error","normal","variance","skewed"], "ok":"You nailed the distinction: raw values form the data distribution, repeated summaries form the sampling distribution, and the spread of that summary is its standard error.", "no":"Check which label names the raw bikes, which names the repeated summary statistic, and which names the summary's spread."}
+::hint Start with the raw bike values, move to the repeated batch summary, and end with the name for a summary's spread.
 
 === step === tryit
-## Your turn: the sampling distribution of the smallest order
+## Your Turn: Simulate Median and Variance
 
-Try one more statistic: the smallest of the day's 30 orders. Build its sampling distribution with the same replicate() pattern using rate 1/35, then compare its simulated mean and standard deviation to the exact theory. The minimum of 30 exponential orders is itself exponential with a rate 30 times the original, so both its mean and standard deviation equal 35 divided by 30, about 1.167.
+Complete the two `____` blanks inside the `for` loop to build the sampling distributions of the **median** and **variance** for batches of `n = 20` bike repairs to measure both standard errors.
 
 ```r
-# A new statistic: the smallest of a day's 30 orders
-# Build its sampling distribution with replicate(), repeated 2000 times,
-# using rexp(30, rate = 1/35), then compare mean() and sd() to 35 / 30.
-# Two or three lines. Press Check when you have them.
+# Simulate sampling distributions of median and variance (n = 20)
+set.seed(42)
+reps <- 2000
+meds <- numeric(reps)
+vars <- numeric(reps)
+for (i in seq_len(reps)) {
+  x <- rexp(20, rate = 1 / 20)
+  meds[i] <- ____
+  vars[i] <- ____
+}
+round(c(se_med = sd(meds), se_var = sd(vars)), 2)
 ```
-::check {"regex": "(?=[\\s\\S]*replicate[(])(?=[\\s\\S]*min[(])(?=[\\s\\S]*rexp[(]30)", "gate": true, "difficulty": "intermediate", "ok": "Right: the simulated mean and standard deviation both land near 1.167, matching 35 divided by 30 closely. The minimum keeps an exponential shape, with a rate 30 times the original.", "no": "Follow the same pattern you used for props30, medians30, and vars30: run replicate(2000, min(rexp(30, rate = 1/35))), then compute mean() and sd() and compare both to 35 / 30."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*for[ \\t]*[(][ \\t]*i[ \\t]*in[ \\t]*(?:seq_len[ \\t]*[(][ \\t]*(?:reps|2000)[ \\t]*[)]|1[ \\t]*:[ \\t]*(?:reps|2000))[ \\t]*[)][ \\t]*\\{)(?![\\s\\S]*(?:^|\\n)[^#\\n]*(?:<<-|->|\\bassign[ \\t]*[(]|(?:[(]|,|\\+|\\*|-|/)[ \\t]*(?:meds|vars|reps|x)(?:[ \\t]*\\x5B{1,2}[^\\x5D\\n]{0,80}\\x5D{1,2})?[ \\t]*<-|\\b(?:meds|vars)[ \\t]*\\x5B(?![ \\t]*i[ \\t]*\\x5D)[^\\x5D\\n]{0,80}\\x5D{1,2}[ \\t]*(?:<-|=)(?![=])))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*[;{}])?[ \\t]*(meds|vars|reps)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*[;{}]|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*[;{}])?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*[;{}])?[ \\t]*(meds|vars)[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*[;{}]|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*[;{}])?)[ \\t]*\\2[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)[^#}\\n]*\\}(?:[^#}\\n]*\\b(?:meds|vars)(?:[ \\t]*\\x5B{1,2}[^\\x5D\\n]{0,80}\\x5D{1,2})?[ \\t]*(?:<-|=)(?![=])|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*[;{}])?[ \\t]*(?:meds|vars)(?:[ \\t]*\\x5B{1,2}[^\\x5D\\n]{0,80}\\x5D{1,2})?[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*for[ \\t]*[(][ \\t]*i[ \\t]*in[ \\t]*(?:seq_len[ \\t]*[(][ \\t]*(?:reps|2000)[ \\t]*[)]|1[ \\t]*:[ \\t]*(?:reps|2000))[ \\t]*[)][ \\t]*\\{[^}]*(?:^|\\n|\\{|;)[ \\t]*meds[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*(?:(?:(?:stats::)?median[ \\t]*[(][ \\t]*x(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*T(?:RUE)?)?[ \\t]*[)]|(?:stats::)?quantile[ \\t]*[(][ \\t]*x[ \\t]*,[ \\t]*(?:probs[ \\t]*=[ \\t]*)?0?\\.50?(?:[ \\t]*,[ \\t]*(?:na\\.rm[ \\t]*=[ \\t]*T(?:RUE)?|names[ \\t]*=[ \\t]*F(?:ALSE)?)){0,2}[ \\t]*[)]))[ \\t]*[)]|(?:(?:stats::)?median[ \\t]*[(][ \\t]*x(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*T(?:RUE)?)?[ \\t]*[)]|(?:stats::)?quantile[ \\t]*[(][ \\t]*x[ \\t]*,[ \\t]*(?:probs[ \\t]*=[ \\t]*)?0?\\.50?(?:[ \\t]*,[ \\t]*(?:na\\.rm[ \\t]*=[ \\t]*T(?:RUE)?|names[ \\t]*=[ \\t]*F(?:ALSE)?)){0,2}[ \\t]*[)]))(?:[ \\t]*\\}|[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))[^}]*\\}))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*for[ \\t]*[(][ \\t]*i[ \\t]*in[ \\t]*(?:seq_len[ \\t]*[(][ \\t]*(?:reps|2000)[ \\t]*[)]|1[ \\t]*:[ \\t]*(?:reps|2000))[ \\t]*[)][ \\t]*\\{[^}]*(?:^|\\n|\\{|;)[ \\t]*vars[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*(?:(?:(?:stats::)?var[ \\t]*[(][ \\t]*x(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*T(?:RUE)?)?[ \\t]*[)]|(?:stats::)?sd[ \\t]*[(][ \\t]*x(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*T(?:RUE)?)?[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2))[ \\t]*[)]|(?:(?:stats::)?var[ \\t]*[(][ \\t]*x(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*T(?:RUE)?)?[ \\t]*[)]|(?:stats::)?sd[ \\t]*[(][ \\t]*x(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*T(?:RUE)?)?[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2))(?:[ \\t]*\\}|[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))[^}]*\\}))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*[;{])?[ \\t]*meds[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*(?:(?:(?:stats::)?median[ \\t]*[(][ \\t]*x(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*T(?:RUE)?)?[ \\t]*[)]|(?:stats::)?quantile[ \\t]*[(][ \\t]*x[ \\t]*,[ \\t]*(?:probs[ \\t]*=[ \\t]*)?0?\\.50?(?:[ \\t]*,[ \\t]*(?:na\\.rm[ \\t]*=[ \\t]*T(?:RUE)?|names[ \\t]*=[ \\t]*F(?:ALSE)?)){0,2}[ \\t]*[)]))[ \\t]*[)]|(?:(?:stats::)?median[ \\t]*[(][ \\t]*x(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*T(?:RUE)?)?[ \\t]*[)]|(?:stats::)?quantile[ \\t]*[(][ \\t]*x[ \\t]*,[ \\t]*(?:probs[ \\t]*=[ \\t]*)?0?\\.50?(?:[ \\t]*,[ \\t]*(?:na\\.rm[ \\t]*=[ \\t]*T(?:RUE)?|names[ \\t]*=[ \\t]*F(?:ALSE)?)){0,2}[ \\t]*[)]))(?:[ \\t]*\\}|[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*[;{])?[ \\t]*vars[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*(?:(?:(?:stats::)?var[ \\t]*[(][ \\t]*x(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*T(?:RUE)?)?[ \\t]*[)]|(?:stats::)?sd[ \\t]*[(][ \\t]*x(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*T(?:RUE)?)?[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2))[ \\t]*[)]|(?:(?:stats::)?var[ \\t]*[(][ \\t]*x(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*T(?:RUE)?)?[ \\t]*[)]|(?:stats::)?sd[ \\t]*[(][ \\t]*x(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*T(?:RUE)?)?[ \\t]*[)][ \\t]*(?:\\^|\\*\\*)[ \\t]*2))(?:[ \\t]*\\}|[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\b(?:stats::)?sd[ \\t]*[(][ \\t]*meds(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*T(?:RUE)?)?[ \\t]*[)])(?=[\\s\\S]*(?:^|\\n)[^#\\n]*\\b(?:stats::)?sd[ \\t]*[(][ \\t]*vars(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*T(?:RUE)?)?[ \\t]*[)])[\\s\\S]*$","gate":true,"ok":"Nice work! You simulated two distinct sampling distributions in one loop and measured both standard errors (se_med = 4.51, se_var = 257.33).","no":"Fill meds[i] using the median function on x, and fill vars[i] using the variance function on x. Keep the loop and final sd() summary intact."}
+::hint Call the base R function for the middle value on x inside meds[i], and the function for sample variance on x inside vars[i].
+::hint Those two base R functions are median(x) and var(x).
 ::solution
 ```r
-# Build the sampling distribution of the minimum order, replicated 2000 times
-set.seed(6)
-mins30 <- replicate(2000, min(rexp(30, rate = 1/35)))
-round(mean(mins30), 3)
-#> [1] 1.169
-
-round(sd(mins30), 3)
-#> [1] 1.141
-
-round(35 / 30, 3)
-#> [1] 1.167
+# Simulate sampling distributions of median and variance (n = 20)
+set.seed(42)
+reps <- 2000
+meds <- numeric(reps)
+vars <- numeric(reps)
+for (i in seq_len(reps)) {
+  x <- rexp(20, rate = 1 / 20)
+  meds[i] <- median(x)
+  vars[i] <- var(x)
+}
+round(c(se_med = sd(meds), se_var = sd(vars)), 2)
+#> se_med se_var 
+#>   4.51 257.33 
 ```
 
-Both the simulated mean (1.169) and standard deviation (1.141) land close to the theoretical 1.167. Unlike the other statistics you tested, the minimum's sampling distribution never becomes bell-shaped at any sample size. It stays exponential, keeping the same lopsided shape as Kiran's orders on the first chart, only squeezed into a narrower range as n grows.
+=== step === concept
+## Testing the Bell-Curve Shortcut
+
+Knowing a statistic's `SE` tempts people to apply the quick 95% **normal shortcut**: `center - 1.96 * SE` to `center + 1.96 * SE` (where `1.96` comes from `qnorm(0.975)`, leaving 2.5% in each tail of a bell curve).
+
+We can test that shortcut directly by comparing it with `quantile(v, c(0.025, 0.975))`, the real 2.5% and 97.5% cutoffs from our 2,000 simulated draws. Below, `unname()` strips the percent labels and `c(-1, 1)` subtracts and adds the margin in one line.
+
+```r
+# Compare simulated 95% quantiles against the normal shortcut (mean, n = 30)
+set.seed(42)
+reps <- 2000
+means30 <- numeric(reps)
+for (i in seq_len(reps)) {
+  means30[i] <- mean(rexp(30, rate = 1 / 20))
+}
+sim_q <- unname(quantile(means30, c(0.025, 0.975)))
+norm_q <- mean(means30) + c(-1, 1) * 1.96 * sd(means30)
+round(c(sim_lo = sim_q[1], sim_hi = sim_q[2],
+        norm_lo = norm_q[1], norm_hi = norm_q[2]), 1)
+#>  sim_lo  sim_hi norm_lo norm_hi 
+#>    13.4    27.8    12.7    27.2 
+```
+
+For the batch mean at `n = 30`, the simulated range (13.4 to 27.8 minutes) and the normal shortcut (12.7 to 27.2 minutes) agree closely, sitting within about 0.6 to 0.7 minutes at both tails.
+
+=== step === concept
+## When Sample Variance Breaks the Bell Curve
+
+Now run the exact same test on **sample variance** for one mechanic's small morning batch (`n = 8`) versus a large haul (`n = 120`).
+
+```r
+# Test normal cutoffs on sample variance at n = 8 vs n = 120
+set.seed(42)
+reps <- 2000
+for (n in c(8, 120)) {
+  vars <- numeric(reps)
+  for (i in seq_len(reps)) {
+    vars[i] <- var(rexp(n, rate = 1 / 20))
+  }
+  sim_q <- unname(quantile(vars, c(0.025, 0.975)))
+  norm_q <- mean(vars) + c(-1, 1) * 1.96 * sd(vars)
+  cat("n =", n, "| mean =", round(mean(vars)), "| SE =", round(sd(vars)),
+      "| sim =", round(sim_q[1]), "to", round(sim_q[2]),
+      "| norm =", round(norm_q[1]), "to", round(norm_q[2]), "\n")
+}
+#> n = 8 | mean = 405 | SE = 411 | sim = 47 to 1457 | norm = -401 to 1211 
+#> n = 120 | mean = 401 | SE = 107 | sim = 236 to 652 | norm = 192 to 610 
+```
+
+At `n = 8` (`mean = 405`, true variance = `20^2 = 400`), the normal lower cutoff drops to `-401` (impossible, because squared deviations cannot be negative!), while the simulated upper tail stretches to `1457`, well past `1211`.
+
+Even on bell-shaped raw data, small-sample variance leans right because it follows a scaled chi-squared curve; on skewed repair times, the right tail is even longer. By `n = 120` (`mean = 401`, true variance = `20^2 = 400`, `SE = 107`), both bounds stay positive (236 to 652 vs 192 to 610), though mild skew still shows.
+
+=== step === quiz
+## Estimate the Broken Lower Cutoff
+
+Suppose another small morning batch from Maya's shop has a variance center of `380` and a standard error of `350`. Slide to the normal shortcut's lower cutoff (`mean - 1.96 * SE`).
+
+::slider-guess {"gate":true, "min":-550, "max":100, "step":1, "start":0, "answer":-306, "tol":35, "label":"Estimated lower cutoff (380 - 1.96 * 350):", "unit":"", "ok":"Right on target. 380 - 1.96 times 350 is -306, another negative variance that cannot exist.", "no":"Try approximating 1.96 as 2: start at 380 and subtract roughly 2 times 350."}
+::hint Approximate 1.96 as 2, so the drop is just under 700.
+::hint Subtract 686 from 380 to see how far below zero it falls.
+
+=== step === concept
+## When Rare Proportions Hit the Zero Wall
+
+Rare binary events break the normal shortcut in a similar way when they pile up against zero. Compare Maya's weekly crack audit (`n = 25`, `p = 0.04`) with a quarterly audit (`n = 250`, `p = 0.04`).
+
+```r
+# Test normal cutoffs on rare frame-crack proportions (p = 0.04)
+set.seed(42)
+reps <- 2000
+for (n in c(25, 250)) {
+  props <- numeric(reps)
+  for (i in seq_len(reps)) {
+    props[i] <- mean(rbinom(n, size = 1, prob = 0.04))
+  }
+  sim_q <- unname(quantile(props, c(0.025, 0.975)))
+  norm_q <- mean(props) + c(-1, 1) * 1.96 * sd(props)
+  cat("n =", n,
+      "| sim =", sprintf("%.3f", sim_q[1]), "to", sprintf("%.3f", sim_q[2]),
+      "| norm =", sprintf("%.3f", norm_q[1]), "to", sprintf("%.3f", norm_q[2]), "\n")
+}
+#> n = 25 | sim = 0.000 to 0.120 | norm = -0.036 to 0.119 
+#> n = 250 | sim = 0.016 to 0.064 | norm = 0.015 to 0.064 
+```
+
+`sprintf("%.3f", ...)` keeps three decimal places neatly. At `n = 25`, the expected crack count is just `25 * 0.04 = 1`, so real batches slam into the zero wall (`0.000 to 0.120`) while the normal shortcut spills negative (`-0.036 to 0.119`).
+
+A standard rule of thumb checks for at least **10 expected events and 10 expected non-events**: at `n = 250`, `250 * 0.04 = 10` cracks, and the two ranges match tightly (`0.016 to 0.064` vs `0.015 to 0.064`).
+
+=== step === quiz
+## Spot Every Broken Normal Shortcut
+
+Select every summary below where the symmetric shortcut (`center +/- 1.96 * SE`) breaks in the tails.
+
+::multi-select {"correct":[2,3], "gate":true, "ok":"Correct! Small-sample variance at n = 8 is heavily right-skewed with a negative lower bound, and a 4% rate in 25 bikes expects only 1 crack, hitting the zero wall.", "no":"Check which two summaries have skewed tails or hit zero: mean at n = 30 and a 4% rate at n = 250 (10 expected cracks) both line up closely."}
+- Batch mean repair time from `n = 30` bikes.
+- Repair-time variance from `n = 8` bikes.
+- Frame-crack rate from `n = 25` bikes when the true rate is 4%.
+- Frame-crack rate from `n = 250` bikes when the true rate is 4%.
+::hint Check expected crack count (`n * p >= 10`) for proportions, and recall what happened to variance at `n = 8`.
+
+=== step === concept
+## All Three Cutoff Tests Side by Side
+
+Putting all three tests onto one picture with zero aligned vertically makes the pattern unmistakable.
+
+<img src="www/lesson-diagrams/The-Sampling-Distribution-of-a-Statistic/normal-cutoff-vs-tails.svg" alt="Three aligned cutoff checks comparing simulated 2.5% to 97.5% intervals against center plus or minus 1.96 SE, showing batch mean n equals 30 matching closely while the normal shortcuts for variance at n equals 8 and crack rate at n equals 25 both spill left past zero" class="lesson-diagram">
+
+The batch mean at `n = 30` sits comfortably right of zero and matches the dashed bell-curve bracket. The normal shortcuts for variance at `n = 8` and crack rate at `n = 25` both spill left past zero into impossible negative territory, and the shortcut for variance also misses its long upper tail on the right.
+
+=== step === tryit
+## Your Turn: Test the Normal Cutoff in R
+
+`props25` already holds 2,000 simulated weekly crack rates (`n = 25`, `p = 0.04`). Fill the two `____` blanks to compute the simulated 2.5% and 97.5% bounds with `quantile()` and the normal shortcut using `mean()`, `sd()`, and `1.96`.
+
+```r
+# Compare simulated 95% bounds against the normal shortcut (n = 25, p = 0.04)
+set.seed(42)
+reps <- 2000
+props25 <- numeric(reps)
+for (i in seq_len(reps)) {
+  props25[i] <- mean(rbinom(25, size = 1, prob = 0.04))
+}
+sim_bounds <- ____
+norm_bounds <- ____
+round(sim_bounds, 3)
+round(norm_bounds, 3)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*for\\s*[(]\\s*i\\s*in\\s*(?:seq_len[(]\\s*(?:reps|2000)\\s*[)]|1\\s*:\\s*(?:reps|2000))\\s*[)]\\s*\\{)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*[;{}])?[ \\t]*(sim_bounds|norm_bounds|props25|reps)\\s*(?:<-|=)(?![=])(?:[^\\n#]*[;{}]|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*[;{}])?)[ \\t]*\\1\\s*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*[;{}])?[ \\t]*props25\\s*\\x5B\\s*i\\s*\\x5D\\s*(?:<-|=)(?![=])(?:[^\\n#]*[;{}]|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*[;{}])?)[ \\t]*props25\\s*\\x5B\\s*i\\s*\\x5D\\s*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)[^#\\n]*(?:<<-|->|\\bassign\\s*[(]|(?:[(]|,|\\+|\\*|-|/)\\s*(?:sim_bounds|norm_bounds|props25|reps)(?:\\s*\\x5B{1,2}[^\\x5D\\n]{0,80}\\x5D{1,2})?\\s*<-|\\b(?:sim_bounds|norm_bounds)\\s*\\x5B[^\\x5D\\n]{0,80}\\x5D{1,2}\\s*(?:<-|=)(?![=])|\\bprops25\\s*\\x5B(?![ \\t]*i[ \\t]*\\x5D)[^\\x5D\\n]{0,80}\\x5D{1,2}\\s*(?:<-|=)(?![=])|\\b(?:sim_bounds|norm_bounds)\\s*(?:<-|=)(?![=])[^}]*\\}))(?![\\s\\S]*(?:^|\\n)[^#}\\n]*\\}(?:[^#}\\n]*\\bprops25(?:\\s*\\x5B{1,2}[^\\x5D\\n]{0,80}\\x5D{1,2})?\\s*(?:<-|=)(?![=])|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*[;{}])?[ \\t]*props25(?:\\s*\\x5B{1,2}[^\\x5D\\n]{0,80}\\x5D{1,2})?\\s*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*[;{}])?[ \\t]*sim_bounds\\s*(?:<-|=)\\s*(?:[(]\\s*)?(?:(?:base::)?(?:unname|as\\.numeric)[(]\\s*(?:stats::)?quantile[(]\\s*props25\\s*,\\s*(?:probs\\s*=\\s*)?c[(]\\s*0?\\.025\\s*,\\s*0?\\.975\\s*[)](?:\\s*,\\s*(?:na\\.rm\\s*=\\s*T(?:RUE)?|names\\s*=\\s*F(?:ALSE)?)){0,2}\\s*[)]\\s*[)]|(?:stats::)?quantile[(]\\s*props25\\s*,\\s*(?:probs\\s*=\\s*)?c[(]\\s*0?\\.025\\s*,\\s*0?\\.975\\s*[)](?:\\s*,\\s*(?:na\\.rm\\s*=\\s*T(?:RUE)?|names\\s*=\\s*F(?:ALSE)?)){0,2}\\s*[)])(?:\\s*[)])?[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*[;{}])?[ \\t]*norm_bounds\\s*(?:<-|=)\\s*(?:[(]\\s*)?(?:(?:base::)?mean[(]\\s*props25(?:\\s*,\\s*na\\.rm\\s*=\\s*T(?:RUE)?)?\\s*[)]\\s*[+-]\\s*(?:[(]\\s*)?(?:c[(]\\s*-1\\s*,\\s*1\\s*[)]|c[(]\\s*1\\s*,\\s*-1\\s*[)]|(?:stats::)?qnorm[(]\\s*(?:p\\s*=\\s*)?c[(]\\s*0?\\.025\\s*,\\s*0?\\.975\\s*[)]\\s*[)]|(?:1\\.96|(?:stats::)?qnorm[(]\\s*0?\\.975\\s*[)])|(?:stats::)?sd[(]\\s*props25(?:\\s*,\\s*na\\.rm\\s*=\\s*T(?:RUE)?)?\\s*[)])(?:\\s*\\*\\s*(?:[(]\\s*)?(?:c[(]\\s*-1\\s*,\\s*1\\s*[)]|c[(]\\s*1\\s*,\\s*-1\\s*[)]|(?:stats::)?qnorm[(]\\s*(?:p\\s*=\\s*)?c[(]\\s*0?\\.025\\s*,\\s*0?\\.975\\s*[)]\\s*[)]|(?:1\\.96|(?:stats::)?qnorm[(]\\s*0?\\.975\\s*[)])|(?:stats::)?sd[(]\\s*props25(?:\\s*,\\s*na\\.rm\\s*=\\s*T(?:RUE)?)?\\s*[)])(?:\\s*[)])?){1,2}(?:\\s*[)])?|(?:[(]\\s*)?(?:c[(]\\s*-1\\s*,\\s*1\\s*[)]|c[(]\\s*1\\s*,\\s*-1\\s*[)]|(?:stats::)?qnorm[(]\\s*(?:p\\s*=\\s*)?c[(]\\s*0?\\.025\\s*,\\s*0?\\.975\\s*[)]\\s*[)]|(?:1\\.96|(?:stats::)?qnorm[(]\\s*0?\\.975\\s*[)])|(?:stats::)?sd[(]\\s*props25(?:\\s*,\\s*na\\.rm\\s*=\\s*T(?:RUE)?)?\\s*[)])(?:\\s*\\*\\s*(?:[(]\\s*)?(?:c[(]\\s*-1\\s*,\\s*1\\s*[)]|c[(]\\s*1\\s*,\\s*-1\\s*[)]|(?:stats::)?qnorm[(]\\s*(?:p\\s*=\\s*)?c[(]\\s*0?\\.025\\s*,\\s*0?\\.975\\s*[)]\\s*[)]|(?:1\\.96|(?:stats::)?qnorm[(]\\s*0?\\.975\\s*[)])|(?:stats::)?sd[(]\\s*props25(?:\\s*,\\s*na\\.rm\\s*=\\s*T(?:RUE)?)?\\s*[)])(?:\\s*[)])?){1,2}(?:\\s*[)])?\\s*\\+\\s*(?:base::)?mean[(]\\s*props25(?:\\s*,\\s*na\\.rm\\s*=\\s*T(?:RUE)?)?\\s*[)]|c[(]\\s*(?:base::)?mean[(]\\s*props25(?:\\s*,\\s*na\\.rm\\s*=\\s*T(?:RUE)?)?\\s*[)]\\s*-\\s*(?:[(]\\s*)?(?:(?:1\\.96|(?:stats::)?qnorm[(]\\s*0?\\.975\\s*[)])\\s*\\*\\s*(?:stats::)?sd[(]\\s*props25(?:\\s*,\\s*na\\.rm\\s*=\\s*T(?:RUE)?)?\\s*[)]|(?:stats::)?sd[(]\\s*props25(?:\\s*,\\s*na\\.rm\\s*=\\s*T(?:RUE)?)?\\s*[)]\\s*\\*\\s*(?:1\\.96|(?:stats::)?qnorm[(]\\s*0?\\.975\\s*[)]))(?:\\s*[)])?\\s*,\\s*(?:base::)?mean[(]\\s*props25(?:\\s*,\\s*na\\.rm\\s*=\\s*T(?:RUE)?)?\\s*[)]\\s*\\+\\s*(?:[(]\\s*)?(?:(?:1\\.96|(?:stats::)?qnorm[(]\\s*0?\\.975\\s*[)])\\s*\\*\\s*(?:stats::)?sd[(]\\s*props25(?:\\s*,\\s*na\\.rm\\s*=\\s*T(?:RUE)?)?\\s*[)]|(?:stats::)?sd[(]\\s*props25(?:\\s*,\\s*na\\.rm\\s*=\\s*T(?:RUE)?)?\\s*[)]\\s*\\*\\s*(?:1\\.96|(?:stats::)?qnorm[(]\\s*0?\\.975\\s*[)]))(?:\\s*[)])?\\s*[)]|(?:stats::)?qnorm[(]\\s*(?:p\\s*=\\s*)?c[(]\\s*0?\\.025\\s*,\\s*0?\\.975\\s*[)]\\s*,\\s*(?:mean\\s*=\\s*)?(?:base::)?mean[(]\\s*props25(?:\\s*,\\s*na\\.rm\\s*=\\s*T(?:RUE)?)?\\s*[)]\\s*,\\s*(?:sd\\s*=\\s*)?(?:stats::)?sd[(]\\s*props25(?:\\s*,\\s*na\\.rm\\s*=\\s*T(?:RUE)?)?\\s*[)]\\s*[)])(?:\\s*[)])?[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*[;{}])?[ \\t]*norm_bounds\\s*(?:<-|=)(?![=])\\s*(?=\\S)[^#\\n;]*\\b(?:stats::)?sd[(])(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*[;{}])?[ \\t]*norm_bounds\\s*(?:<-|=)(?![=])\\s*(?=\\S)[^#\\n;]*(?:1\\.96|(?:stats::)?qnorm[(]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*[;{}])?[ \\t]*norm_bounds\\s*(?:<-|=)(?![=])\\s*(?=\\S)(?:[^#\\n;]*\\bmean[(][^#\\n;]*[)]\\s*-[^#\\n;]*c[(]\\s*-1\\s*,\\s*1\\s*[)]|[^#\\n;]*\\bmean[(][^#\\n;]*[)]\\s*\\+[^#\\n;]*c[(]\\s*1\\s*,\\s*-1\\s*[)]|[^#\\n;]*c[(]\\s*1\\s*,\\s*-1\\s*[)][^#\\n;]*\\+\\s*(?:base::)?mean[(]|[^#\\n;]*\\bmean[(][^#\\n;]*[)]\\s*-[^#\\n;]*(?:stats::)?qnorm[(]\\s*(?:p\\s*=\\s*)?c[(]\\s*0?\\.025\\s*,\\s*0?\\.975\\s*[)]\\s*[)]|[^#\\n;]*(?:stats::)?qnorm[(]\\s*(?:p\\s*=\\s*)?c[(]\\s*0?\\.025\\s*,\\s*0?\\.975\\s*[)]\\s*[)][^#\\n;]*(?:1\\.96|(?:stats::)?qnorm[(]\\s*0?\\.975\\s*[)])|[^#\\n;]*(?:1\\.96|(?:stats::)?qnorm[(]\\s*0?\\.975\\s*[)])[^#\\n;]*(?:stats::)?qnorm[(]\\s*(?:p\\s*=\\s*)?c[(]\\s*0?\\.025\\s*,\\s*0?\\.975\\s*[)]\\s*[)]|[^#\\n;]*(?:stats::)?qnorm[(]\\s*(?:p\\s*=\\s*)?c[(]\\s*0?\\.025\\s*,\\s*0?\\.975\\s*[)]\\s*[)][^#\\n;]*(?:stats::)?qnorm[(]\\s*(?:p\\s*=\\s*)?c[(]\\s*0?\\.025\\s*,\\s*0?\\.975\\s*[)]\\s*[)]|(?!\\s*(?:[(]\\s*)?c[(]\\s*(?:base::)?mean)[^#\\n;]*\\bsd[(][^#\\n;]*\\bsd[(]|(?!\\s*(?:[(]\\s*)?c[(]\\s*(?:base::)?mean)[^#\\n;]*(?:1\\.96|qnorm[(]\\s*0?\\.975)[^#\\n;]*(?:1\\.96|qnorm[(]\\s*0?\\.975)|[^#\\n;]*(?:c[(]\\s*-1\\s*,\\s*1\\s*[)]|c[(]\\s*1\\s*,\\s*-1\\s*[)])[^#\\n;]*(?:c[(]\\s*-1\\s*,\\s*1\\s*[)]|c[(]\\s*1\\s*,\\s*-1\\s*[)]|(?:stats::)?qnorm[(]\\s*(?:p\\s*=\\s*)?c[(]\\s*0?\\.025\\s*,\\s*0?\\.975\\s*[)]\\s*[)])|[^#\\n;]*(?:stats::)?qnorm[(]\\s*(?:p\\s*=\\s*)?c[(]\\s*0?\\.025\\s*,\\s*0?\\.975\\s*[)]\\s*[)][^#\\n;]*(?:c[(]\\s*-1\\s*,\\s*1\\s*[)]|c[(]\\s*1\\s*,\\s*-1\\s*[)])|(?![^#\\n;]*(?:c[(]\\s*-1\\s*,\\s*1\\s*[)]|c[(]\\s*1\\s*,\\s*-1\\s*[)]|(?:stats::)?qnorm[(]\\s*(?:p\\s*=\\s*)?c[(]\\s*0?\\.025\\s*,\\s*0?\\.975\\s*[)]\\s*[)]|c[(]\\s*(?:base::)?mean))[^#\\n;]*[+-]))[\\s\\S]*$","gate":true,"ok":"Well done. Simulated bounds stop at 0.00 to 0.12, while the normal shortcut prints -0.036 to 0.119, exposing the impossible negative rate.","no":"Use quantile() at c(0.025, 0.975) for sim_bounds, and center plus or minus 1.96 times sd(props25) for norm_bounds."}
+::hint For sim_bounds, call quantile(props25, c(0.025, 0.975)) (optionally wrapped in unname()).
+::hint For norm_bounds, write mean(props25) + c(-1, 1) times 1.96 times sd(props25).
+::solution
+```r
+# Compare simulated 95% bounds against the normal shortcut (n = 25, p = 0.04)
+set.seed(42)
+reps <- 2000
+props25 <- numeric(reps)
+for (i in seq_len(reps)) {
+  props25[i] <- mean(rbinom(25, size = 1, prob = 0.04))
+}
+sim_bounds <- unname(quantile(props25, c(0.025, 0.975)))
+norm_bounds <- mean(props25) + c(-1, 1) * 1.96 * sd(props25)
+round(sim_bounds, 3)
+round(norm_bounds, 3)
+#> [1] 0.00 0.12
+#> [1] -0.036  0.119
+```
+
+=== step === quiz
+## Order the Cutoff Check Workflow
+
+Put these four steps in order to check whether `center +/- 1.96 * SE` holds for any statistic.
+
+::reorder {"gate":true, "prompt":"Drag the steps from first (top) to last (bottom).", "ok":"That workflow works for every statistic: simulate repeated batches, compare simulated quantiles to the normal shortcut, and inspect both tails.", "no":"Start by generating one batch and computing its statistic before looping, computing bounds, and comparing the endpoints."}
+- Draw a realistic batch of size n from the population model and compute the statistic.
+- Repeat that draw many times in a loop to build the statistic's sampling distribution.
+- Compute the simulated 2.5% and 97.5% quantiles alongside center +/- 1.96 * SE.
+- Compare both endpoints, watching for impossible bounds or skewed tails that miss.
+::hint You need a single-batch recipe before you can repeat it inside a loop, and you need the simulated vector before taking quantiles.
+
+=== step === concept
+## Quick Map of the Four Statistics
+
+Here is the whole picture across Maya's four bike-share summaries:
+
+| Statistic | Center in Maya's shop | Spread (SE) as n grows | When +/- 1.96 * SE breaks |
+| --- | --- | --- | --- |
+| Sample mean | 20.0 min | Shrinks like sigma / sqrt(n) | Very small n on strongly skewed data |
+| Sample median | 13.9 min (true) | Shrinks at a 1 / sqrt(n) rate (proportional to 1 / sqrt(n)) | Small n or strongly skewed shapes |
+| Sample proportion | 0.04 crack rate | Shrinks like sqrt(p * (1 - p) / n) | Rare events (`n * p` or `n * (1 - p)` under 10) |
+| Sample variance | 400 min squared | Shrinks at a 1 / sqrt(n) rate (larger when skewed) | Small n (always right-skewed; worse on skewed data) |
+
+One practical question remains: in real work, you rarely have the true shop model to rerun 2,000 times, so you need a way to estimate a statistic's standard error from a single observed sample.
 
 === step === concept
 ## References
+
 ::prose-only the sources are text, not a visual
 
-- [Casella, G. and Berger, R., *Statistical Inference* (2nd ed., Chapman and Hall/CRC), Chapter 5.3, the sampling distribution of the sample variance](https://www.routledge.com/Statistical-Inference/Berger-Casella/p/book/9781032593036)
-- [Wasserman, L., *All of Statistics* (Springer), Chapter 9, the standard error of an estimator and asymptotic normality beyond the mean](https://doi.org/10.1007/978-0-387-21736-9)
-- [David, H.A. and Nagaraja, H.N., *Order Statistics* (3rd ed., Wiley), the asymptotic distribution of a sample quantile](https://onlinelibrary.wiley.com/doi/book/10.1002/0471722162)
-- [R documentation for replicate(), median() and var()](https://search.r-project.org/R/refmans/base/html/replicate.html)
+- [R stats documentation: The Exponential Distribution](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Exponential.html)
+- [R stats documentation: The Binomial Distribution](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Binomial.html)
+- [R stats documentation: Sample Quantiles](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/quantile.html)
+- [R stats documentation: The Normal Distribution](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Normal.html)
+- [OpenIntro Introduction to Modern Statistics: Foundations for Inference with Mathematical Models](https://openintro-ims.netlify.app/foundations-mathematical)
 
 === step === complete
-## What today's simulations showed
+## Lesson Complete
 
-Four statistics, all built from the same 30 daily orders, behaved in three different ways:
+You can now separate raw data spread (`s`) from a statistic's sampling spread (`SE`), and simulate sampling distributions for means, medians, proportions, and variances in base R.
 
-- The mean and the proportion are both plain averages (a proportion is a mean of 0s and 1s), so both inherited the central limit theorem automatically. Their standard errors matched simple formulas (35 over the square root of 30 for the mean, and the square root of p times 1 minus p over 30 for the proportion), and both looked roughly bell-shaped at n = 30.
-- The median is not an average, yet it has a formula based on the population's density at the median rather than sigma. That formula predicted 6.39, close to the simulated 6.34, and its distribution also looked roughly bell-shaped.
-- The variance is not an average and had no simple formula here. Its simulated tails showed the mismatch: 4.0% landed more than 2 standard errors above the mean, and 0.0% fell below the negative lower cutoff, compared with normal theory's 2.3% on each side.
-- The minimum never becomes bell-shaped at any sample size; it stays exponential, simply squeezed into a narrower range as n grows.
-
-Before trusting a normal approximation for a statistic, ask whether it is a plain average. If it is, you can use the shortcut. If it is not, simulate its sampling distribution and compare both tails against normal theory, as you just did for the variance.
+By comparing simulated 2.5% and 97.5% quantiles against `center +/- 1.96 * SE`, you can catch where small-sample variance and rare-event proportions break normal cutoffs in the tails. Next lesson covers estimating standard errors from a single sample.
