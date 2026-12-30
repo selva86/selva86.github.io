@@ -1,409 +1,517 @@
 ---
 title: "Confidence Intervals and P-Values Lesson 5: Robust and Cluster-Robust Standard Errors"
-catalog_blurb: "When the default standard error is wrong, and what actually fixes it."
-description: "Heteroskedasticity and clustered data both break the ordinary standard error, but in different ways. Simulate both and measure which fix actually works."
-keywords: "standard error, heteroskedasticity, robust standard error, cluster-robust standard error, clustered data, intraclass correlation, design effect, White HC estimator, regression, R"
+description: "Compute ordinary, HC0/HC3 robust, and cluster-robust standard errors in base R, and verify how heteroskedasticity and clustering break 95% CI coverage."
+catalog_blurb: "Compute standard errors that survive unequal spread and grouped data."
 post_type: "LESSON"
 curriculum_id: "4.30.5"
-webr: true
-mathjax: false
-lesson_access: "pro"
 course_id: "res-inference"
 course_title: "Confidence Intervals and P-Values"
 course_lesson: "5"
 course_total: "6"
 course_landing: "Confidence-Intervals-and-P-Values-Course.html"
-course_next: "Reporting-Uncertainty-Without-Overclaiming.html"
 course_prev: "Checking-That-Your-Intervals-Actually-Cover.html"
+course_next: "Reporting-Uncertainty-Without-Overclaiming.html"
+webr: true
+mathjax: false
+lesson_access: "pro"
+target_minutes: "13"
 ---
 
 === step === cover
 ## Robust and Cluster-Robust Standard Errors
+<img src="www/lesson-scenes/Standard-Errors-You-Can-Trust.webp" alt="A double-bay cutaway glass greenhouse showing three uniform small tomato plants on a thin tan pipe in the left bay and three unevenly sized tomato plants wired to one thick emerald overhead header pipe with an amber valve in the right bay" class="lesson-scene-img">
 
-Today let's look at a standard error that can quietly fall far short of the truth, and learn when to trust it and when not to.
+A grower tests a new drip valve across 20 greenhouse bays, 5 tomato beds each (100 beds total). Beds under one roof share a pump and shade cloth, so they swing together, while irrigation rates run from dry to heavily watered.
 
-Picture a regional retail chain that rolls out a new price-tag display to half of its stores and tracks the daily transaction value, in dollars, at every one of them. Fit the usual regression to measure the display's effect, and R hands back a standard error of 1.61. That number is supposed to say how much the estimate would bounce around if the chain ran this exact study again.
+A standard line reports a narrow 95% interval for the yield lift. Yet repeated tests miss the true lift far more often than 1 time in 20, and high-water beds swing wildly compared to dry ones.
 
-So run it again. Not once, but 2,000 times over, each time with a fresh batch of stores and days. The estimate actually swings by 9.83, about six times wider than what the formula reported.
-
-The formula was not making an arithmetic mistake. It was built on a condition this data does not meet: that every row is an independent, equally noisy observation.
-
-Two very ordinary situations break that condition, each in its own way. One is when the scatter of the noise changes with the size of the thing you're measuring. The other is when individual rows are not actually independent, because they share something in common, like several days from the same store.
-
-Here is that gap, the formula's number against the real one.
-
-::widget chart-plotter {"data":[{"x":"what the formula reports, on average","y":1.61}, {"x":"what repeating the study 2000 times shows","y":9.83}],"x":"comparison", "y":"standard error","geoms":["bar"]}
-
-Six times wider is not a rounding error. It is the gap this lesson exists to close.
+Why did a textbook error bar turn out far too narrow on real greenhouse data, and how do you compute one you can trust?
 
 === step === concept
-## What the standard error formula actually assumes
-::prose-only the idea is two named assumptions behind a formula; the two cases that break them get their own worked visuals in the next two steps
+## Two Quiet Promises Inside Ordinary Standard Errors
+<img src="www/lesson-diagrams/Standard-Errors-You-Can-Trust/two-assumptions.svg" alt="Three side-by-side scatter panels: healthy equal-spread independent points, a fan-shaped plot whose spread widens at high water, and six grouped bay columns where dots cluster around each bay mean" class="lesson-diagram">
 
-Start with what a standard error even measures, since everything else here leans on it.
+Ordinary `lm()` standard errors give the right width only when two quiet promises hold in your data: constant spread and independent rows. Break either promise and your 95% confidence intervals can miss the true slope far more often than 5% of the time.
 
-Fit a regression once, on one sample of data, and you get one estimate: a slope, a treatment effect, whatever number you're after. Run the exact same study again, on a fresh sample collected the same way, and you get a slightly different estimate. Do that over and over, and those estimates spread out into their own distribution. The standard error is just the spread of that distribution: how far a fresh estimate from a fresh sample would typically land from the last one.
+- Breaking constant spread is **heteroskedasticity**: the vertical spread of errors changes across the predictor, like a fan widening as water rises.
+- Breaking independent rows is **clustering**: rows arrive in groups whose errors move together, like 5 tomato beds sharing one greenhouse bay roof and pump.
 
-You almost never get to actually repeat a study thousands of times. So the ordinary least squares (OLS) formula for the standard error is a shortcut: it looks at the one sample you collected and works out, by formula, what that spread should be. But a formula is only as good as the conditions it was built on, and the ordinary formula leans on two of them.
-
-The first is that every row's noise has the same spread. A transaction at a tiny store and a transaction at a huge one are assumed to wander away from their true average by about the same number of dollars. Statisticians call this **homoskedasticity**: equal scatter, no matter the input.
-
-The second is that the rows are independent. What happened at row 1 is assumed to carry no information about row 2. Each row is a fresh, unrelated piece of evidence.
-
-Break either assumption and the formula keeps producing a number. It just stops being the right number.
-
-Here is the same retail chain, caught breaking each assumption in turn. First, the chain regresses a store's size against its daily transaction value, and the scatter of the noise grows with the store's size: that breaks equal spread. Then the chain rolls out a price-tag display to some of its stores and tracks results for several days at each one: days from the same store share something in common, and that breaks independence.
+Those two problems break the ordinary standard error in different ways, so they need two different fixes. We will build the unequal-spread fix first, then see why grouped data demands a second step.
 
 === step === concept
-## Case 1: when the spread of the mistakes changes with x
+## First: Meet Unequal Spread in Greenhouse Water
+Look at 12 tomato beds watered at rates from 4 to 18 liters per plant. At low water (4 to 6 liters), dry roots cap every bed near the same low yield. At high water (14 to 18 liters), drainage and sun differences make yields flare wide.
 
-Here is the chain's first regression. Every one of 300 stores reports its size, in thousand square feet, and its average daily transaction value, in dollars. Build it and fit the usual regression of transaction value on store size.
-
-```r
-# Build 300 stores and fit transaction value against store size
-set.seed(1)
-store_size <- runif(300, min = 2, max = 15)
-noise_sd <- 15 + 2.5 * store_size
-
-set.seed(11)
-transaction_value <- 150 + 18 * store_size + rnorm(300, mean = 0, sd = noise_sd)
-size_fit <- lm(transaction_value ~ store_size)
-round(coef(summary(size_fit))["store_size", c("Estimate", "Std. Error")], 3)
-#>   Estimate Std. Error 
-#>     18.374      0.576
-```
-
-R reports a slope of 18.374: each extra thousand square feet of store size is associated with about $18.37 more in daily transaction value. The standard error on that slope, from the ordinary formula, is 0.576.
-
-Before trusting that 0.576, look at what the regression left behind: the residuals, the gap between each store's actual transaction value and what the line predicts for its size.
+Below, `resid(fit)` pulls each bed's vertical gap between its actual yield and the fitted straight line.
 
 ```r
-# Plot residuals against store size: does the leftover noise fan out?
-plot(store_size, residuals(size_fit),
-     xlab = "store size (thousand sqft)", ylab = "residual ($)",
-     main = "Residuals fan out as stores get bigger")
-abline(h = 0, lty = 2)
+# Fit a straight line and compare low-water vs high-water residual sizes
+water <- c(4, 4, 5, 5, 6, 6, 10, 10, 14, 14, 18, 18)
+yield <- c(5.0, 5.2, 5.5, 5.4, 6.1, 5.9, 8.0, 8.4, 9.0, 11.4, 8.8, 15.2)
+fit <- lm(yield ~ water)
+e <- resid(fit)
+round(abs(e[water <= 6]), 2)
+#>    1    2    3    4    5    6 
+#> 0.05 0.15 0.06 0.16 0.04 0.16 
+round(abs(e[water >= 14]), 2)
+#>    9   10   11   12 
+#> 1.09 1.31 3.31 3.09 
+round(summary(fit)$coefficients["water", "Std. Error"], 4)
+#> [1] 0.0871
 ```
 
-The residuals fan out as store size grows. Small stores cluster tightly around zero. Large stores scatter much further in both directions.
+Every dry bed (6 liters or less) misses the line by `0.04` to `0.16` kg. Every wet bed (14 liters or more) misses the line by `1.09` to `3.31` kg, roughly twenty times wider.
 
-Nothing in the regression's own formula accounts for that growing spread. The only place it shows up is in the residuals, and this is not an accident of one draw: this data was built with a noise standard deviation that grows with store size, from about $20 at the smallest stores to about $52.50 at the largest.
-
-That widening fan is **heteroskedasticity**: the noise's spread is not constant, it changes with the size of the input. It is exactly the equal-scatter assumption breaking in the data.
-
-The ordinary formula assumes one shared noise spread for every row. When the real spread is not shared like that, the formula's number stops being trustworthy. The fix is a standard error that does not assume a shared spread at all. It is often called a **robust standard error**, or the **White** or **HC** (heteroskedasticity-consistent) standard error, after the statistician who proposed it.
-
-The idea: instead of pooling every row's residual into one shared variance, weight each row by its own squared residual. A row that happened to land far from the line gets to count that distance on its own account, rather than being averaged in with every other row.
-
-```r
-# Build the robust standard error by hand: weight each row by its own
-# squared residual instead of one shared variance
-hc0_se <- function(fit) {
-  X <- model.matrix(fit)
-  e <- residuals(fit)
-  bread <- solve(t(X) %*% X)
-  meat <- t(X) %*% diag(e^2) %*% X
-  sqrt(diag(bread %*% meat %*% bread))
-}
-round(unname(hc0_se(size_fit)["store_size"]), 3)
-#> [1] 0.594
-```
-
-For this one fit, the robust standard error comes out to 0.594, close to the ordinary 0.576, but built without the equal-spread assumption.
-
-One fit does not tell you which number to trust. The only way to know is to repeat the whole study, build a fresh 300 stores with fresh noise each time, and watch how far the slope estimate actually wanders.
-
-```r
-# Repeat the study 2000 times and compare the slope's real spread
-# against what each formula claims, on average
-set.seed(11)
-reps <- replicate(2000, {
-  y <- 150 + 18 * store_size + rnorm(300, mean = 0, sd = noise_sd)
-  fit <- lm(y ~ store_size)
-  c(slope = unname(coef(fit)["store_size"]),
-    ordinary_se = unname(coef(summary(fit))["store_size", "Std. Error"]),
-    robust_se = unname(hc0_se(fit)["store_size"]))
-})
-true_slope_se <- sd(reps["slope", ])
-round(true_slope_se, 3)
-#> [1] 0.648
-round(mean(reps["ordinary_se", ]), 3)
-#> [1] 0.599
-round(mean(reps["robust_se", ]), 3)
-#> [1] 0.625
-round(100 * (1 - mean(reps["ordinary_se", ]) / true_slope_se), 0)
-#> [1] 8
-round(100 * (1 - mean(reps["robust_se", ]) / true_slope_se), 0)
-#> [1] 4
-```
-
-Over 2,000 repeats, the slope's real standard deviation is 0.648. That is the true answer, the number a standard error is supposed to estimate. The ordinary formula averages 0.599 across those same repeats, 8% too small. The hand-rolled robust standard error averages 0.625, within 4% of the truth.
-
-So, on this heteroskedastic data, the robust standard error is not a cosmetic fix. It closes most of the gap the ordinary formula leaves open.
+Yet `summary(fit)` reports one ordinary standard error of `0.0871` kg per liter. Next, let us see how ordinary regression turned those wildly different errors into one too-small number.
 
 === step === quiz
-## Quick check: what a robust standard error actually repairs
+## Quick Check: Spotting the Broken Promise
+In the 12-bed greenhouse check, residuals sit within `0.16` kg at low water and jump past `3.0` kg at high water. Which promise behind ordinary standard errors just broke?
 
-::quiz {"correct": 1, "gate": true, "difficulty": "beginner"}
-- It corrects the standard error for unequal variance across rows, without changing the slope estimate itself. ::ok Right. It reweights each row by its own squared residual, so unequal spread stops fooling the standard error. The slope stays 18.374 either way; only the measure of uncertainty around it changes.
-- It also corrects for rows that are correlated with each other, such as repeated visits to the same store. ::no
-- It makes the slope estimate itself more accurate. ::no A standard error never touches the estimate, only how much that estimate would bounce around if the study repeated. And a robust (HC) standard error still assumes every row is independent of every other row, so it was built to fix unequal variance, not correlated rows, which is the different problem that a cluster-robust standard error exists to fix.
-
-=== step === concept
-## Case 2: when rows are not actually independent
-
-Store size broke the first assumption. Here is a different study from the same chain that breaks the second.
-
-The chain picks 40 stores and installs a new price-tag display in half of them, chosen at random. For 10 days at every store, it records that day's transaction value. That is 400 rows in total: 40 stores times 10 days each.
-
-```r
-# Build a 40-store price-tag rollout: half get the display, 10 days each
-set.seed(101)
-store40 <- rep(1:40, each = 10)
-arm40 <- rep(0:1, length.out = 40)
-treat40 <- arm40[store40]
-rollout_value40 <- 220 + 15 * treat40 + rnorm(40, 0, 12)[store40] + rnorm(400, 0, 12)
-rollout_fit40 <- lm(rollout_value40 ~ treat40)
-round(unname(coef(rollout_fit40)["treat40"]), 2)
-#> [1] 11.17
-round(unname(coef(summary(rollout_fit40))["treat40", "Std. Error"]), 2)
-#> [1] 1.53
-```
-
-The display's estimated effect on daily transaction value comes out to $11.17, with an ordinary standard error of 1.53. Run the same hand-rolled robust standard error on this fit.
-
-```r
-# Reuse the robust standard error function, hc0_se(), on this new fit
-round(unname(hc0_se(rollout_fit40)["treat40"]), 2)
-#> [1] 1.52
-```
-
-The robust standard error comes out to 1.52, almost exactly the ordinary 1.53. Something is wrong, because this data does break an assumption, just not the one the robust standard error was built to catch.
-
-The problem here is not that noise varies with store size. It is that every day at the same store shares something that day's regression treats as 10 separate, independent pieces of evidence. If a store happens to run a slightly chatty cashier, or sits on a slightly busier street corner that month, that quirk shows up in all 10 of its days, not just one. The days are not independent, they are **clustered** by store.
-
-How clustered? Measure it with the **intraclass correlation (ICC)**: the share of the total variance that sits between stores rather than between days inside the same store. In this study, both the store-to-store variance and the day-to-day variance within a store were built with a standard deviation of $12, so each contributes a variance of 144.
-
-The ICC is 144 divided by the total 288, which is 0.5. Half of the total spread in this data comes from which store you are looking at, not which day.
-
-A robust standard error still assumes independent rows. It reweights each row by its own residual, but it has no mechanism that accounts for which store a row came from, so a cluster of 10 correlated days still gets treated as 10 independent pieces of evidence. What is needed instead is a **cluster-robust standard error**: instead of squaring each row's residual on its own, sum the residuals inside each store first, and only then square that sum. A store whose 10 days all lean the same direction contributes one large squared number, not 10 small ones treated as if they were independent.
-
-```r
-# Build the cluster-robust standard error by hand: sum residuals inside
-# each store before squaring, instead of row by row
-cluster_robust_se <- function(y, treat, cluster) {
-  n <- length(y)
-  k <- length(unique(cluster))
-  fit <- lm(y ~ treat)
-  e <- residuals(fit)
-  cluster_sum <- tapply(e, cluster, sum)
-  cluster_arm <- tapply(treat, cluster, max)
-  nT <- sum(treat == 1); nC <- sum(treat == 0)
-  g_treated <- sum(cluster_sum[cluster_arm == 1]^2)
-  g_control <- sum(cluster_sum[cluster_arm == 0]^2)
-  correction <- (k / (k - 1)) * ((n - 1) / (n - 2))
-  sqrt(correction * (g_treated / nT^2 + g_control / nC^2))
-}
-round(cluster_robust_se(rollout_value40, treat40, store40), 2)
-#> [1] 3.32
-```
-
-For this fit, the cluster-robust number comes out to 3.32, more than double the ordinary and robust numbers. But like before, one fit does not settle anything. Repeat the whole 40-store study 2,000 times and watch how far the display's effect truly wanders.
-
-```r
-# Repeat the 40-store rollout 2000 times and compare all three standard
-# errors against the effect's real spread
-set.seed(102)
-reps40 <- replicate(2000, {
-  y <- 220 + 15 * treat40 + rnorm(40, 0, 12)[store40] + rnorm(400, 0, 12)
-  fit <- lm(y ~ treat40)
-  c(slope = unname(coef(fit)["treat40"]),
-    ordinary = unname(coef(summary(fit))["treat40", "Std. Error"]),
-    robust = unname(hc0_se(fit)["treat40"]),
-    cluster = cluster_robust_se(y, treat40, store40))
-})
-round(sd(reps40["slope", ]), 2)
-#> [1] 3.97
-round(mean(reps40["ordinary", ]), 2)
-#> [1] 1.67
-round(mean(reps40["robust", ]), 2)
-#> [1] 1.67
-round(mean(reps40["cluster", ]), 2)
-#> [1] 3.9
-```
-
-The display effect's real standard deviation across those 2,000 repeats is 3.97. The ordinary formula averages 1.67. The robust formula also averages 1.67, confirming it carries no correction for the clustering at all. Only the cluster-robust standard error gets close, averaging 3.90, within 2% of the truth.
-
-[KEY INSIGHT]
-A robust (HC) standard error and a cluster-robust standard error fix two different problems. Robust fixes unequal variance across rows. Cluster-robust fixes rows that share an unobserved quirk, like all of one store's days. Here the first problem was absent and the second was severe, which is why robust did nothing and cluster-robust closed nearly all of a 58% shortfall: 1.67 against a true 3.97.
-
-The widget below runs the same comparison, with a slider that raises the ICC from 0 (truly independent days) up to 0.5 (this chain's actual data), and tracks four standard errors for the same estimate as that correlation rises.
-
-::widget cluster-icc-sim {"k":40,"m":10,"tau":0.88,"iccMax":0.5,"levels":11,"seed":23}
-
-Push the slider to its highest setting, an ICC of 0.5, the same correlation this chain's data actually has. The ordinary and robust bars barely move from where they started at zero. Only the cluster-robust bar, and the fourth number next to it, labelled cluster means, climb to track the dashed line marking how much the estimate truly varies. That fourth number is what a mixed-effects model, one built with a random intercept for each store, would report for this exact design: a different route to the same destination as the cluster-robust formula.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Residuals flaring from under 0.20 kg to over 3 kg break the constant-spread promise, which is heteroskedasticity.", "no":"Look at how residual size changes as water rises from 4 to 18 liters. That changing spread is heteroskedasticity, not a grouping effect."}
+- Observations are no longer independent across separate bays.
+- Constant error spread broke because residuals flare wider at high water.
+- The fitted slope cannot be calculated with a straight line.
+- `resid(fit)` only returns positive numbers when water is high.
+::hint Compare the smallest residual sizes at 4 to 6 liters against the largest ones at 14 to 18 liters.
 
 === step === concept
-## Case 3: too few clusters to trust even the fix
+## How Ordinary SE Weights Each Bed
+Not every bed pulls equally on a fitted straight line. Think of balancing a seesaw at the average water rate: a bed far from the middle (`xc = water - mean(water)` is large) sits at the long end of the lever, so any noise in its yield tilts the slope much harder than noise near the center.
 
-The cluster-robust standard error just closed nearly all of the gap at 40 stores. Does it hold up just as well with fewer stores?
+<img src="www/lesson-diagrams/Standard-Errors-You-Can-Trust/lever-weight.webp" alt="A wooden kraft-tan seesaw beam resting on a charcoal triangular fulcrum with two identical fruiting tomato pots, one near the center pivot and one at the far right edge tilting the beam steeply downward" data-caption="A bed far from the mean water sits on a longer lever, so its noise tilts the slope harder." class="lesson-intuition-img">
 
-Run the identical rollout, same $15 display effect, same ICC of 0.5 (store sd and day sd both still $12), but now on only 6 stores, tracked for 60 days each. That is 360 rows of data, not far short of the 40-store study's 400, just carved from far fewer stores.
+For a straight line, the ordinary slope standard error is `sqrt(s2 / sum(xc^2))`, where `s2 = sum(e^2) / (n - 2)` is one pooled residual variance. Multiplying top and bottom by `sum(xc^2)` rewrites it to show each bed's lever weight:
+
+`se_ols = sqrt(sum(s2 * xc^2) / sum(xc^2)^2)`
+
+To see that formula in action, strip the problem down to 6 simple beds: `water = c(4, 4, 6, 6, 14, 14)` (mean `8`, so `sum(xc^2) = 112`) and `yield = c(5, 5, 6, 6, 8, 12)`.
+
+The fitted line is `yield = 3 + 0.5 * water`, leaving residual `0` on all 4 dry beds and `-2` and `+2` on the 2 wet beds. So the pooled variance is `s2 = 8 / 4 = 2`.
+
+=== step === concept
+## Why Ordinary SE Misreads a Fan
+Now compare what ordinary SE assigns each of the 6 beds (`s2 * xc^2`, using pooled `s2 = 2`) against each bed's own weighted squared residual `(xc * e)^2`:
+
+| Water | `xc` | Residual `e` | Pooled `s2 * xc^2` | Own `(xc * e)^2` |
+|---:|---:|---:|---:|---:|
+| 4 | -4 | 0 | 32 | 0 |
+| 4 | -4 | 0 | 32 | 0 |
+| 6 | -2 | 0 | 8 | 0 |
+| 6 | -2 | 0 | 8 | 0 |
+| 14 | 6 | -2 | 72 | 144 |
+| 14 | 6 | +2 | 72 | 144 |
+| **Sum** | | | **224** | **288** |
+
+Ordinary SE pools every residual into `s2 = 2` first, spreading noise from the erratic wet beds onto the quiet dry beds and shrinking each wet bed's term from `144` down to `72`.
+
+Both formulas share the exact same denominator `sum(xc^2) = 112` outside the square root, so ordinary SE gives `sqrt(224) / 112` while using each bed's own `(xc * e)^2` gives `sqrt(288) / 112`.
+
+Because the wet beds sit far from the mean (`xc = 6`), pooling hides part of their tilt and makes ordinary SE too narrow. (If the widest errors sat near the center where `xc` is near `0`, pooling would push ordinary SE too wide instead.)
+
+=== step === concept
+## Keeping Each Bed's Own Squared Residual: HC0
+Replacing the pooled `s2 * xc^2` sum with each row's own `(xc * e)^2` produces the **HC0 robust standard error** (short for heteroskedasticity-consistent, version 0, also called the White standard error). It keeps the exact same denominator `sum(xc^2)^2`, then takes the square root:
+
+`se_hc0 = sqrt(sum((xc * e)^2) / sum(xc^2)^2)`
+
+Notice why this works on a straight line: the ordinary formula `sqrt(s2 / sum(xc^2))` is identical to `sqrt(sum(s2 * xc^2) / sum(xc^2)^2)`. Here we simply refuse to pull a constant `s2` outside the sum. Run both side by side on our 12 tomato beds:
 
 ```r
-# Build the same rollout on only 6 stores, 60 days each
-set.seed(201)
-store6 <- rep(1:6, each = 60)
-arm6 <- rep(0:1, length.out = 6)
-treat6 <- arm6[store6]
-rollout_value6 <- 220 + 15 * treat6 + rnorm(6, 0, 12)[store6] + rnorm(360, 0, 12)
-rollout_fit6 <- lm(rollout_value6 ~ treat6)
-round(unname(coef(summary(rollout_fit6))["treat6", "Std. Error"]), 2)
-#> [1] 1.64
-round(unname(hc0_se(rollout_fit6)["treat6"]), 2)
-#> [1] 1.64
-round(cluster_robust_se(rollout_value6, treat6, store6), 2)
-#> [1] 8.42
+# Compare ordinary SE and HC0 robust SE on the 12-bed water dataset
+water <- c(4, 4, 5, 5, 6, 6, 10, 10, 14, 14, 18, 18)
+yield <- c(5.0, 5.2, 5.5, 5.4, 6.1, 5.9, 8.0, 8.4, 9.0, 11.4, 8.8, 15.2)
+fit <- lm(yield ~ water)
+xc <- water - mean(water)
+e <- resid(fit)
+n <- length(water)
+se_ols <- sqrt((sum(e^2) / (n - 2)) / sum(xc^2))
+se_hc0 <- sqrt(sum((xc * e)^2) / sum(xc^2)^2)
+round(c(ols = se_ols, hc0 = se_hc0), 4)
+#>    ols    hc0 
+#> 0.0871 0.1263
 ```
 
-Ordinary and robust standard errors land near 1.6 again, the same story as the 40-store case: both miss the clustering entirely. Run the cluster-robust formula on this one fit and it jumps to 8.42, clearly reacting to the clustering this time.
-
-So has the fix solved the problem the same way it did before? Repeat the whole 6-store study 2,000 times to find out.
-
-```r
-# Repeat the 6-store rollout 2000 times
-set.seed(202)
-reps6 <- replicate(2000, {
-  y <- 220 + 15 * treat6 + rnorm(6, 0, 12)[store6] + rnorm(360, 0, 12)
-  fit <- lm(y ~ treat6)
-  c(slope = unname(coef(fit)["treat6"]),
-    ordinary = unname(coef(summary(fit))["treat6", "Std. Error"]),
-    cluster = cluster_robust_se(y, treat6, store6))
-})
-round(sd(reps6["slope", ]), 2)
-#> [1] 9.83
-round(mean(reps6["ordinary", ]), 2)
-#> [1] 1.61
-round(mean(reps6["cluster", ]), 2)
-#> [1] 8.25
-```
-
-The display effect's real standard deviation jumps to 9.83, more than double what it was with 40 stores, because 6 stores is a much smaller, much noisier sample of store-level quirks than 40 was. The ordinary formula still averages only 1.61. But the cluster-robust formula, which closed nearly all of the gap at 40 stores, now averages only 8.25, 16% short of the truth, worse than the 40-store study's 2%.
-
-Why does the same formula get worse as the design gets smaller? Look at the **design effect**: 1 plus (days per store minus 1) times the ICC. At 40 stores with 10 days each, that was 1 + 9 x 0.5 = 5.5.
-
-Here, with 60 days per store, it is 1 + 59 x 0.5 = 30.5. Divide the 360 rows by that design effect and this study carries the information of only about 12 independent observations, not 360. A cluster-robust standard error is built from one summed number per store, so with only 6 stores it is doing the same thing as computing a standard deviation from just 6 numbers: a correct formula with too little to average over, which is why it runs optimistic.
-
-This is the same widget, now set to this 6-store, 60-day design.
-
-::widget cluster-icc-sim {"k":6,"m":60,"tau":0.88,"iccMax":0.5,"levels":11,"seed":23}
-
-Push the slider to the same ICC of 0.5 as before. The cluster-robust bar climbs, same as it did at 40 stores, but this time it stops short of the dashed line marking the true spread. At 40 stores that same bar reached the marker. At 6 stores it does not, because six is not enough stores for the cluster sum to average out reliably.
+`se_ols` is `0.0871` kg per liter, matching `summary(fit)` from before. `se_hc0` jumps to `0.1263` kg per liter, about 45% wider, because it weights each bed's own large high-water residual directly instead of averaging it down with the quiet dry beds.
 
 === step === quiz
-## Quick check: choosing a standard error for clustered data
+## Predict: When Spread Peaks in the Middle
+What happens if the wide errors sit right at the average `x` (`xc = 0`) while the outer ends (`x = 2` and `x = 10`) lie almost straight on the line?
 
-A different research team fits a similar model: 8 clinics, 200 patients each, 1,600 rows in total, testing whether a new intake script changes how long a visit takes. The ordinary standard error and the robust (HC) standard error come out small and nearly identical. The cluster-robust standard error comes out three times larger than either one.
+::predict {"correct":1, "gate":true, "code":"x <- c(2, 2, 6, 6, 10, 10)\ny <- c(4.0, 4.2, 3.0, 9.0, 7.8, 8.0)\nfit <- lm(y ~ x)\nxc <- x - mean(x); e <- resid(fit)\nse_ols <- summary(fit)$coefficients[\"x\", \"Std. Error\"]\nse_hc0 <- sqrt(sum((xc * e)^2) / sum(xc^2)^2)\nround(c(ols = se_ols, hc0 = se_hc0), 4)", "ok":"Exact. At x = 6, xc is 0, so those huge middle residuals add zero slope uncertainty. Ordinary SE smears them out to the ends and prints 0.2655, while HC0 drops to 0.0125.", "no":"Look at xc = x - mean(x) where the big gap occurs (x = 6). Multiplying a big residual by xc = 0 leaves almost nothing in the HC0 numerator."}
+- `hc0` is much smaller than `ols`.
+- `hc0` and `ols` are almost equal.
+- `hc0` is much larger than `ols`.
+::hint When `x = 6` equals `mean(x)`, `xc` is `0`, so the noisy middle rows contribute `0` to `sum((xc * e)^2)`.
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Trust the ordinary number, since two of the three standard errors agree with each other. ::no
-- The outcome is probably correlated within clinics, and with only 8 clusters even that larger cluster-robust number may still understate how much the estimate truly varies. ::ok Right. Two numbers agreeing says nothing when both were built on the same broken assumption, independent rows. The cluster-robust number reacting that strongly is the real signal that visits inside a clinic share something the model does not see. And with only 8 clusters, treat even that number as a floor, the same way the 6-store rollout's cluster-robust number ran 16% short of its own true spread.
-- Enrolling more patients per clinic would close the gap between the three numbers. ::no More patients per clinic raises the rows inside each cluster, not the number of clusters itself. A design effect that grows with days per cluster, not with the number of clusters, is what decides whether a cluster-robust correction can be trusted, and 8 clinics is a small number of clusters no matter how many patients each one holds.
+=== step === concept
+## Correcting Small Samples With HC3
+`HC0` works cleanly on large datasets, yet on small samples it tends to run slightly too narrow. Here is why: the fitted regression line bends slightly *toward* points far from the mean water, shrinking their observed residuals `e` below their true vertical errors.
+
+In base R, `hatvalues(fit)` returns each bed's **leverage** (`h`), a number between `0` and `1` measuring how strongly that bed pulls the fitted line toward itself.
+
+Think of one concrete edge bed with `h = 0.4`. The line absorbs 40% of its error, leaving only `1 - 0.4 = 0.6` of the error visible in `e`. Dividing `e` by `1 - h` before squaring lifts that shrunken residual back up to honest size.
+
+That adjustment defines **HC3**, the standard small-sample robust SE:
+
+```r
+# Compare ordinary SE, HC0, and HC3 using hatvalues(fit) for leverage
+water <- c(4, 4, 5, 5, 6, 6, 10, 10, 14, 14, 18, 18)
+yield <- c(5.0, 5.2, 5.5, 5.4, 6.1, 5.9, 8.0, 8.4, 9.0, 11.4, 8.8, 15.2)
+fit <- lm(yield ~ water)
+xc <- water - mean(water)
+e <- resid(fit)
+h <- hatvalues(fit)
+se_ols <- sqrt((sum(e^2) / (length(water) - 2)) / sum(xc^2))
+se_hc0 <- sqrt(sum((xc * e)^2) / sum(xc^2)^2)
+se_hc3 <- sqrt(sum((xc * e / (1 - h))^2) / sum(xc^2)^2)
+round(c(ols = se_ols, hc0 = se_hc0, hc3 = se_hc3), 4)
+#>    ols    hc0    hc3 
+#> 0.0871 0.1263 0.1832
+round(c(h_low = h[1], h_mid = h[7], h_high = h[12]), 3)
+#>   h_low.1   h_mid.7 h_high.12 
+#>     0.181     0.084     0.316 
+```
+
+Look at the leverage numbers: the wettest bed at 18 liters has `h = 0.316`, nearly four times the middle bed (`0.084`), while the driest bed sits in between (`h_low = 0.181`).
+
+Dividing by `1 - 0.316 = 0.684` before squaring more than doubles that wettest bed's squared weight, pushing `se_hc3` from `0.1263` up to `0.1832` kg per liter.
+
+Because it guards small samples against pulled residuals, `HC3` is the safer default whenever you suspect unequal spread.
 
 === step === tryit
-## Your turn: judge a new rollout's standard error
+## Your Turn: Compute HC3 on 10 New Beds
+A second greenhouse aisle tests 10 tomato beds from 4 to 16 liters of water. Fill in the two blanks to pull each bed's leverage into `h` and compute `se_hc3` in base R.
 
-The chain tries this rollout once more, this time on 10 stores, 20 days each, 200 rows total, the same $15 effect and the same ICC of 0.5.
-
-Below is the same cluster-robust formula built by hand for the 40-store and 6-store rollouts, with one line blanked: the line that sums each store's residuals before squaring them, instead of squaring every row on its own. Fill it in and press Check.
+Use `hatvalues()` on `fit`, then divide `xc * e` by `1 - h` before squaring inside `sqrt(sum(...) / sum(xc^2)^2)`.
 
 ```r
-# Build the cluster-robust standard error by hand for a 10-store, 20-day rollout
-set.seed(301)
-store10 <- rep(1:10, each = 20)
-arm10 <- rep(0:1, length.out = 10)
-treat10 <- arm10[store10]
-rollout_value10 <- 220 + 15 * treat10 + rnorm(10, 0, 12)[store10] + rnorm(200, 0, 12)
-rollout_fit10 <- lm(rollout_value10 ~ treat10)
-resid10 <- residuals(rollout_fit10)
-
-n <- length(rollout_value10)
-k <- length(unique(store10))
-nT <- sum(treat10 == 1)
-nC <- sum(treat10 == 0)
-
-# Finish this line: sum the residuals inside each store first, with tapply()
-cluster_sum <- resid10
-cluster_arm <- tapply(treat10, store10, max)
-
-g_treated <- sum(cluster_sum[cluster_arm == 1]^2)
-g_control <- sum(cluster_sum[cluster_arm == 0]^2)
-correction <- (k / (k - 1)) * ((n - 1) / (n - 2))
-
-round(sqrt(correction * (g_treated / nT^2 + g_control / nC^2)), 2)
-round(coef(summary(rollout_fit10))["treat10", "Std. Error"], 2)
+# Compute the HC3 robust standard error for the water slope
+water <- c(4, 5, 6, 8, 9, 11, 13, 14, 15, 16)
+yield <- c(5.2, 5.5, 6.1, 6.8, 7.7, 7.9, 10.2, 8.9, 12.1, 9.6)
+fit <- lm(yield ~ water)
+xc <- water - mean(water)
+e <- resid(fit)
+h <- ____
+se_hc3 <- ____
+round(se_hc3, 4)
 ```
-::check {"regex": "cluster_sum\\s*<-\\s*tapply[(]\\s*resid10\\s*,\\s*store10\\s*,\\s*sum\\s*[)]", "gate": true, "difficulty": "intermediate", "ok": "Right: summing the residuals inside each store before squaring is exactly what makes this correction cluster-robust instead of row-robust.", "no": "Sum the residuals inside each store first, with tapply(resid10, store10, sum), the same move used to build the cluster-robust formula by hand."}
+
+::check {"regex": "^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(h|se_hc3|sxx)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:se_hc3[ \\t]*(?:<-|=)(?![=])(?:(?!\\bh\\b)[^\\n#;])*\\bh\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*h[ \\t]*(?:<-|=)(?![=])|se_hc3[ \\t]*(?:<-|=)(?![=])(?:(?!\\bsxx\\b)[^\\n#;])*\\bsxx\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*sxx[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*h[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?hatvalues\\s*[(]\\s*(?:(?:model\\s*=\\s*)?fit)\\s*[)])\\s*[)]|(?:stats::)?hatvalues\\s*[(]\\s*(?:(?:model\\s*=\\s*)?fit)\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*se_hc3[ \\t]*(?:<-|=)[ \\t]*sqrt\\s*[(]\\s*sum\\s*[(]\\s*(?:[(]\\s*(?:(?:[(]\\s*(?:xc\\s*\\*\\s*e|e\\s*\\*\\s*xc)\\s*[)]|xc\\s*\\*\\s*e|e\\s*\\*\\s*xc)\\s*/\\s*[(]\\s*(?:1\\s*-\\s*h)\\s*[)])\\s*[)]\\^2|(?:[(]\\s*(?:[(]\\s*(?:xc\\s*\\*\\s*e|e\\s*\\*\\s*xc)\\s*[)]\\^2|xc\\^2\\s*\\*\\s*e\\^2|e\\^2\\s*\\*\\s*xc\\^2)\\s*[)]|[(]\\s*(?:xc\\s*\\*\\s*e|e\\s*\\*\\s*xc)\\s*[)]\\^2|xc\\^2\\s*\\*\\s*e\\^2|e\\^2\\s*\\*\\s*xc\\^2)\\s*/\\s*(?:[(]\\s*(?:[(]\\s*(?:1\\s*-\\s*h)\\s*[)]\\^2)\\s*[)]|[(]\\s*(?:1\\s*-\\s*h)\\s*[)]\\^2)|[(]\\s*(?:xc\\s*\\*\\s*(?:[(]\\s*(?:e\\s*/\\s*[(]\\s*(?:1\\s*-\\s*h)\\s*[)])\\s*[)]|e\\s*/\\s*[(]\\s*(?:1\\s*-\\s*h)\\s*[)])|(?:[(]\\s*(?:e\\s*/\\s*[(]\\s*(?:1\\s*-\\s*h)\\s*[)])\\s*[)]|e\\s*/\\s*[(]\\s*(?:1\\s*-\\s*h)\\s*[)])\\s*\\*\\s*xc|(?:[(]\\s*(?:xc\\s*/\\s*[(]\\s*(?:1\\s*-\\s*h)\\s*[)])\\s*[)]|xc\\s*/\\s*[(]\\s*(?:1\\s*-\\s*h)\\s*[)])\\s*\\*\\s*e|e\\s*\\*\\s*(?:[(]\\s*(?:xc\\s*/\\s*[(]\\s*(?:1\\s*-\\s*h)\\s*[)])\\s*[)]|xc\\s*/\\s*[(]\\s*(?:1\\s*-\\s*h)\\s*[)]))\\s*[)]\\^2|xc\\^2\\s*\\*\\s*[(]\\s*(?:e\\s*/\\s*[(]\\s*(?:1\\s*-\\s*h)\\s*[)])\\s*[)]\\^2|[(]\\s*(?:e\\s*/\\s*[(]\\s*(?:1\\s*-\\s*h)\\s*[)])\\s*[)]\\^2\\s*\\*\\s*xc\\^2|e\\^2\\s*\\*\\s*[(]\\s*(?:xc\\s*/\\s*[(]\\s*(?:1\\s*-\\s*h)\\s*[)])\\s*[)]\\^2|[(]\\s*(?:xc\\s*/\\s*[(]\\s*(?:1\\s*-\\s*h)\\s*[)])\\s*[)]\\^2\\s*\\*\\s*e\\^2|(?:[(]\\s*(?:[(]\\s*(?:xc\\s*\\*\\s*e|e\\s*\\*\\s*xc)\\s*[)]\\^2|xc\\^2\\s*\\*\\s*e\\^2|e\\^2\\s*\\*\\s*xc\\^2)\\s*[)]|[(]\\s*(?:xc\\s*\\*\\s*e|e\\s*\\*\\s*xc)\\s*[)]\\^2|xc\\^2\\s*\\*\\s*e\\^2|e\\^2\\s*\\*\\s*xc\\^2)\\s*\\*\\s*(?:[(]\\s*(?:[(]\\s*(?:1\\s*-\\s*h)\\s*[)]\\^(?:[(]\\s*(?:-\\s*2)\\s*[)]|-\\s*2))\\s*[)]|[(]\\s*(?:1\\s*-\\s*h)\\s*[)]\\^(?:[(]\\s*(?:-\\s*2)\\s*[)]|-\\s*2))|(?:[(]\\s*(?:[(]\\s*(?:1\\s*-\\s*h)\\s*[)]\\^(?:[(]\\s*(?:-\\s*2)\\s*[)]|-\\s*2))\\s*[)]|[(]\\s*(?:1\\s*-\\s*h)\\s*[)]\\^(?:[(]\\s*(?:-\\s*2)\\s*[)]|-\\s*2))\\s*\\*\\s*(?:[(]\\s*(?:[(]\\s*(?:xc\\s*\\*\\s*e|e\\s*\\*\\s*xc)\\s*[)]\\^2|xc\\^2\\s*\\*\\s*e\\^2|e\\^2\\s*\\*\\s*xc\\^2)\\s*[)]|[(]\\s*(?:xc\\s*\\*\\s*e|e\\s*\\*\\s*xc)\\s*[)]\\^2|xc\\^2\\s*\\*\\s*e\\^2|e\\^2\\s*\\*\\s*xc\\^2))\\s*[)]\\s*(?:/\\s*(?:[(]\\s*(?:(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))\\^2\\s*[)]|(?:[(]\\s*(?:(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))\\s*[)]|(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))\\^2)\\s*[)]|[)]\\s*/\\s*(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*se_hc3[ \\t]*(?:<-|=)(?![=])(?:(?!\\bsxx\\b)[^\\n#;])*\\bsxx\\b)|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*sxx[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)])\\s*[)]|sum\\s*[(]\\s*(?:xc\\^2)\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))[\\s\\S]*$", "gate": true, "ok": "Spot on. Dividing each weighted residual by 1 minus its leverage before squaring gives HC3, protecting small samples when extreme beds pull the line toward themselves.", "no": "Check both lines: pull leverage with hatvalues(fit), then compute sqrt of sum((xc times e / (1 - h))^2) divided by sum(xc^2)^2."}
+::hint First grab leverage with `hatvalues(fit)` so every bed has a value between 0 and 1.
+::hint Divide `(xc times e)` by `(1 - h)` inside the square, sum those squared pieces, divide by `sum(xc^2)^2`, and wrap in `sqrt()`.
 ::solution
 ```r
-# Sum the residuals inside each store first, then square those sums
-cluster_sum <- tapply(resid10, store10, sum)
-cluster_arm <- tapply(treat10, store10, max)
-
-g_treated <- sum(cluster_sum[cluster_arm == 1]^2)
-g_control <- sum(cluster_sum[cluster_arm == 0]^2)
-correction <- (k / (k - 1)) * ((n - 1) / (n - 2))
-
-round(sqrt(correction * (g_treated / nT^2 + g_control / nC^2)), 2)
-#> [1] 8.58
-round(coef(summary(rollout_fit10))["treat10", "Std. Error"], 2)
-#> [1] 2.48
+# Compute the HC3 robust standard error for the water slope
+water <- c(4, 5, 6, 8, 9, 11, 13, 14, 15, 16)
+yield <- c(5.2, 5.5, 6.1, 6.8, 7.7, 7.9, 10.2, 8.9, 12.1, 9.6)
+fit <- lm(yield ~ water)
+xc <- water - mean(water)
+e <- resid(fit)
+h <- hatvalues(fit)
+se_hc3 <- sqrt(sum((xc * e / (1 - h))^2) / sum(xc^2)^2)
+round(se_hc3, 4)
+#> [1] 0.0964
 ```
 
-The cluster-robust standard error comes out to 8.58, more than three times the ordinary formula's 2.48.
+=== step === concept
+## Simulating Unequal Spread: Does HC3 Restore 95% Coverage?
+One 12-bed sample shows that `HC3` runs wider than ordinary SE, not whether it hits the promised 95% coverage across repeated trials. Let us simulate 1,000 samples of `n = 60` beds where error spread grows steeply with water (`sd = 0.08 * (water - 2)^2`, running from `0.32` kg at 4 L up to `20.5` kg at 18 L).
 
-Repeat this exact 10-store design 2,000 times, the same way as the 40-store and 6-store rollouts, and see where the true spread lands this time.
+Here `rep()` repeats each water level by its bed count, `set.seed(102)` makes the random draws repeatable, and `qt(0.975, df = n - 2)` returns the two-sided 95% t cutoff for the slope interval.
+
+`replicate(1000, { ... })` runs the block 1,000 times with fresh `rnorm()` noise each run and stacks each run's three `TRUE`/`FALSE` interval checks as a column; `rowMeans(hits)` averages `TRUE` as `1` and `FALSE` as `0` across each row to get the coverage rate.
 
 ```r
-# Repeat the 10-store rollout 2000 times and compare the true spread
-# against the cluster-robust average
-set.seed(302)
-reps10 <- replicate(2000, {
-  y <- 220 + 15 * treat10 + rnorm(10, 0, 12)[store10] + rnorm(200, 0, 12)
-  fit <- lm(y ~ treat10)
-  e <- residuals(fit)
-  cl_sum <- tapply(e, store10, sum)
-  g_treated <- sum(cl_sum[cluster_arm == 1]^2)
-  g_control <- sum(cl_sum[cluster_arm == 0]^2)
-  c(slope = unname(coef(fit)["treat10"]),
-    cluster = sqrt(correction * (g_treated / nT^2 + g_control / nC^2)))
+# Simulate 1000 fan-shaped datasets (sd grows with water) and check 95% CI coverage
+set.seed(102)
+water <- rep(c(4, 6, 10, 14, 18), c(15, 15, 10, 10, 10))
+xc <- water - mean(water)
+sxx <- sum(xc^2)
+tcrit <- qt(0.975, df = 58)
+hits <- replicate(1000, {
+  y <- 3 + 0.5 * water + rnorm(60, sd = 0.08 * (water - 2)^2)
+  fit <- lm(y ~ water)
+  e <- resid(fit)
+  h <- hatvalues(fit)
+  se_all <- c(ols = summary(fit)$coefficients[2, 2], hc0 = sqrt(sum((xc * e)^2) / sxx^2), hc3 = sqrt(sum((xc * e / (1 - h))^2) / sxx^2))
+  abs(coef(fit)[["water"]] - 0.5) <= tcrit * se_all
 })
-round(sd(reps10["slope", ]), 2)
-#> [1] 7.83
-round(mean(reps10["cluster", ]), 2)
-#> [1] 7.09
+round(rowMeans(hits), 3)
+#>   ols   hc0   hc3 
+#> 0.784 0.917 0.939
 ```
 
-The display effect's real standard deviation across those 2,000 repeats is 7.83. The cluster-robust formula averages 7.09, 9% short of the truth: worse than the 40-store study's 2%, better than the 6-store study's 16%, which is exactly where 10 clusters belongs between those two.
+Look at those three coverage rates against the 95% label on the box:
 
-Notice something else. This one run gave a cluster-robust number of 8.58, actually a bit above the 2,000-repeat average of 7.09. A single run, like this one, can land on either side of that average. That is exactly why trustworthiness here comes from the many repeats, not from any one run, including this one.
+- Ordinary SE covers the true slope only `78.4%` of the time, missing more than 1 trial in 5.
+- `HC0` jumps to `91.7%`, recovering most of the lost width yet staying slightly narrow.
+- `HC3` reaches `93.9%`, nearly hitting the 95% target even with severe fan-shaped noise.
+
+`HC3` solves unequal spread cleanly. Before moving to grouped greenhouse bays, lock in why `HC3` outperforms `HC0` on small samples.
+
+=== step === quiz
+## Quick Check: Why HC3 Beats HC0 on Small Samples
+Fill in the missing words to lock in how `HC0`, leverage, and `HC3` fit together.
+
+::fill-blank {"gate":true, "prompt":"High-___ beds pull the regression line toward themselves, shrinking their observed ___ until HC3 divides by ___ before squaring.", "blanks":["leverage","residual","1 - h"], "bank":["leverage","residual","1 - h","slope","cluster"], "ok":"Exactly right. High-leverage beds pull the line closer and shrink their residual; dividing by 1 - h restores that residual before HC3 squares it.", "no":"Think about what hatvalues(fit) measures, what gets shrunk when the line tilts toward a point, and what denominator HC3 adds."}
+::hint One word is what `hatvalues(fit)` returns; another is the gap `e` from `resid(fit)`.
+
+=== step === concept
+## Second: When Beds Share a Greenhouse Bay
+Now turn to the second problem in our greenhouse: beds that share a bay roof and irrigation pipe. In the grower's valve trial, there are `G = 20` greenhouse bays with `m = 5` tomato beds inside every bay (`100` beds total). Ten whole bays get the new drip valve (`upgraded = 1`), and ten bays keep the old valve (`upgraded = 0`).
+
+<img src="www/lesson-diagrams/Standard-Errors-You-Can-Trust/bay-clustering-icc.webp" alt="A cutaway double-bay glass greenhouse showing five varied-height tomato pots each on its own separate kraft-tan drip stub in the left bay and five identical fruiting tomato pots linked to one thick emerald overhead header pipe with an amber valve in the right bay" data-caption="Separate beds act like five independent readings, whereas beds linked to one shared bay pipe swing together as a single reading." class="lesson-intuition-img">
+
+Because 5 beds in one bay share shade cloth, vents, and water pressure, their errors move together instead of independently:
+
+- At one extreme, beds inside a bay are totally unrelated, so `5` beds give `5` independent readings (`100` total). That corresponds to `ICC = 0`.
+- At the other extreme, all `5` beds in a bay behave identically, so `5` beds give only `1` independent reading (`20` total). That corresponds to `ICC = 1`.
+
+That share of total error variance coming from bay-to-bay differences rather than individual bed noise is called the **intraclass correlation** (`ICC`).
+
+=== step === concept
+## Design Effect and Effective Sample Size
+Now put a realistic number on that bay sharing. Suppose `ICC = 0.50` across our 20 bays of 5 beds each, so half the error variance comes from the shared bay.
+
+Together, those 100 beds carry `3` times more variance than 100 independent beds, leaving just `100 / 3 = 33.3` independent readings total (each 5-bed bay acts like `5 / 3 = 1.67` independent beds).
+
+When a treatment is assigned to whole, equal-sized clusters, two formulas summarize that loss:
+
+- The **design effect** (`DEFF = 1 + (m - 1) * ICC`) measures the variance inflation factor (here `1 + (5 - 1) * 0.50 = 3`).
+- The **effective sample size** (`n_eff = (G * m) / DEFF`) converts raw rows into independent-equivalent rows (here `100 / 3 = 33.3`).
+
+Because standard error is the square root of variance, tripling variance multiplies the true standard error by `sqrt(3) = 1.73` compared to ordinary SE. (If the predictor varied *inside* each bay instead of being assigned to whole bays, the inflation would be smaller.)
+
+=== step === quiz
+## Estimate the Effective Sample Size
+Suppose those 20 greenhouse bays (5 beds each, 100 beds total) have `ICC = 0.25`. Use `DEFF = 1 + (m - 1) * ICC` to slide to the effective sample size `n_eff`.
+
+::slider-guess {"gate":true, "min":20, "max":100, "step":1, "start":75, "answer":50, "tol":4, "label":"Effective independent beds (n_eff)", "unit":" beds", "ok":"Yes! DEFF = 1 + (5 - 1) times 0.25 = 2.0, so 100 beds act like only 100 / 2 = 50 independent beds.", "no":"Plug m = 5 and ICC = 0.25 into DEFF = 1 + (m - 1) times ICC, then divide 100 by DEFF."}
+::hint First compute `(5 - 1) times 0.25`, then add `1` to get the design effect `DEFF`.
+::hint Divide total beds (`100`) by `DEFF` to get `n_eff`.
+
+=== step === concept
+## Why HC0 and HC3 Cannot Fix Clustering
+<img src="www/lesson-diagrams/Standard-Errors-You-Can-Trust/square-first-vs-sum-first.svg" alt="Geometric diagram comparing two beds in one bay each with score +1: HC0 squares each separately for area 1 plus 1 equals 2, while cluster-robust sums first for a 2 by 2 square of area 4 containing two extra amber cross-term squares" class="lesson-diagram">
+
+You might hope `HC3` fixes clustering too. It does not, because `HC0` and `HC3` square each bed's `xc * e` term (called its **score**) separately before adding them up, assuming unrelated rows.
+
+Picture one sunny bay holding just two beds that both score `a = +1` and `b = +1`:
+
+- **Square each bed first (HC0):** `(+1)^2 + (+1)^2 = 2`.
+- **Add inside the bay first:** `((+1) + (+1))^2 = 1 + 1 + 2 = 4`.
+
+Expanding `(a + b)^2 = a^2 + b^2 + 2ab` reveals the missing amber squares in the picture: the cross-term `2ab`. When beds are independent, `a` and `b` have opposite signs as often as matching signs, so `2ab` averages to zero. Inside a shared bay, beds lean the same way together, so `2ab` stays positive and doubles the variance here.
+
+=== step === concept
+## Summing Within Each Cluster First: Cluster-Robust SE
+To keep those `2ab` cross-terms automatically, add each cluster's scores `xc * e` together *before* squaring. That gives the **cluster-robust standard error** (also known as the Liang-Zeger standard error).
+
+Below, `rho` is the `ICC` (`0.40`). Using `sd = sqrt(rho)` for the bay shocks and `sd = sqrt(1 - rho)` for individual bed noise splits the total error variance into 40% bay variance plus 60% bed variance (`0.40 + 0.60 = 1`). Indexing with `[bay]` copies each bay's one random shock onto all 5 beds inside that bay.
+
+After fitting the line, `tapply(xc * e, bay, sum)` sums the 5 bed scores inside each bay into one bay total.
+
+We square those `G = 20` bay sums, multiply by `G / (G - 1)` (just like sample variance adjusts for an estimated mean with `n / (n - 1)`), divide by `sum(xc^2)^2`, and take the square root.
+
+```r
+# Compare ordinary SE, HC3, and cluster-robust SE on 20 bays of 5 beds
+set.seed(202)
+G <- 20
+rho <- 0.40
+bay <- rep(1:G, each = 5)
+upgraded <- rep(0:1, each = 50)
+yield <- 8 + 0.5 * upgraded + rnorm(G, sd = sqrt(rho))[bay] + rnorm(100, sd = sqrt(1 - rho))
+fit <- lm(yield ~ upgraded)
+xc <- upgraded - mean(upgraded)
+e <- resid(fit)
+bay_scores <- tapply(xc * e, bay, sum)
+se_ols <- summary(fit)$coefficients["upgraded", "Std. Error"]
+se_hc3 <- sqrt(sum((xc * e / (1 - hatvalues(fit)))^2) / sum(xc^2)^2)
+se_cr <- sqrt((G / (G - 1)) * sum(bay_scores^2) / sum(xc^2)^2)
+round(c(est = coef(fit)[["upgraded"]], ols = se_ols, hc3 = se_hc3, cr = se_cr), 4)
+#>    est    ols    hc3     cr 
+#> 0.9061 0.1752 0.1770 0.2404
+```
+
+Look at those four numbers for the exact same valve estimate (`0.9061` kg per bed):
+
+- Ordinary SE reports `0.1752`.
+- `HC3` barely budges at `0.1770`, because it never sums inside each bay.
+- Cluster-robust SE jumps to `0.2404`, about 37% wider, capturing the shared bay movement.
+
+=== step === quiz
+## Match Each Standard Error to What It Does
+Pair each standard error method with the assumption it relaxes or the formula trick that defines it.
+
+::match {"gate":true, "prompt":"Match each method to its exact role.", "pairs":[["Ordinary OLS","Pools one variance across rows and assumes independence"],["HC0","Uses each row's own squared residual without leverage scaling"],["HC3","Scales each residual by 1 / (1 - h) before squaring"],["Cluster-robust","Sums score pieces inside each group before squaring"]],"ok":"Clean sweep. You have the exact difference between pooling, row-wise squaring, leverage scaling, and summing within clusters.", "no":"Look at what happens to residuals inside each method: pooling, keeping row squares, dividing by 1 - h, or summing by cluster first."}
+::hint Only one method changes the order of summing and squaring across grouped rows.
+
+=== step === widget
+## How Fast Effective Sample Size Shrinks With ICC
+Here is our 20-bay greenhouse (`m = 5` beds per bay, `100` raw beds) plotted by effective sample size (`n_eff = 100 / (1 + 4 * ICC)`) across `ICC` values from `0.0` to `0.5`.
+
+::widget chart-plotter {"data":[{"x":"ICC 0.0","y":100.0},{"x":"ICC 0.1","y":71.4},{"x":"ICC 0.2","y":55.6},{"x":"ICC 0.3","y":45.5},{"x":"ICC 0.4","y":38.5},{"x":"ICC 0.5","y":33.3}],"geoms":["bar","point"],"x":"icc","y":"n_eff","code":{"bar":"ggplot(neff_df, aes(factor(icc, levels = c(\"ICC 0.0\", \"ICC 0.1\", \"ICC 0.2\", \"ICC 0.3\", \"ICC 0.4\", \"ICC 0.5\")), n_eff)) + geom_col(fill = \"#1f7a55\") + ylim(0, 100) + labs(x = \"Intraclass correlation (ICC)\", y = \"Effective sample size (beds)\")","point":"ggplot(neff_df, aes(factor(icc, levels = c(\"ICC 0.0\", \"ICC 0.1\", \"ICC 0.2\", \"ICC 0.3\", \"ICC 0.4\", \"ICC 0.5\")), n_eff)) + geom_point(size = 4, color = \"#1f7a55\") + ylim(0, 100) + labs(x = \"Intraclass correlation (ICC)\", y = \"Effective sample size (beds)\")"}}
+
+Toggle between `bar` and `point` to see how quickly 100 greenhouse beds shrink to `38.5` effective beds at `ICC = 0.40` and `33.3` at `ICC = 0.50`, showing why ordinary and `HC3` SEs stay too narrow.
+
+=== step === tryit
+## Your Turn: Compute Cluster-Robust SE Across 12 Bays
+Now test a smaller valve trial with `G = 12` greenhouse bays and `m = 4` beds per bay (`48` beds total). Fill in the two blanks so `bay_scores` sums `xc * e` inside each bay before squaring, and `se_cr` includes the `G / (G - 1)` small-cluster multiplier.
+
+Use `tapply()` with `sum` for `bay_scores`, then compute `se_cr` with `sqrt()`, `sum()`, `G`, `bay_scores`, and `xc`.
+
+```r
+# Compute the cluster-robust SE with the G / (G - 1) multiplier
+set.seed(303)
+G <- 12
+m <- 4
+bay <- rep(1:G, each = m)
+valve <- rep(0:1, each = G * m / 2)
+yield <- 7 + 0.6 * valve + rnorm(G, sd = 0.7)[bay] + rnorm(G * m, sd = 0.6)
+fit <- lm(yield ~ valve)
+xc <- valve - mean(valve)
+e <- resid(fit)
+bay_scores <- ____
+se_cr <- ____
+round(se_cr, 4)
+```
+
+::check {"regex": "^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(bay_scores|se_cr|sxx)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:se_cr[ \\t]*(?:<-|=)(?![=])(?:(?!\\bbay_scores\\b)[^\\n#;])*\\bbay_scores\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*bay_scores[ \\t]*(?:<-|=)(?![=])|se_cr[ \\t]*(?:<-|=)(?![=])(?:(?!\\bsxx\\b)[^\\n#;])*\\bsxx\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*sxx[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*bay_scores[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:base::)?tapply\\s*[(]\\s*(?:X\\s*=\\s*)?(?:[(]\\s*(?:xc\\s*\\*\\s*e|e\\s*\\*\\s*xc)\\s*[)]|xc\\s*\\*\\s*e|e\\s*\\*\\s*xc)\\s*,\\s*(?:INDEX\\s*=\\s*)?bay\\s*,\\s*(?:FUN\\s*=\\s*)?(?:\"sum\"|\\x27sum\\x27|sum)(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T))?\\s*[)])\\s*[)]|(?:base::)?tapply\\s*[(]\\s*(?:X\\s*=\\s*)?(?:[(]\\s*(?:xc\\s*\\*\\s*e|e\\s*\\*\\s*xc)\\s*[)]|xc\\s*\\*\\s*e|e\\s*\\*\\s*xc)\\s*,\\s*(?:INDEX\\s*=\\s*)?bay\\s*,\\s*(?:FUN\\s*=\\s*)?(?:\"sum\"|\\x27sum\\x27|sum)(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T))?\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*se_cr[ \\t]*(?:<-|=)[ \\t]*(?:sqrt\\s*[(]\\s*(?:(?:[(]\\s*(?:(?:[(]\\s*(?:G\\s*/\\s*[(]\\s*(?:G\\s*-\\s*1)\\s*[)])\\s*[)]|G\\s*/\\s*[(]\\s*(?:G\\s*-\\s*1)\\s*[)])\\s*\\*\\s*sum\\s*[(]\\s*(?:(?:[(]\\s*(?:bay_scores)\\s*[)]|bay_scores)\\^2|bay_scores\\s*\\*\\s*bay_scores)\\s*[)]|sum\\s*[(]\\s*(?:(?:[(]\\s*(?:bay_scores)\\s*[)]|bay_scores)\\^2|bay_scores\\s*\\*\\s*bay_scores)\\s*[)]\\s*\\*\\s*(?:[(]\\s*(?:G\\s*/\\s*[(]\\s*(?:G\\s*-\\s*1)\\s*[)])\\s*[)]|G\\s*/\\s*[(]\\s*(?:G\\s*-\\s*1)\\s*[)]))\\s*[)]|(?:[(]\\s*(?:G\\s*/\\s*[(]\\s*(?:G\\s*-\\s*1)\\s*[)])\\s*[)]|G\\s*/\\s*[(]\\s*(?:G\\s*-\\s*1)\\s*[)])\\s*\\*\\s*sum\\s*[(]\\s*(?:(?:[(]\\s*(?:bay_scores)\\s*[)]|bay_scores)\\^2|bay_scores\\s*\\*\\s*bay_scores)\\s*[)]|sum\\s*[(]\\s*(?:(?:[(]\\s*(?:bay_scores)\\s*[)]|bay_scores)\\^2|bay_scores\\s*\\*\\s*bay_scores)\\s*[)]\\s*\\*\\s*(?:[(]\\s*(?:G\\s*/\\s*[(]\\s*(?:G\\s*-\\s*1)\\s*[)])\\s*[)]|G\\s*/\\s*[(]\\s*(?:G\\s*-\\s*1)\\s*[)]))\\s*/\\s*(?:[(]\\s*(?:(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))\\^2\\s*[)]|(?:[(]\\s*(?:(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))\\s*[)]|(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))\\^2)|(?:[(]\\s*(?:G\\s*/\\s*[(]\\s*(?:G\\s*-\\s*1)\\s*[)])\\s*[)]|G\\s*/\\s*[(]\\s*(?:G\\s*-\\s*1)\\s*[)])\\s*\\*\\s*[(]\\s*(?:sum\\s*[(]\\s*(?:(?:[(]\\s*(?:bay_scores)\\s*[)]|bay_scores)\\^2|bay_scores\\s*\\*\\s*bay_scores)\\s*[)]\\s*/\\s*(?:[(]\\s*(?:(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))\\s*[)]|(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))\\^2)\\s*[)]|(?:[(]\\s*(?:sum\\s*[(]\\s*(?:(?:[(]\\s*(?:bay_scores)\\s*[)]|bay_scores)\\^2|bay_scores\\s*\\*\\s*bay_scores)\\s*[)]\\s*/\\s*(?:[(]\\s*(?:(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))\\s*[)]|(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))\\^2)\\s*[)]|sum\\s*[(]\\s*(?:(?:[(]\\s*(?:bay_scores)\\s*[)]|bay_scores)\\^2|bay_scores\\s*\\*\\s*bay_scores)\\s*[)]\\s*/\\s*(?:[(]\\s*(?:(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))\\s*[)]|(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))\\^2)\\s*\\*\\s*(?:[(]\\s*(?:G\\s*/\\s*[(]\\s*(?:G\\s*-\\s*1)\\s*[)])\\s*[)]|G\\s*/\\s*[(]\\s*(?:G\\s*-\\s*1)\\s*[)])|(?:sum\\s*[(]\\s*(?:(?:[(]\\s*(?:bay_scores)\\s*[)]|bay_scores)\\^2|bay_scores\\s*\\*\\s*bay_scores)\\s*[)]\\s*\\*\\s*G|G\\s*\\*\\s*sum\\s*[(]\\s*(?:(?:[(]\\s*(?:bay_scores)\\s*[)]|bay_scores)\\^2|bay_scores\\s*\\*\\s*bay_scores)\\s*[)])\\s*/\\s*[(]\\s*(?:G\\s*-\\s*1)\\s*[)]\\s*/\\s*(?:[(]\\s*(?:(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))\\s*[)]|(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))\\^2|(?:[(]\\s*(?:sum\\s*[(]\\s*(?:(?:[(]\\s*(?:bay_scores)\\s*[)]|bay_scores)\\^2|bay_scores\\s*\\*\\s*bay_scores)\\s*[)]\\s*\\*\\s*G|G\\s*\\*\\s*sum\\s*[(]\\s*(?:(?:[(]\\s*(?:bay_scores)\\s*[)]|bay_scores)\\^2|bay_scores\\s*\\*\\s*bay_scores)\\s*[)])\\s*[)]|(?:sum\\s*[(]\\s*(?:(?:[(]\\s*(?:bay_scores)\\s*[)]|bay_scores)\\^2|bay_scores\\s*\\*\\s*bay_scores)\\s*[)]\\s*\\*\\s*G|G\\s*\\*\\s*sum\\s*[(]\\s*(?:(?:[(]\\s*(?:bay_scores)\\s*[)]|bay_scores)\\^2|bay_scores\\s*\\*\\s*bay_scores)\\s*[)]))\\s*/\\s*[(]\\s*(?:[(]\\s*(?:G\\s*-\\s*1)\\s*[)]\\s*\\*\\s*(?:[(]\\s*(?:(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))\\s*[)]|(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))\\^2|(?:[(]\\s*(?:(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))\\s*[)]|(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))\\^2\\s*\\*\\s*[(]\\s*(?:G\\s*-\\s*1)\\s*[)])\\s*[)])\\s*[)]|sqrt\\s*[(]\\s*(?:(?:[(]\\s*(?:G\\s*/\\s*[(]\\s*(?:G\\s*-\\s*1)\\s*[)])\\s*[)]|G\\s*/\\s*[(]\\s*(?:G\\s*-\\s*1)\\s*[)])\\s*\\*\\s*sum\\s*[(]\\s*(?:(?:[(]\\s*(?:bay_scores)\\s*[)]|bay_scores)\\^2|bay_scores\\s*\\*\\s*bay_scores)\\s*[)]|sum\\s*[(]\\s*(?:(?:[(]\\s*(?:bay_scores)\\s*[)]|bay_scores)\\^2|bay_scores\\s*\\*\\s*bay_scores)\\s*[)]\\s*\\*\\s*(?:[(]\\s*(?:G\\s*/\\s*[(]\\s*(?:G\\s*-\\s*1)\\s*[)])\\s*[)]|G\\s*/\\s*[(]\\s*(?:G\\s*-\\s*1)\\s*[)]))\\s*[)]\\s*/\\s*(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)]|sxx))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*se_cr[ \\t]*(?:<-|=)(?![=])(?:(?!\\bsxx\\b)[^\\n#;])*\\bsxx\\b)|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*sxx[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:sum\\s*[(]\\s*(?:xc\\^2)\\s*[)])\\s*[)]|sum\\s*[(]\\s*(?:xc\\^2)\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))[\\s\\S]*$", "gate": true, "ok": "Nice work. Summing xc times e inside each bay with tapply before squaring keeps the shared bay movement, and G / (G - 1) adjusts for the finite number of bays.", "no": "Check both lines: use tapply(xc times e, bay, sum) so you sum before squaring, then multiply sum(bay_scores^2) by G / (G - 1), divide by sum(xc^2)^2, and take sqrt."}
+::hint Use `tapply(xc times e, bay, sum)` so residuals inside each bay combine before squaring.
+::hint Multiply `sum(bay_scores^2)` by `G / (G - 1)`, divide by `sum(xc^2)^2`, and wrap the whole expression in `sqrt()`.
+::solution
+```r
+# Compute the cluster-robust SE with the G / (G - 1) multiplier
+set.seed(303)
+G <- 12
+m <- 4
+bay <- rep(1:G, each = m)
+valve <- rep(0:1, each = G * m / 2)
+yield <- 7 + 0.6 * valve + rnorm(G, sd = 0.7)[bay] + rnorm(G * m, sd = 0.6)
+fit <- lm(yield ~ valve)
+xc <- valve - mean(valve)
+e <- resid(fit)
+bay_scores <- tapply(xc * e, bay, sum)
+se_cr <- sqrt((G / (G - 1)) * sum(bay_scores^2) / sum(xc^2)^2)
+round(se_cr, 4)
+#> [1] 0.2799
+```
+
+=== step === concept
+## Simulating Clustered Data: Coverage Side by Side
+Now run 1,000 simulated greenhouse trials (`G = 20` bays, `m = 5` beds, `ICC = 0.40`, true valve lift `0.5` kg) to verify 95% confidence interval coverage.
+
+Notice the degrees of freedom difference: ordinary OLS and `HC3` pretend there are `n = 100` independent beds (`df = n - 2 = 98`), while cluster-robust inference treats the `G = 20` bays as the independent units (`df = G - 1 = 19`).
+
+```r
+# Simulate 1000 clustered trials (G = 20 bays, 5 beds each, ICC = 0.40)
+set.seed(404)
+G <- 20
+bay <- rep(1:G, each = 5)
+upgraded <- rep(0:1, each = 50)
+xc <- upgraded - mean(upgraded)
+sxx <- sum(xc^2)
+hits <- replicate(1000, {
+  y <- 8 + 0.5 * upgraded + rnorm(G, sd = sqrt(0.4))[bay] + rnorm(100, sd = sqrt(0.6))
+  fit <- lm(y ~ upgraded)
+  e <- resid(fit)
+  se_all <- c(ols = summary(fit)$coefficients[2, 2], hc3 = sqrt(sum((xc * e / (1 - hatvalues(fit)))^2) / sxx^2), cr = sqrt((G / (G - 1)) * sum(tapply(xc * e, bay, sum)^2) / sxx^2))
+  abs(coef(fit)[["upgraded"]] - 0.5) <= c(qt(0.975, 98), qt(0.975, 98), qt(0.975, G - 1)) * se_all
+})
+round(rowMeans(hits), 3)
+#>   ols   hc3    cr 
+#> 0.776 0.780 0.943
+```
+
+Those three percentages tell the whole story:
+
+- Ordinary SE covers the true effect only `77.6%` of the time.
+- `HC3` sits at `78.0%`, basically no better than ordinary SE on clustered data.
+- Cluster-robust SE with `df = G - 1` jumps straight back to `94.3%`, matching the 95% promise.
+
+=== step === quiz
+## Put the Cluster-Robust Steps in Order
+Arrange the four operations in the exact order R runs them to compute a cluster-robust standard error for a slope.
+
+::reorder {"gate":true, "prompt":"Order these four steps from first to last.", "ok":"You nailed the sequence: fit first, form row scores, sum inside each cluster before squaring, then scale by G / (G - 1) and take the square root.", "no":"Remember you need residuals before row scores, and you must sum inside each cluster before you square them."}
+- Fit `lm()` and pull `e <- resid(fit)` and `xc <- x - mean(x)`.
+- Multiply each row's centered predictor by its residual (`xc * e`).
+- Sum those row scores inside each cluster with `tapply(xc * e, cluster, sum)`.
+- Square the cluster sums, add them, multiply by `G / (G - 1)`, divide by `sum(xc^2)^2`, and take `sqrt()`.
+::hint Start from fitting the model; finish with `sqrt()`.
+
+=== step === concept
+## Watch Out When You Only Have a Few Clusters
+Do not assume `tapply()` by bay solves every sample size. Cluster-robust SEs rely on having enough **independent clusters** (`G`), not just lots of rows (`n`).
+
+Suppose a grower tests the valve in only `G = 8` bays (4 upgraded, 4 standard) with 5 beds each (`40` beds total). Even with `40` rows, you still have only `8` independent bays.
+
+Using `1.96` (a large-sample normal cutoff) makes intervals too narrow, while `qt(0.975, df = G - 1)` gives `2.365` instead.
+
+```r
+# Compare 1.96 vs qt(0.975, df = G - 1) for G = 8 bays, 5 beds each, ICC = 0.40
+set.seed(505)
+G <- 8
+bay <- rep(1:G, each = 5)
+upgraded <- rep(0:1, each = 20)
+xc <- upgraded - mean(upgraded)
+sxx <- sum(xc^2)
+t_small <- qt(0.975, df = G - 1)
+hits <- replicate(1000, {
+  y <- 8 + 0.5 * upgraded + rnorm(G, sd = sqrt(0.4))[bay] + rnorm(40, sd = sqrt(0.6))
+  fit <- lm(y ~ upgraded)
+  se_cr <- sqrt((G / (G - 1)) * sum(tapply(xc * resid(fit), bay, sum)^2) / sxx^2)
+  abs(coef(fit)[["upgraded"]] - 0.5) <= c(z_196 = 1.96, t_G_minus_1 = t_small) * se_cr
+})
+round(c(t_cutoff = t_small, rowMeans(hits)), 3)
+#>    t_cutoff       z_196 t_G_minus_1 
+#>       2.365       0.865       0.920
+```
+
+At `G = 8` bays, using `1.96` covers the truth only `86.5%` of the time. Switching to `qt(0.975, df = 7) = 2.365` lifts coverage to `92.0%`.
+
+It still sits under `95%` because with only 8 bays, `se_cr` itself fluctuates widely and runs slightly narrow. When `G` is small (roughly under 30 to 40 clusters), treat cluster-robust intervals as a rough lower bound on uncertainty and avoid overconfident claims.
+
+=== step === quiz
+## Quick Check: Pick Every True Statement
+Check every statement below that holds true for standard errors on grouped or fan-shaped data.
+
+::multi-select {"correct":[1,2,4], "gate":true, "ok":"All three right. HC3 handles unequal spread, cluster-robust handles grouped correlation using G - 1 degrees of freedom, and adding more beds inside the same 8 bays cannot replace adding more bays.", "no":"Careful: HC3 still assumes independent rows, and more beds inside the same 8 bays still share the same 8 bay effects."}
+- `HC3` fixes heteroskedasticity on independent rows, yet fails on clustered beds.
+- Cluster-robust SE works by summing row scores inside each cluster before squaring.
+- With 8 bays of 20 beds each (160 rows), adding more beds per bay gives the same safety as testing 30 separate bays.
+- With modest cluster count `G`, use `qt(0.975, df = G - 1)` rather than `1.96`.
+::hint Ask which count actually limits information when beds inside one bay share a roof and pump: `G` or `n`.
+
+=== step === widget
+## Clustered Coverage Side by Side
+Here are the exact 95% confidence interval coverage percentages from our 1,000-trial clustered greenhouse simulation (`G = 20` bays, `m = 5` beds, `ICC = 0.40`). Toggle between `bar` and `point` to inspect the gap, and run the chart snippet to draw it with `ggplot2`.
+
+::widget chart-plotter {"data":[{"x":"Ordinary OLS","y":77.6},{"x":"HC3 robust","y":78.0},{"x":"Cluster-robust","y":94.3}],"geoms":["bar","point"],"x":"method","y":"coverage","code":{"bar":"ggplot(cov_df, aes(factor(method, levels = c(\"Ordinary OLS\", \"HC3 robust\", \"Cluster-robust\")), coverage)) + geom_col(fill = \"#1f7a55\") + geom_hline(yintercept = 95, linetype = \"dashed\") + ylim(0, 100) + labs(x = \"Standard error method\", y = \"95% CI coverage (%)\")","point":"ggplot(cov_df, aes(factor(method, levels = c(\"Ordinary OLS\", \"HC3 robust\", \"Cluster-robust\")), coverage)) + geom_point(size = 4, color = \"#1f7a55\") + geom_hline(yintercept = 95, linetype = \"dashed\") + ylim(0, 100) + labs(x = \"Standard error method\", y = \"95% CI coverage (%)\")"}}
+
+Press Run to draw the `ggplot2` chart with a dashed target line at `95%`: only cluster-robust inference closes the gap from roughly `78%` up to `94.3%`.
+
+=== step === concept
+## Which Standard Error Should You Reach For?
+Returning to our greenhouse grower: the 100 tomato beds came from 20 shared bays, so ordinary SE and `HC3` both gave false confidence. Grouping the score sums by bay and using `df = G - 1` delivers intervals that hold up across new bays, and bonus: cluster-robust SE also allows unequal spread across bays at the same time, because each bay sum is squared separately instead of pooled.
+
+| Method | Allows unequal spread? | Allows within-cluster correlation? | Degrees of freedom |
+|---|---|---|---|
+| **Ordinary OLS** | No | No | `n - 2` |
+| **HC3 robust** | Yes | No | `n - 2` |
+| **Cluster-robust** | Yes | Yes | `G - 1` |
+
+When data are truly independent with steady spread, ordinary SE is fine. When spread fans out across independent rows, reach for `HC3`. Whenever observations share a group (bays, classrooms, clinics, stations), sum scores by cluster and watch your cluster count `G`.
 
 === step === concept
 ## References
-
-- [A Heteroskedasticity-Consistent Covariance Matrix Estimator and a Direct Test for Heteroskedasticity](https://doi.org/10.2307/1912934). White, H. (1980), Econometrica, 48(4), 817-838. The original paper behind the robust standard error built in this lesson.
-- [Random Group Effects and the Precision of Regression Estimates](https://doi.org/10.1016/0304-4076(86)90021-7). Moulton, B.R. (1986), Journal of Econometrics, 32(3), 385-397. Shows how ignoring group structure, like the store-level clustering here, understates standard errors.
-- [A Practitioner's Guide to Cluster-Robust Inference](https://doi.org/10.3368/jhr.50.2.317). Cameron, A.C. and Miller, D.L. (2015), Journal of Human Resources, 50(2), 317-372. The cluster-robust formula built by hand in this lesson, including the few-clusters warning from Case 3.
-- [Bias Reduction in Standard Errors for Linear Regression with Multi-Stage Samples](https://www150.statcan.gc.ca/n1/en/pub/12-001-x/2002002/article/9058-eng.pdf). Bell, R.M. and McCaffrey, D.F. (2002), Survey Methodology, 28(2), 169-179. The small-sample correction behind the k/(k-1) term in the cluster-robust formula.
-- [Mostly Harmless Econometrics: An Empiricist's Companion](https://doi.org/10.1515/9781400829828). Angrist, J.D. and Pischke, J.S. (2009), Princeton University Press, Chapter 8. A fuller treatment of the clustering problem this lesson builds from scratch.
+::prose-only the sources are text, not a visual
+- White, H. (1980). [A Heteroskedasticity-Consistent Covariance Matrix Estimator and a Direct Test for Heteroskedasticity](https://doi.org/10.2307/1912934), *Econometrica*, 48(4), 817-838.
+- MacKinnon, J. G., and White, H. (1985). [Some Heteroskedasticity-Consistent Covariance Matrix Estimators with Improved Finite Sample Properties](https://doi.org/10.1016/0304-4076%2885%2990158-7), *Journal of Econometrics*, 29(3), 305-325.
+- Liang, K.-Y., and Zeger, S. L. (1986). [Longitudinal Data Analysis Using Generalized Linear Models](https://doi.org/10.1093/biomet/73.1.13), *Biometrika*, 73(1), 13-22.
+- Cameron, A. C., and Miller, D. L. (2015). [A Practitioner's Guide to Cluster-Robust Inference](https://doi.org/10.3368/jhr.50.2.317), *Journal of Human Resources*, 50(2), 317-372.
 
 === step === complete
-## The decision rule, earned by three numbers
-
-Three simulations, three numbers, one rule.
-
-- Heteroskedasticity, the spread of the mistakes changing with store size, cost the ordinary formula 8%. A robust (HC) standard error, built by weighting each row's own squared residual, closed that gap to within 4%.
-- Clustering, 10 correlated days inside each of 40 stores, cost both the ordinary and the robust formula far more: both averaged 1.67 against a true spread of 3.97, more than half the truth missing. Only the cluster-robust standard error, built by summing residuals inside each store before squaring, closed nearly all of that gap, averaging 3.90.
-- The same fix, run on only 6 stores instead of 40, averaged just 8.25 against a true spread of 9.83, 16% short. The cluster-robust number itself was not a mistake. It was simply built from too few stores to average out reliably.
-
-So, the rule this lesson was built to earn: reach for the ordinary standard error only when the rows are genuinely independent and equally noisy. Reach for a robust (HC) standard error when only the equal-variance assumption is shaky. Reach for a cluster-robust standard error whenever rows inside a group, a store, a clinic, a patient tracked over time, can share some quirk the model never measures. And below a few dozen clusters, treat even that cluster-robust number as a floor on the truth, not the truth itself.
+## You Can Pick Standard Errors That Hold Up
+You can now diagnose why ordinary standard errors break under unequal spread and under grouped observations, and compute `HC0`, `HC3`, and Liang-Zeger cluster-robust standard errors in pure base R. You also checked via simulation why `HC3` rescues fan-shaped data yet misses clustered correlation, and why modest cluster counts call for `df = G - 1` instead of `1.96`.
