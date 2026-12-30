@@ -1,8 +1,6 @@
 ---
 title: "Meta-Analysis and Defensible Reporting Lesson 3: Heterogeneity (I-Squared) and Meta-Regression"
-catalog_blurb: "Quantify how much ten studies truly disagree, and what explains the gap."
-description: "Turn ten disagreeing mindfulness trials into Q, tau-squared and I-squared computed by hand, then run a meta-regression to see how much one covariate explains."
-keywords: "heterogeneity, Q statistic, tau-squared, I-squared, DerSimonian-Laird, meta-regression, ecological fallacy, between-study variance, forest plot, meta-analysis in R"
+description: "Compute Q, I-squared, tau, and 95% prediction intervals in base R, then fit a weighted meta-regression with exact unscaled SEs and avoid the ecological fallacy."
 post_type: "LESSON"
 curriculum_id: "4.160.3"
 webr: true
@@ -13,261 +11,590 @@ course_title: "Meta-Analysis and Defensible Reporting"
 course_lesson: "3"
 course_total: "10"
 course_landing: "Meta-Analysis-and-Defensible-Reporting-Course.html"
-course_next: "Reading-a-Forest-Plot-and-a-Funnel-Plot.html"
 course_prev: "Fixed-or-Random-Effects-Meta-Analysis.html"
+course_next: "Reading-a-Forest-Plot-and-a-Funnel-Plot.html"
+target_minutes: "12"
+catalog_blurb: "Measure study spread beyond I-squared and explain it with meta-regression."
 ---
 
 === step === cover
 ## Heterogeneity (I-Squared) and Meta-Regression
 
-Today let's put an exact number on how much ten separate studies disagree with each other, and then ask what explains part of that disagreement.
+<img src="www/lesson-scenes/Heterogeneity-and-What-Explains-It.svg" alt="Two identical smart thermostats on a split wall plaque: mild climate panel saves about 3 percent while cold winter panel saves about 19 percent" class="lesson-scene-img">
 
-Ten independent randomized controlled trials each tested whether a four-week mindfulness training program lowers burnout in hospital nurses. Each trial reports its result as Hedges' g, a standardized mean difference. A positive g means the nurses who took the training burned out less than the nurses who did not.
+Twelve cities ran randomized trials giving households a free smart thermostat to cut winter heating bills. When a regional energy office pooled all twelve trials, the combined headline estimate showed roughly **10% average savings**.
 
-The plot below pools all ten trials into one estimate that lets each trial's true effect differ from the others.
+Yet city directors pushed back right away. A mild coastal pilot cut heating use by just over **3%**, while a frigid northern pilot cut it by about **19%** - nearly six times more. One pooled average hides whether savings stay modest everywhere or vary wildly across climates.
 
-![Ten studies' effect sizes and intervals, with the pooled random-effects estimate shown as a diamond below them.](screenshots/Heterogeneity-and-What-Explains-It-cover-forest.png)
-
-The diamond at the bottom is the pooled estimate: g = 0.33, with a 95% interval of 0.17 to 0.49. That interval is narrower than the interval of any single trial above it. But look at how far each trial's line sits from the diamond, and from the other lines. Study 5 reports g = 0.80, the biggest effect of the ten, while Study 7 reports g = -0.05, on the wrong side of zero.
-
-This spread between the trials, wider than sampling noise alone would produce, is called heterogeneity.
+How do you measure how much those twelve city results truly disagree, and test whether one feature of each city explains the gap?
 
 === step === concept
-## Q and tau-squared: from a weighted spread to a between-study variance
+## Meet the Twelve Thermostat Trials
 
-Heterogeneity needs a number, not just an impression from a picture. You start with a statistic called Q, which measures every trial's distance from one fixed reference point. By convention, that reference point is the simpler fixed-effect pooled mean. It is not the random-effects estimate you saw as the diamond, even though a report would lead with the random-effects number.
+Here are the twelve city trial summaries. Each row reports the estimated percent drop in winter heating use (`yi`), its standard error in percentage points (se, pp), and that city's average number of winter weeks below freezing (`cold_weeks`).
 
-To build the fixed-effect mean, you use inverse-variance weighting. Give each trial a weight equal to 1 divided by its variance, which is se squared. A trial that measured its effect more precisely then counts for more than one that measured it poorly.
+| City | `cold_weeks` | Savings `yi` (%) | `se` (pp) |
+|---|---|---|---|
+| Bayport | 2 | 3.4 | 1.5 |
+| Oakdale | 3 | 5.8 | 1.9 |
+| Millbrook | 4 | 3.9 | 1.0 |
+| Riverton | 5 | 8.6 | 1.6 |
+| Brookside | 6 | 6.1 | 1.1 |
+| Ashford | 7 | 10.4 | 1.2 |
+| Hillcrest | 9 | 8.5 | 0.9 |
+| Cedarburg | 10 | 13.8 | 1.0 |
+| Ironwood | 11 | 10.9 | 1.4 |
+| Northgate | 13 | 16.5 | 0.9 |
+| Pinehurst | 14 | 13.9 | 1.8 |
+| Frosthaven | 16 | 19.1 | 1.1 |
 
-First, lay the ten trials out as a table.
-
-```r
-# Lay out the ten trials' effect sizes and standard errors as a table
-study <- paste("Study", 1:10)
-g <- c(0.55, 0.10, 0.70, 0.20, 0.80, 0.15, -0.05, 0.50, 0.00, 0.60)
-se <- c(0.18, 0.12, 0.24, 0.10, 0.28, 0.15, 0.20, 0.11, 0.22, 0.16)
-meta_data <- data.frame(study = study, g = g, se = se)
-meta_data
-#>       study     g   se
-#> 1   Study 1  0.55 0.18
-#> 2   Study 2  0.10 0.12
-#> 3   Study 3  0.70 0.24
-#> 4   Study 4  0.20 0.10
-#> 5   Study 5  0.80 0.28
-#> 6   Study 6  0.15 0.15
-#> 7   Study 7 -0.05 0.20
-#> 8   Study 8  0.50 0.11
-#> 9   Study 9  0.00 0.22
-#> 10 Study 10  0.60 0.16
-```
-
-Now weight all ten trials that way, combine them into the fixed-effect pooled estimate, and compute Q, the weighted spread around that estimate.
+Start by recalling Cochran's `Q` test from Lesson 2 using fixed-effect weights `w = 1 / se^2`. In `pchisq()`, setting `lower.tail = FALSE` returns the upper-tail probability: the chance of seeing a `Q` this large or larger if every city truly shared the exact same effect.
 
 ```r
-# Compute the fixed-effect pooled estimate, then Q, the weighted spread around it
-w_fe <- 1 / se^2
-g_fe <- sum(w_fe * g) / sum(w_fe)
-df <- length(g) - 1
-Q <- sum(w_fe * (g - g_fe)^2)
-
-round(c(g_fe = g_fe, df = df, Q = Q), 2)
-#>  g_fe    df     Q 
-#>  0.31  9.00 24.38 
+# Compute the fixed-effect pooled mean, Cochran's Q, and its p-value
+yi <- c(3.4, 5.8, 3.9, 8.6, 6.1, 10.4, 8.5, 13.8, 10.9, 16.5, 13.9, 19.1)
+se <- c(1.5, 1.9, 1.0, 1.6, 1.1, 1.2, 0.9, 1.0, 1.4, 0.9, 1.8, 1.1)
+k <- length(yi)
+w <- 1 / se^2
+mu_fe <- sum(w * yi) / sum(w)
+Q <- sum(w * (yi - mu_fe)^2)
+p_Q <- pchisq(Q, df = k - 1, lower.tail = FALSE)
+round(c(mu_fe = mu_fe, Q = Q, df = k - 1), 2)
+#>  mu_fe      Q     df 
+#>  10.63 214.41  11.00
+signif(p_Q, 3)
+#> [1] 7.53e-40
 ```
 
-g_fe, the fixed-effect pooled estimate, comes out to 0.31. Q comes out to 24.38, on df = 9 degrees of freedom, one less than the number of trials. If all ten trials shared one true effect, Q would land close to df, because the only thing spreading the trials apart would be the ordinary sampling noise every trial carries. Our Q of 24.38 sits far above 9, so the ten trials spread out more than sampling noise alone explains.
-
-The DerSimonian-Laird formula turns the excess of Q over df into tau-squared. You take Q minus df and divide by C, a scaling constant built from the fixed-effect weights. Then you floor the result at 0, so tau-squared can never come out negative.
-
-```r
-# Turn the excess in Q into tau-squared, the between-study variance
-C <- sum(w_fe) - sum(w_fe^2) / sum(w_fe)
-tau2 <- max(0, (Q - df) / C)
-
-round(c(C = C, tau2 = tau2), 2)
-#>      C   tau2 
-#> 379.78   0.04 
-```
-
-Tau-squared comes out to 0.04. This is the between-study variance behind the excess of Q over df. It is an absolute amount, measured in units of g squared.
-
-=== step === concept
-## I-squared: the proportion of the spread that is not noise
-
-Tau-squared tells you how big the between-study variance is, in absolute units. But absolute units are awkward to compare across different sets of studies, because g squared does not mean the same thing when the underlying effects run bigger or smaller. I-squared answers a different question: what share of the ten trials' total spread is real disagreement rather than sampling noise.
-
-The formula reuses Q and df: I-squared equals 100 times Q minus df, divided by Q.
-
-```r
-# Compute I-squared from Q and df: the share of the spread that is not noise
-I2 <- 100 * (Q - df) / Q
-round(I2, 1)
-#> [1] 63.1
-```
-
-I-squared comes out to 63.1%. Read it as a share: 63.1% of the ten trials' total spread around the pooled estimate is real between-study difference, and the remaining 36.9% is the ordinary noise any ten trials would show even if they all shared one true effect. Like tau-squared, I-squared floors at 0% whenever Q sits at or below df, since a Q that small has nothing left over for heterogeneity to explain.
-
-=== step === concept
-## Same closeness, a bigger I-squared: a second set of studies
-
-I-squared is a proportion, not an amount. A second set of studies shows you what follows from that. Take four hypothetical trials of the same kind of comparison. Each trial ran on a sample so large that its standard error is just 0.01, far tighter than the standard error of any of the ten mindfulness trials. Their reported g's are 0.30, 0.32, 0.34 and 0.36, so no two of them differ by more than 0.06.
-
-```r
-# Pool a second, far more precise set of four trials, and quantify their heterogeneity
-g2 <- c(0.30, 0.32, 0.34, 0.36)
-se2 <- c(0.01, 0.01, 0.01, 0.01)
-w_fe2 <- 1 / se2^2
-g_fe2 <- sum(w_fe2 * g2) / sum(w_fe2)
-df2 <- length(g2) - 1
-Q2 <- sum(w_fe2 * (g2 - g_fe2)^2)
-C2 <- sum(w_fe2) - sum(w_fe2^2) / sum(w_fe2)
-tau2_2 <- max(0, (Q2 - df2) / C2)
-I2_2 <- 100 * (Q2 - df2) / Q2
-
-round(c(g_fe2 = g_fe2, Q2 = Q2, df2 = df2), 2)
-#> g_fe2    Q2   df2 
-#>  0.33 20.00  3.00 
-round(tau2_2, 4)
-#> [1] 6e-04
-round(I2_2, 1)
-#> [1] 85
-```
-
-R prints tau-squared2 as 6e-04, its shorthand for 0.0006. That is tiny, well under a fiftieth of the 0.04 tau-squared from the ten mindfulness trials, so the true effects of these four trials sit almost exactly on top of each other. Yet I-squared2 comes out to 85%, bigger than the 63.1% for the ten mindfulness trials, even though these four trials disagree far less in absolute terms.
-
-The reason is the denominator. I-squared is Q's excess over df, divided by Q itself, and Q here is small only because every se is tiny: a sampling noise this small leaves almost no room in Q for anything but heterogeneity, so even a microscopic tau-squared ends up as most of the total. Tau-squared and I-squared answer different questions, and a bigger I-squared on its own never tells you that tau-squared is bigger.
-
-=== step === widget
-## Comparing the two sets side by side
-
-Put the two I-squared numbers side by side to see the reversal.
-
-::widget chart-plotter {"data": [{"x": "Ten mindfulness trials", "y": 63.1}, {"x": "Four precise trials", "y": 85}], "geoms": ["bar", "point"], "x": "set of studies", "y": "I-squared (percent)"}
-
-The ten mindfulness trials have the bigger tau-squared, 0.04 against 0.0006, but the shorter bar. The four precise trials have almost no between-study variance, but the taller bar. Neither number is wrong, because the two measure different things: tau-squared is an amount and I-squared is a share.
-
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- A bigger I-squared always means a bigger tau-squared. ::no
-- The ten mindfulness trials carry the bigger absolute between-study variance, tau-squared = 0.04 against 0.0006, but the smaller proportional share, I-squared = 63.1% against 85%. ::ok Right. Tau-squared and I-squared can move in opposite directions. Tau-squared measures an amount, while I-squared measures a share of a total, and that total is different in each set.
-- The four precise trials actually disagree more with each other, in absolute terms, than the ten mindfulness trials do. ::no Not quite. The four precise trials have the tiny tau-squared, 0.0006, so their true effects sit almost exactly on top of each other. Their bigger I-squared only says that this tiny disagreement still makes up most of their total spread, because their sampling noise is even tinier.
-
-=== step === widget
-## Fitting the meta-regression line by hand
-
-Quantifying heterogeneity is only half the job. In the other half, you ask whether something about the trials explains part of why they disagree. Here, each trial also reports one study-level fact: the total hours of training that its version of the program delivered.
-
-Plot each trial's effect against the hours of training it delivered, and check how closely the two move together.
-
-```r
-# Plot each trial's effect size against the hours of training it delivered
-hours <- c(10, 5, 14, 6, 16, 5, 4, 9, 13, 11)
-plot(hours, g, pch = 19, xlab = "Hours of training delivered", ylab = "Hedges' g")
-round(cor(hours, g), 2)
-#> [1] 0.72
-```
-
-A correlation of 0.72 is a fairly strong positive relationship: trials that delivered more hours of training tended to report a bigger effect. A meta-regression puts an exact line through that relationship.
-
-::widget ols-fit {"points": [{"x": 10, "y": 0.55}, {"x": 5, "y": 0.1}, {"x": 14, "y": 0.7}, {"x": 6, "y": 0.2}, {"x": 16, "y": 0.8}, {"x": 5, "y": 0.15}, {"x": 4, "y": -0.05}, {"x": 9, "y": 0.5}, {"x": 13, "y": 0}, {"x": 11, "y": 0.6}]}
-
-In the widget, x is hours of training and y is Hedges' g, with the points in the same order as the ten trials in your table. Snap the line to least squares, and it settles on a slope near 0.053 and an intercept near -0.135. So every extra hour of training delivered goes with about 0.053 more of a standardized effect.
-
-That line treats every trial equally, but some trials measured their effect far more precisely than others. Tau-squared, which you already computed by hand, tells you how to correct for that. You weight each trial by w_re, which is 1 divided by the sum of se squared and tau-squared.
-
-Refit the same line with those weights.
-
-```r
-# Refit the meta-regression line, weighting each trial by precision
-w_re <- 1 / (se^2 + tau2)
-fit_re <- lm(g ~ hours, weights = w_re)
-round(coef(fit_re), 3)
-#> (Intercept)       hours 
-#>      -0.125       0.053 
-```
-
-The weighted line comes out at slope 0.053 and intercept -0.125, almost the same line as before. Weighting by precision barely moved this slope, but weighting is still the correct way to fit the line. An unweighted fit would let an imprecise trial pull on the line just as hard as a precise one.
-
-=== step === concept
-## The aggregation trap, and the one-covariate limit
-::prose-only naming the ecological-fallacy limit on the regression, and the limit on how many covariates ten trials can support
-
-That slope, near 0.053 per hour, describes trials, not nurses. Across the ten trials, the ones that delivered more total hours of training tended to report a bigger average effect. The slope says nothing about whether one particular nurse, given more hours of training than colleagues, would burn out any less.
-
-Look at how hours of training was recorded. Each trial recorded it once, as a single total for everyone that trial treated, never nurse by nurse. A relationship that holds at the level of trials does not automatically hold for the individual people inside them. Assuming it does is called the ecological fallacy: you read a group-level pattern as if it were a fact about each member of the group.
-
-The number of trials sets a second limit. Ten trials feeding one slope already asks a lot of the data. A commonly cited rule of thumb wants about ten studies for every covariate a meta-regression carries. If you added a second covariate to these ten trials, you would stretch that limit past what the data can responsibly support, and the fitted line would start reflecting coincidence as much as any real relationship.
+The fixed-effect average is **10.63%** heating savings. With `k = 12` cities, `df = 11`, yet `Q = 214.41` produces a p-value of `7.53e-40` - astronomically tiny. Chance noise alone cannot explain why these twelve cities sit so far apart.
 
 === step === quiz
-## Reading a meta-regression slope responsibly
+## What Does Q = 214 Tell Us?
 
-The weighted meta-regression's slope came out positive, near 0.053 per hour of training delivered. Which conclusion can that slope responsibly support?
+If all twelve cities truly shared one identical thermostat effect, `Q` would follow a chi-square distribution with mean `df = k - 1`.
 
-::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
-- A single nurse who personally receives more hours of training benefits more from the program than a nurse who receives fewer. ::no
-- The ten trials no longer disagree with each other at all, once hours of training is taken into account. ::no Neither option holds up. The slope describes trials, not nurses. Each trial recorded hours of training once, never nurse by nurse, so the slope cannot say what happens to any one nurse who gets more training. And the ten trials still disagree by exactly as much as before: the slope explains part of why they disagree, but it does not erase the disagreement.
-- Across the ten trials, the ones that delivered more total hours of training tended to report a bigger average effect; the slope says nothing about any one nurse's own response. ::ok Right. The slope is a study-level fact: it describes how the trials' average effects moved with their average dose, and no more than that.
+::predict {"correct":2, "gate":true, "code":"expected_Q <- k - 1  # 11\nQ                    # 214.41", "ok":"Exactly right. Q sits nearly 20 times higher than the 11 expected from sampling noise alone, so true city-to-city effects differ strongly.", "no":"Compare observed Q = 214.41 against the 11 expected if every city shared one true effect."}
+- Random sampling noise easily explains a gap this size.
+- True thermostat savings almost certainly differ across the twelve cities.
+- The fixed-effect mean of 10.63% applies safely to every individual city.
+::hint A chi-square distribution with df = 11 has an expected value of 11.
+::hint When Q is far bigger than df, observed spread exceeds what within-city standard errors can create.
+
+=== step === concept
+## From Q to I-Squared
+
+Q = 214.41 proves cities disagree beyond chance, yet Q alone does not tell us what share of total observed variation sits above chance noise. Try a tiny 4-city toy example first. With `k = 4` cities, random noise alone contributes about `k - 1 = 3` to `Q`.
+
+- If `Q = 12`, the excess above noise is `12 - 3 = 9`. As a share of total `Q`, that is `9 / 12 = 0.75`, or **75%**.
+- If `Q = 2`, the raw difference `2 - 3 = -1` is negative. Clamping at `0` prevents reporting a nonsensical negative percentage, so the share is **0%**.
+
+That clamped excess proportion is **I-squared** (`I2`):
+
+`I2 = max(0, (Q - (k - 1)) / Q) * 100`
+
+Think of `I2` as the percentage of total observed variation across study estimates that comes from real differences rather than chance noise. Analysts often mention rough benchmarks (25% low, 50% moderate, 75% or more high), though those labels come with a major catch you will see next.
+
+```r
+# Compute I-squared for the twelve smart-thermostat trials
+yi <- c(3.4, 5.8, 3.9, 8.6, 6.1, 10.4, 8.5, 13.8, 10.9, 16.5, 13.9, 19.1)
+se <- c(1.5, 1.9, 1.0, 1.6, 1.1, 1.2, 0.9, 1.0, 1.4, 0.9, 1.8, 1.1)
+k <- length(yi)
+w <- 1 / se^2
+mu_fe <- sum(w * yi) / sum(w)
+Q <- sum(w * (yi - mu_fe)^2)
+I2 <- max(0, (Q - (k - 1)) / Q) * 100
+c(I2_pct = round(I2, 1))
+#> I2_pct 
+#>   94.9
+```
+
+Here `I2 = 94.9%`. Nearly 95% of the observed variability across these twelve city estimates sits above what within-city sampling error alone can explain.
+
+=== step === quiz
+## Quick Check: Compute I-Squared
+
+Suppose another energy agency pools **5 city trials** (`df = 4`) and gets **Q = 20**. What is its `I2` percentage?
+
+::slider-guess {"gate":true, "min":0, "max":100, "step":1, "start":50, "answer":80, "tol":3, "label":"I2 percentage", "unit":"%", "ok":"Nice work. (20 - 4) / 20 = 16 / 20 = 0.80, so I2 = 80%.", "no":"Subtract expected noise (df = 4) from Q = 20, divide by Q = 20, and multiply by 100."}
+::hint Start with the excess Q above chance: 20 minus 4.
+::hint Divide that excess by total Q (20) to get a percentage.
+
+=== step === concept
+## The I-Squared Trap
+
+It is tempting to read `I2 = 94.9%` as "effects differ wildly." That can be a mistake, because `I2` is a **proportion**, not an absolute spread.
+
+Imagine three separate sets of 12 trials where the true between-city standard deviation is identical in all three: **tau = 2.0 pp** (percentage points of heating savings). Only the trial sample sizes change, shrinking each city's standard error `se`:
+
+- **Small pilots (se = 2.0 pp):** noise variance `se^2 = 4.00` equals true variance `tau^2 = 4.00`. Expected `Q = 22`, so **I2 = 50.0%**.
+- **Medium trials (se = 0.5 pp):** noise variance drops to `se^2 = 0.25`. Expected `Q = 187`, so **I2 = 94.1%**.
+- **Large trials (se = 0.2 pp):** noise variance collapses to `se^2 = 0.04`. Expected `Q = 1,111`, so **I2 = 99.0%**, even though true city-to-city spread never moved by a single decimal!
+
+Watch the emerald true-variance slice crowd out the amber noise slice as se shrinks from 2.0 to 0.2 pp while tau stays fixed at 2.0 pp.
+
+<img src="www/lesson-diagrams/Heterogeneity-and-What-Explains-It/i2-inflation.svg" alt="Three 100 percent stacked bars showing I-squared jumping from 50.0 percent to 94.1 percent to 99.0 percent as se shrinks from 2.0 to 0.5 to 0.2 while tau stays fixed at 2.0 percentage points" class="lesson-diagram">
+
+=== step === concept
+## Why Shrinking se Inflates Q
+
+When every trial shares the same `se`, each city's total observed variance is `se^2 + tau^2`, which is `(1 + tau^2 / se^2)` times the noise variance `se^2`. Because noise alone contributes `k - 1 = 11` to `Q`, expected `Q` scales up from `11` by that exact factor: `exp_Q = (k - 1) * (1 + tau^2 / se^2)`.
+
+```r
+# Show how shrinking se drives I-squared toward 100% at fixed tau = 2.0 pp
+k <- 12
+tau <- 2.0
+se_grid <- c(2.0, 0.5, 0.2)
+exp_Q <- (k - 1) * (1 + tau^2 / se_grid^2)
+i2_pct <- (exp_Q - (k - 1)) / exp_Q * 100
+data.frame(se = se_grid, expected_Q = exp_Q, I2_pct = round(i2_pct, 1))
+#>    se expected_Q I2_pct
+#> 1 2.0         22   50.0
+#> 2 0.5        187   94.1
+#> 3 0.2       1111   99.0
+```
+
+Read those three rows as `se` shrinks while `tau` stays fixed at `2.0 pp`:
+
+- At `se = 2.0`, `tau^2 / se^2 = 1`, so `expected_Q = 11 * 2 = 22` and **I2_pct = 50.0%**.
+- At `se = 0.5`, `tau^2 / se^2 = 16`, so `expected_Q = 11 * 17 = 187` and **I2_pct = 94.1%**.
+- At `se = 0.2`, `tau^2 / se^2 = 100`, so `expected_Q = 11 * 101 = 1111` and **I2_pct = 99.0%**.
+
+When studies are very large, even a trivial real difference (say `tau = 0.3` pp) can push `I2` past `90%`. Never report `I2` alone.
+
+=== step === concept
+## Measuring True Spread with tau
+
+To measure how far true city effects actually sit from one another, return to `tau2` from Lesson 2's DerSimonian-Laird estimator:
+
+- Scaling factor: `C = sum(w) - sum(w^2) / sum(w)`
+- Between-study variance: `tau2 = max(0, (Q - (k - 1)) / C)`
+
+Because `tau2` is in **squared** percentage points, taking its square root gives **tau = sqrt(tau2)** - the estimated standard deviation of true city effects, directly in plain **percentage points** of heating savings.
+
+```r
+# Compute tau2, tau, and the random-effects pooled estimate with its 95% CI
+yi <- c(3.4, 5.8, 3.9, 8.6, 6.1, 10.4, 8.5, 13.8, 10.9, 16.5, 13.9, 19.1)
+se <- c(1.5, 1.9, 1.0, 1.6, 1.1, 1.2, 0.9, 1.0, 1.4, 0.9, 1.8, 1.1)
+k <- length(yi)
+w <- 1 / se^2
+mu_fe <- sum(w * yi) / sum(w)
+Q <- sum(w * (yi - mu_fe)^2)
+C <- sum(w) - sum(w^2) / sum(w)
+tau2 <- max(0, (Q - (k - 1)) / C)
+tau <- sqrt(tau2)
+w_re <- 1 / (se^2 + tau2)
+mu_re <- sum(w_re * yi) / sum(w_re)
+se_re <- sqrt(1 / sum(w_re))
+round(c(tau2 = tau2, tau = tau, mu_re = mu_re, ci_lo = mu_re - 1.96 * se_re, ci_hi = mu_re + 1.96 * se_re), 2)
+#>  tau2   tau mu_re ci_lo ci_hi 
+#> 25.85  5.08 10.11  7.14 13.08
+```
+
+Read those five numbers on the heating-bill scale:
+
+- `tau2 = 25.85` is the squared between-city variance; taking `sqrt()` gives **tau = 5.08 percentage points** of real city-to-city spread (roughly half as big as the mean itself!).
+- The random-effects average is **mu_re = 10.11%**, with a 95% confidence interval from **7.14% to 13.08%**.
+
+=== step === quiz
+## Spotting True Claims About I-Squared and tau
+
+Select **every** statement below that is statistically true.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Spot on. I-squared rises whenever study standard errors shrink at a fixed tau, while tau stays directly on the original effect-size scale.", "no":"Remember: I-squared is a proportion (true spread vs total spread), whereas tau is the absolute between-study standard deviation in the same units as yi."}
+- Making every study sample 10 times larger raises I-squared even if true spread (tau) stays unchanged.
+- An I-squared of 94.9% means city effects differ by about 94.9 percentage points from each other.
+- tau has the exact same units as the study effect size yi (here, percentage points of heating savings).
+- Doubling each city's sample size cuts true between-city spread (tau) in half.
+::hint Check whether each quantity measures a unitless percentage share or an absolute spread in percentage points.
+::hint Study sample size shrinks sampling error (se), not the underlying real differences between cities.
+
+=== step === concept
+## Confidence Interval vs Prediction Interval
+
+Look back at that 95% confidence interval: **7.14% to 13.08%**. If a 13th city installs free smart thermostats next winter, should its director expect savings inside `7%` to `13%`?
+
+No. That CI only brackets uncertainty in the **average** effect across cities. A **95% prediction interval (PI)** asks a harder, practical question: where might a *single new city's true effect* plausibly land?
+
+To answer that, combine uncertainty in the estimated mean (`se_re^2`) with real city-to-city spread around that mean (`tau2`) to get total predictive variance `tau2 + se_re^2`, take its square root `sqrt(tau2 + se_re^2)`, and multiply by a `t` critical value via `qt(0.975, df = k - 2)` (2.5% in each tail).
+
+That `t` multiplier is slightly wider than `1.96` because estimating both the average effect and `tau2` from only `k = 12` cities costs 2 degrees of freedom.
+
+```r
+# Compare the 95% confidence interval (mean) with the 95% prediction interval (new city)
+yi <- c(3.4, 5.8, 3.9, 8.6, 6.1, 10.4, 8.5, 13.8, 10.9, 16.5, 13.9, 19.1)
+se <- c(1.5, 1.9, 1.0, 1.6, 1.1, 1.2, 0.9, 1.0, 1.4, 0.9, 1.8, 1.1)
+k <- length(yi)
+w <- 1 / se^2
+mu_fe <- sum(w * yi) / sum(w)
+Q <- sum(w * (yi - mu_fe)^2)
+C <- sum(w) - sum(w^2) / sum(w)
+tau2 <- max(0, (Q - (k - 1)) / C)
+w_re <- 1 / (se^2 + tau2)
+mu_re <- sum(w_re * yi) / sum(w_re)
+se_re <- sqrt(1 / sum(w_re))
+t_crit <- qt(0.975, df = k - 2)
+pi_hw <- t_crit * sqrt(tau2 + se_re^2)
+round(c(t_crit = t_crit, ci_lo = mu_re - 1.96 * se_re, ci_hi = mu_re + 1.96 * se_re, pi_lo = mu_re - pi_hw, pi_hi = mu_re + pi_hw), 2)
+#> t_crit  ci_lo  ci_hi  pi_lo  pi_hi 
+#>   2.23   7.14  13.08  -1.71  21.93
+```
+
+| Interval | Question answered | Spread term | Multiplier | 12-city result |
+|---|---|---|---|---|
+| 95% CI | Where does the pooled average sit? | `se_re` | `1.96` | `7.14%` to `13.08%` |
+| 95% PI | Where could a new city's true effect land? | `sqrt(tau2 + se_re^2)` | `t_crit = 2.23` (`df = 10`) | `-1.71%` to `21.93%` |
+
+The prediction interval is nearly **four times wider** than the confidence interval and even crosses zero (`-1.71%`). Rolling out this rebate blindly to a new city could deliver a huge win or no savings at all.
 
 === step === tryit
-## Your turn: quantify heterogeneity in five more mindfulness-program trials
+## Practice: Compute I-Squared and the 95% PI
 
-Five more mindfulness-program trials report their g's, and this time all five share the same standard error, 0.20. Quantify their heterogeneity the same way: Q, tau-squared and I-squared.
+Fill in the two `____` blanks below to compute `I2` (clamped at 0, scaled to 0 - 100%) and `pi_hw` (the half-width of the 95% prediction interval using `qt()` with `df = k - 2`).
 
 ```r
-# Five more mindfulness-program trials, each with the same standard error
-g3 <- c(0.10, 0.30, 0.50, 0.20, 0.40)
-se3 <- c(0.20, 0.20, 0.20, 0.20, 0.20)
+# Compute I2 and the 95% prediction interval half-width for the 12 cities
+yi <- c(3.4, 5.8, 3.9, 8.6, 6.1, 10.4, 8.5, 13.8, 10.9, 16.5, 13.9, 19.1)
+se <- c(1.5, 1.9, 1.0, 1.6, 1.1, 1.2, 0.9, 1.0, 1.4, 0.9, 1.8, 1.1)
+k <- length(yi)
+w <- 1 / se^2
+mu_fe <- sum(w * yi) / sum(w)
+Q <- sum(w * (yi - mu_fe)^2)
+C <- sum(w) - sum(w^2) / sum(w)
+tau2 <- max(0, (Q - (k - 1)) / C)
+w_re <- 1 / (se^2 + tau2)
+mu_re <- sum(w_re * yi) / sum(w_re)
+se_re <- sqrt(1 / sum(w_re))
 
-# Compute the fixed-effect weights and pooled mean, the same way w_fe and g_fe were built
-# w_fe3 <- 1 / se3^2
-# g_fe3 <- sum(w_fe3 * g3) / sum(w_fe3)
+I2 <- ____
+pi_hw <- ____
 
-# Compute Q3 on df3 = length(g3) - 1 degrees of freedom, the same way Q was built
-# df3 <- length(g3) - 1
-# Q3 <- sum(w_fe3 * (g3 - g_fe3)^2)
-
-# Compute C3, then tau-squared3 floored at 0, the same way tau2 was built
-# C3 <- sum(w_fe3) - sum(w_fe3^2) / sum(w_fe3)
-# tau2_3 <- max(0, (Q3 - df3) / C3)
-
-# Compute I-squared3, floored at 0 whenever Q3 sits at or below df3
-# I2_3 <- max(0, 100 * (Q3 - df3) / Q3)
-
-# Print Q3, df3, tau2_3 and I2_3, rounded to 2 decimals
-# round(c(Q3 = Q3, df3 = df3, tau2_3 = tau2_3, I2_3 = I2_3), 2)
-# Press Check when you have it.
+round(c(I2 = I2, pi_lo = mu_re - pi_hw, pi_hi = mu_re + pi_hw), 2)
 ```
-::check {"regex": "(?=[\\s\\S]*2\\.5(?![1-9]))(?=[\\s\\S]*0\\.0(?![1-9]))[\\s\\S]*", "gate": true, "difficulty": "beginner", "ok": "Right: Q3 comes out to 2.5 on df3 = 4 degrees of freedom. Since Q3 sits below df3, both tau-squared3 and I-squared3 floor at 0: these five trials show no detectable between-study variance beyond sampling noise.", "no": "Reuse the same four formulas from the ten-study set: w_fe3 <- 1 / se3^2, then g_fe3 <- sum(w_fe3 * g3) / sum(w_fe3), then Q3 <- sum(w_fe3 * (g3 - g_fe3)^2) on df3 <- length(g3) - 1, then tau2_3 <- max(0, (Q3 - df3) / C3) and I2_3 <- max(0, 100 * (Q3 - df3) / Q3)."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(I2|pi_hw)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*I2[ \\t]*(?:<-|=)[ \\t]*(?=[^#\\n;]*(?:\\*[ \\t]*100(?:\\.0*)?\\b|\\b100(?:\\.0*)?[ \\t]*\\*))(?!(?:[^#\\n;]*\\b100(?:\\.0*)?\\b){2})(?:(?:base::)?(?:unname|as\\.numeric)[(][ \\t]*(?:100(?:\\.0*)?[ \\t]*\\*[ \\t]*)?(?:base::)?p?max[(][ \\t]*(?:0(?:\\.0*)?[ \\t]*,[ \\t]*(?:(?:100(?:\\.0*)?[ \\t]*\\*[ \\t]*)?(?:[(][ \\t]*[(][ \\t]*Q[ \\t]*-[ \\t]*(?:(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)|k[ \\t]*\\+[ \\t]*1)[ \\t]*[)][ \\t]*/[ \\t]*Q[ \\t]*[)]|[(][ \\t]*Q[ \\t]*-[ \\t]*(?:(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)|k[ \\t]*\\+[ \\t]*1)[ \\t]*[)][ \\t]*/[ \\t]*Q)(?:[ \\t]*\\*[ \\t]*100(?:\\.0*)?)?|100(?:\\.0*)?[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*(?:[(][ \\t]*(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q[ \\t]*[)]|(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q)[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*(?:[(][ \\t]*(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q[ \\t]*[)]|(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q)[ \\t]*[)][ \\t]*\\*[ \\t]*100(?:\\.0*)?|[(][ \\t]*1[ \\t]*-[ \\t]*(?:[(][ \\t]*(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q[ \\t]*[)]|(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q)[ \\t]*[)]|1[ \\t]*-[ \\t]*(?:[(][ \\t]*(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q[ \\t]*[)]|(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q))|(?:(?:100(?:\\.0*)?[ \\t]*\\*[ \\t]*)?(?:[(][ \\t]*[(][ \\t]*Q[ \\t]*-[ \\t]*(?:(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)|k[ \\t]*\\+[ \\t]*1)[ \\t]*[)][ \\t]*/[ \\t]*Q[ \\t]*[)]|[(][ \\t]*Q[ \\t]*-[ \\t]*(?:(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)|k[ \\t]*\\+[ \\t]*1)[ \\t]*[)][ \\t]*/[ \\t]*Q)(?:[ \\t]*\\*[ \\t]*100(?:\\.0*)?)?|100(?:\\.0*)?[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*(?:[(][ \\t]*(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q[ \\t]*[)]|(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q)[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*(?:[(][ \\t]*(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q[ \\t]*[)]|(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q)[ \\t]*[)][ \\t]*\\*[ \\t]*100(?:\\.0*)?|[(][ \\t]*1[ \\t]*-[ \\t]*(?:[(][ \\t]*(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q[ \\t]*[)]|(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q)[ \\t]*[)]|1[ \\t]*-[ \\t]*(?:[(][ \\t]*(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q[ \\t]*[)]|(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q))[ \\t]*,[ \\t]*0(?:\\.0*)?)[ \\t]*[)](?:[ \\t]*\\*[ \\t]*100(?:\\.0*)?)?[ \\t]*[)]|(?:100(?:\\.0*)?[ \\t]*\\*[ \\t]*)?(?:base::)?p?max[(][ \\t]*(?:0(?:\\.0*)?[ \\t]*,[ \\t]*(?:(?:100(?:\\.0*)?[ \\t]*\\*[ \\t]*)?(?:[(][ \\t]*[(][ \\t]*Q[ \\t]*-[ \\t]*(?:(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)|k[ \\t]*\\+[ \\t]*1)[ \\t]*[)][ \\t]*/[ \\t]*Q[ \\t]*[)]|[(][ \\t]*Q[ \\t]*-[ \\t]*(?:(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)|k[ \\t]*\\+[ \\t]*1)[ \\t]*[)][ \\t]*/[ \\t]*Q)(?:[ \\t]*\\*[ \\t]*100(?:\\.0*)?)?|100(?:\\.0*)?[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*(?:[(][ \\t]*(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q[ \\t]*[)]|(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q)[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*(?:[(][ \\t]*(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q[ \\t]*[)]|(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q)[ \\t]*[)][ \\t]*\\*[ \\t]*100(?:\\.0*)?|[(][ \\t]*1[ \\t]*-[ \\t]*(?:[(][ \\t]*(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q[ \\t]*[)]|(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q)[ \\t]*[)]|1[ \\t]*-[ \\t]*(?:[(][ \\t]*(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q[ \\t]*[)]|(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q))|(?:(?:100(?:\\.0*)?[ \\t]*\\*[ \\t]*)?(?:[(][ \\t]*[(][ \\t]*Q[ \\t]*-[ \\t]*(?:(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)|k[ \\t]*\\+[ \\t]*1)[ \\t]*[)][ \\t]*/[ \\t]*Q[ \\t]*[)]|[(][ \\t]*Q[ \\t]*-[ \\t]*(?:(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)|k[ \\t]*\\+[ \\t]*1)[ \\t]*[)][ \\t]*/[ \\t]*Q)(?:[ \\t]*\\*[ \\t]*100(?:\\.0*)?)?|100(?:\\.0*)?[ \\t]*\\*[ \\t]*[(][ \\t]*1[ \\t]*-[ \\t]*(?:[(][ \\t]*(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q[ \\t]*[)]|(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q)[ \\t]*[)]|[(][ \\t]*1[ \\t]*-[ \\t]*(?:[(][ \\t]*(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q[ \\t]*[)]|(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q)[ \\t]*[)][ \\t]*\\*[ \\t]*100(?:\\.0*)?|[(][ \\t]*1[ \\t]*-[ \\t]*(?:[(][ \\t]*(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q[ \\t]*[)]|(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q)[ \\t]*[)]|1[ \\t]*-[ \\t]*(?:[(][ \\t]*(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q[ \\t]*[)]|(?:[(][ \\t]*k[ \\t]*-[ \\t]*1[ \\t]*[)]|11)[ \\t]*/[ \\t]*Q))[ \\t]*,[ \\t]*0(?:\\.0*)?)[ \\t]*[)](?:[ \\t]*\\*[ \\t]*100(?:\\.0*)?)?)[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*pi_hw[ \\t]*(?:<-|=)[ \\t]*(?:(?:stats::)?qt[(][ \\t]*(?:(?:p[ \\t]*=[ \\t]*)?0?\\.975[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:[(][ \\t]*(?:k[ \\t]*-[ \\t]*2|10)[ \\t]*[)]|k[ \\t]*-[ \\t]*2|10)|df[ \\t]*=[ \\t]*(?:[(][ \\t]*(?:k[ \\t]*-[ \\t]*2|10)[ \\t]*[)]|k[ \\t]*-[ \\t]*2|10)[ \\t]*,[ \\t]*p[ \\t]*=[ \\t]*0?\\.975)[ \\t]*[)][ \\t]*\\*[ \\t]*(?:(?:base::)?sqrt[(][ \\t]*(?:(?:tau2|tau[ \\t]*\\^[ \\t]*2|tau[ \\t]*\\*[ \\t]*tau)[ \\t]*\\+[ \\t]*(?:se_re[ \\t]*\\^[ \\t]*2|se_re[ \\t]*\\*[ \\t]*se_re)|(?:se_re[ \\t]*\\^[ \\t]*2|se_re[ \\t]*\\*[ \\t]*se_re)[ \\t]*\\+[ \\t]*(?:tau2|tau[ \\t]*\\^[ \\t]*2|tau[ \\t]*\\*[ \\t]*tau))[ \\t]*[)]|[(][ \\t]*(?:(?:tau2|tau[ \\t]*\\^[ \\t]*2|tau[ \\t]*\\*[ \\t]*tau)[ \\t]*\\+[ \\t]*(?:se_re[ \\t]*\\^[ \\t]*2|se_re[ \\t]*\\*[ \\t]*se_re)|(?:se_re[ \\t]*\\^[ \\t]*2|se_re[ \\t]*\\*[ \\t]*se_re)[ \\t]*\\+[ \\t]*(?:tau2|tau[ \\t]*\\^[ \\t]*2|tau[ \\t]*\\*[ \\t]*tau))[ \\t]*[)][ \\t]*\\^[ \\t]*(?:0?\\.5|[(][ \\t]*1[ \\t]*/[ \\t]*2[ \\t]*[)]))|(?:(?:base::)?sqrt[(][ \\t]*(?:(?:tau2|tau[ \\t]*\\^[ \\t]*2|tau[ \\t]*\\*[ \\t]*tau)[ \\t]*\\+[ \\t]*(?:se_re[ \\t]*\\^[ \\t]*2|se_re[ \\t]*\\*[ \\t]*se_re)|(?:se_re[ \\t]*\\^[ \\t]*2|se_re[ \\t]*\\*[ \\t]*se_re)[ \\t]*\\+[ \\t]*(?:tau2|tau[ \\t]*\\^[ \\t]*2|tau[ \\t]*\\*[ \\t]*tau))[ \\t]*[)]|[(][ \\t]*(?:(?:tau2|tau[ \\t]*\\^[ \\t]*2|tau[ \\t]*\\*[ \\t]*tau)[ \\t]*\\+[ \\t]*(?:se_re[ \\t]*\\^[ \\t]*2|se_re[ \\t]*\\*[ \\t]*se_re)|(?:se_re[ \\t]*\\^[ \\t]*2|se_re[ \\t]*\\*[ \\t]*se_re)[ \\t]*\\+[ \\t]*(?:tau2|tau[ \\t]*\\^[ \\t]*2|tau[ \\t]*\\*[ \\t]*tau))[ \\t]*[)][ \\t]*\\^[ \\t]*(?:0?\\.5|[(][ \\t]*1[ \\t]*/[ \\t]*2[ \\t]*[)]))[ \\t]*\\*[ \\t]*(?:stats::)?qt[(][ \\t]*(?:(?:p[ \\t]*=[ \\t]*)?0?\\.975[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:[(][ \\t]*(?:k[ \\t]*-[ \\t]*2|10)[ \\t]*[)]|k[ \\t]*-[ \\t]*2|10)|df[ \\t]*=[ \\t]*(?:[(][ \\t]*(?:k[ \\t]*-[ \\t]*2|10)[ \\t]*[)]|k[ \\t]*-[ \\t]*2|10)[ \\t]*,[ \\t]*p[ \\t]*=[ \\t]*0?\\.975)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?qt[(][ \\t]*(?:(?:p[ \\t]*=[ \\t]*)?0?\\.975[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:[(][ \\t]*(?:k[ \\t]*-[ \\t]*2|10)[ \\t]*[)]|k[ \\t]*-[ \\t]*2|10)|df[ \\t]*=[ \\t]*(?:[(][ \\t]*(?:k[ \\t]*-[ \\t]*2|10)[ \\t]*[)]|k[ \\t]*-[ \\t]*2|10)[ \\t]*,[ \\t]*p[ \\t]*=[ \\t]*0?\\.975)[ \\t]*[)])\\s*[)]|(?:(?:stats::)?qt[(][ \\t]*(?:(?:p[ \\t]*=[ \\t]*)?0?\\.975[ \\t]*,[ \\t]*(?:df[ \\t]*=[ \\t]*)?(?:[(][ \\t]*(?:k[ \\t]*-[ \\t]*2|10)[ \\t]*[)]|k[ \\t]*-[ \\t]*2|10)|df[ \\t]*=[ \\t]*(?:[(][ \\t]*(?:k[ \\t]*-[ \\t]*2|10)[ \\t]*[)]|k[ \\t]*-[ \\t]*2|10)[ \\t]*,[ \\t]*p[ \\t]*=[ \\t]*0?\\.975)[ \\t]*[)]))(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![ \\t]*;[ \\t]*\\2[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*\\2[ \\t]*(?:<-|=)(?![=]))(?:[ \\t]*;(?:[^#\\n]*;)?[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)pi_hw[ \\t]*(?:<-|=)[ \\t]*(?:\\2[ \\t]*\\*[ \\t]*(?:(?:base::)?sqrt[(][ \\t]*(?:(?:tau2|tau[ \\t]*\\^[ \\t]*2|tau[ \\t]*\\*[ \\t]*tau)[ \\t]*\\+[ \\t]*(?:se_re[ \\t]*\\^[ \\t]*2|se_re[ \\t]*\\*[ \\t]*se_re)|(?:se_re[ \\t]*\\^[ \\t]*2|se_re[ \\t]*\\*[ \\t]*se_re)[ \\t]*\\+[ \\t]*(?:tau2|tau[ \\t]*\\^[ \\t]*2|tau[ \\t]*\\*[ \\t]*tau))[ \\t]*[)]|[(][ \\t]*(?:(?:tau2|tau[ \\t]*\\^[ \\t]*2|tau[ \\t]*\\*[ \\t]*tau)[ \\t]*\\+[ \\t]*(?:se_re[ \\t]*\\^[ \\t]*2|se_re[ \\t]*\\*[ \\t]*se_re)|(?:se_re[ \\t]*\\^[ \\t]*2|se_re[ \\t]*\\*[ \\t]*se_re)[ \\t]*\\+[ \\t]*(?:tau2|tau[ \\t]*\\^[ \\t]*2|tau[ \\t]*\\*[ \\t]*tau))[ \\t]*[)][ \\t]*\\^[ \\t]*(?:0?\\.5|[(][ \\t]*1[ \\t]*/[ \\t]*2[ \\t]*[)]))|(?:(?:base::)?sqrt[(][ \\t]*(?:(?:tau2|tau[ \\t]*\\^[ \\t]*2|tau[ \\t]*\\*[ \\t]*tau)[ \\t]*\\+[ \\t]*(?:se_re[ \\t]*\\^[ \\t]*2|se_re[ \\t]*\\*[ \\t]*se_re)|(?:se_re[ \\t]*\\^[ \\t]*2|se_re[ \\t]*\\*[ \\t]*se_re)[ \\t]*\\+[ \\t]*(?:tau2|tau[ \\t]*\\^[ \\t]*2|tau[ \\t]*\\*[ \\t]*tau))[ \\t]*[)]|[(][ \\t]*(?:(?:tau2|tau[ \\t]*\\^[ \\t]*2|tau[ \\t]*\\*[ \\t]*tau)[ \\t]*\\+[ \\t]*(?:se_re[ \\t]*\\^[ \\t]*2|se_re[ \\t]*\\*[ \\t]*se_re)|(?:se_re[ \\t]*\\^[ \\t]*2|se_re[ \\t]*\\*[ \\t]*se_re)[ \\t]*\\+[ \\t]*(?:tau2|tau[ \\t]*\\^[ \\t]*2|tau[ \\t]*\\*[ \\t]*tau))[ \\t]*[)][ \\t]*\\^[ \\t]*(?:0?\\.5|[(][ \\t]*1[ \\t]*/[ \\t]*2[ \\t]*[)]))[ \\t]*\\*[ \\t]*\\2)[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))[\\s\\S]*$","gate":true,"ok":"Great job. You got I2 = 94.87% and a 95% prediction interval from -1.71% to 21.93%.","no":"Clamp the excess Q ratio at 0 and multiply by 100 for I2. For pi_hw, multiply qt(0.975, df = k - 2) by sqrt(tau2 + se_re^2)."}
+::hint Clamp the excess ratio at 0 with max(0, ...) and multiply by 100 once.
+::hint Remember to square se_re inside sqrt(tau2 + se_re^2) and use df = k - 2 inside qt(0.975, ...).
 ::solution
 ```r
-# Pool the five new trials and quantify their heterogeneity
-w_fe3 <- 1 / se3^2
-g_fe3 <- sum(w_fe3 * g3) / sum(w_fe3)
-df3 <- length(g3) - 1
-Q3 <- sum(w_fe3 * (g3 - g_fe3)^2)
-C3 <- sum(w_fe3) - sum(w_fe3^2) / sum(w_fe3)
-tau2_3 <- max(0, (Q3 - df3) / C3)
-I2_3 <- max(0, 100 * (Q3 - df3) / Q3)
+# Compute I2 and the 95% prediction interval half-width for the 12 cities
+yi <- c(3.4, 5.8, 3.9, 8.6, 6.1, 10.4, 8.5, 13.8, 10.9, 16.5, 13.9, 19.1)
+se <- c(1.5, 1.9, 1.0, 1.6, 1.1, 1.2, 0.9, 1.0, 1.4, 0.9, 1.8, 1.1)
+k <- length(yi)
+w <- 1 / se^2
+mu_fe <- sum(w * yi) / sum(w)
+Q <- sum(w * (yi - mu_fe)^2)
+C <- sum(w) - sum(w^2) / sum(w)
+tau2 <- max(0, (Q - (k - 1)) / C)
+w_re <- 1 / (se^2 + tau2)
+mu_re <- sum(w_re * yi) / sum(w_re)
+se_re <- sqrt(1 / sum(w_re))
 
-round(c(Q3 = Q3, df3 = df3, tau2_3 = tau2_3, I2_3 = I2_3), 2)
-#>     Q3    df3 tau2_3   I2_3 
-#>    2.5    4.0    0.0    0.0 
+I2 <- max(0, (Q - (k - 1)) / Q) * 100
+pi_hw <- qt(0.975, df = k - 2) * sqrt(tau2 + se_re^2)
+
+round(c(I2 = I2, pi_lo = mu_re - pi_hw, pi_hi = mu_re + pi_hw), 2)
+#>    I2 pi_lo pi_hi 
+#> 94.87 -1.71 21.93
 ```
 
-Q3 comes out to 2.5, below df3 = 4, so there is no excess left over for heterogeneity to explain. Both tau-squared3 and I-squared3 floor at exactly 0. These five trials disagree no more than sampling noise alone would produce.
+=== step === widget
+## Explore the Pattern Across Twelve Cities
+
+A prediction interval from `-1.71%` to `21.93%` means one flat average is too blunt to guide every city. Toggle between **point** and **bar** below to inspect whether each city's winter length (`cold_weeks`) lines up with its heating savings (`yi`, labeled `saving_pct` below).
+
+::widget chart-plotter {"data":[{"x":2,"y":3.4},{"x":3,"y":5.8},{"x":4,"y":3.9},{"x":5,"y":8.6},{"x":6,"y":6.1},{"x":7,"y":10.4},{"x":9,"y":8.5},{"x":10,"y":13.8},{"x":11,"y":10.9},{"x":13,"y":16.5},{"x":14,"y":13.9},{"x":16,"y":19.1}],"geoms":["point","bar"],"x":"cold_weeks","y":"saving_pct"}
+
+The scatter preview prints the simple unweighted correlation (`r = 0.93`), giving tiny noisy pilots the exact same vote as precise trials. Next, you will fit a weighted meta-regression that accounts for each city's `se`.
+
+=== step === concept
+## Fitting the Meta-Regression Line
+
+A **meta-regression** is weighted linear regression where each row is one study, the outcome is `yi`, and the predictor is a study-level feature called a **moderator** (here `cold_weeks`).
+
+First, fit the line with fixed-effect weights `w = 1 / se^2` because we do not yet know the leftover variance `tau2_res` around the tilted line. Calling `resid(fe_fit)` extracts each city's vertical distance from that line, so `QE = sum(w * resid(fe_fit)^2)` plays the exact same role `Q` played around the flat mean.
+
+```r
+# Fit fixed-effect weighted regression to measure residual QE
+cold_weeks <- c(2, 3, 4, 5, 6, 7, 9, 10, 11, 13, 14, 16)
+yi <- c(3.4, 5.8, 3.9, 8.6, 6.1, 10.4, 8.5, 13.8, 10.9, 16.5, 13.9, 19.1)
+se <- c(1.5, 1.9, 1.0, 1.6, 1.1, 1.2, 0.9, 1.0, 1.4, 0.9, 1.8, 1.1)
+k <- length(yi)
+w <- 1 / se^2
+fe_fit <- lm(yi ~ cold_weeks, weights = w)
+q_e <- sum(w * resid(fe_fit)^2)
+p_qe <- pchisq(q_e, df = k - 2, lower.tail = FALSE)
+c(QE = round(q_e, 2), df = k - 2, p_QE = round(p_qe, 4))
+#>     QE     df   p_QE 
+#> 24.670 10.000  0.006
+```
+
+Adding `cold_weeks` drops heterogeneity from `Q = 214.41` down to **QE = 24.67**, and fitting a slope plus an intercept uses 2 parameters so `df = k - 2 = 10`. Because QE = 24.67 still exceeds df = 10 (p_QE = 0.006, well below 0.05), the remaining scatter around the line is larger than sampling noise alone.
+
+=== step === quiz
+## Quick Check: Reading Residual QE
+
+After adding `cold_weeks` as a moderator, residual heterogeneity drops from `Q = 214.41` to `QE = 24.67` on `df = 10` (`p_QE = 0.006`). What does that tell us?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. QE dropped dramatically from 214.41 to 24.67, yet sitting well above df = 10 (p_QE = 0.006) shows genuine city-to-city scatter still remains.", "no":"Check both facts: QE fell sharply relative to Q = 214.41, and p_QE = 0.006 is still well below 0.05 for df = 10."}
+- Winter length explained every trace of real difference between cities, leaving only chance noise.
+- Winter length cut heterogeneity sharply, yet significant residual scatter still remains beyond sampling noise.
+- The slope for cold_weeks is not statistically meaningful because QE is smaller than Q.
+::hint Compare QE = 24.67 against expected chance noise df = 10, and check whether p_QE = 0.006 sits below 0.05.
+::hint A huge drop from 214.41 to 24.67 shows the moderator mattered, while p_QE < 0.05 says leftover true variation still exists.
+
+=== step === concept
+## Leverage and Residual Variance tau2_res
+
+To convert `QE` into leftover between-city variance (`tau2_res`), rewrite Lesson 2's scaling factor `C` so its leverage structure is plain to see:
+
+`C = sum(w) - sum(w^2) / sum(w) = sum(w * (1 - w / sum(w)))`
+
+For a fitted line, `hatvalues(fe_fit)` returns each city's **leverage** (`h`), measuring its share of pull on the line: outer cities like Bayport at 2 weeks (`h = 0.20`) or Frosthaven at 16 weeks (`h = 0.38`) pull the tilted line harder than central Hillcrest at 9 weeks (`h = 0.14`).
+
+Discounting each weight by `(1 - h)` gives the residual scaling constant `c_res = sum(w * (1 - h))`, and dividing excess `QE` by it yields:
+
+`tau2_res = max(0, (q_e - (k - 2)) / c_res)`
+
+```r
+# Compute leverage scaling constant c_res and leftover variance tau2_res
+cold_weeks <- c(2, 3, 4, 5, 6, 7, 9, 10, 11, 13, 14, 16)
+yi <- c(3.4, 5.8, 3.9, 8.6, 6.1, 10.4, 8.5, 13.8, 10.9, 16.5, 13.9, 19.1)
+se <- c(1.5, 1.9, 1.0, 1.6, 1.1, 1.2, 0.9, 1.0, 1.4, 0.9, 1.8, 1.1)
+k <- length(yi)
+w <- 1 / se^2
+fe_fit <- lm(yi ~ cold_weeks, weights = w)
+q_e <- sum(w * resid(fe_fit)^2)
+h <- hatvalues(fe_fit)
+c_res <- sum(w * (1 - h))
+tau2_res <- max(0, (q_e - (k - 2)) / c_res)
+round(c(c_res = c_res, tau2_res = tau2_res, tau_res = sqrt(tau2_res)), 2)
+#>    c_res tau2_res  tau_res 
+#>     7.10     2.07     1.44
+```
+
+With `c_res = 7.10`, leftover between-city variance drops from `25.85` down to **tau2_res = 2.07**. Taking its square root shrinks real city-to-city spread `tau` from **5.08 pp** down to **1.44 pp**.
+
+=== step === concept
+## Variance Explained: R-Squared vs Residual I2
+
+In the thermostat trials, true between-city variance `tau2` fell from `25.85` down to `2.07`. That leaves `2.07 / 25.85 = 8.0%` of the original true variance still unexplained, so **92.0%** of it vanished once `cold_weeks` entered the model.
+
+That share is meta-regression **R2**:
+
+`R2 = max(0, 1 - tau2_res / tau2) * 100`
+
+Here `max(0, ...)` clamps negative values to `0%` if a weak moderator nudges `tau2_res` slightly above `tau2`. You can also compute residual **I2_res** using the same `I2` formula with `QE` and `df = k - 2`: `I2_res = max(0, (q_e - (k - 2)) / q_e) * 100`.
+
+```r
+# Compute variance explained (R2) and residual I2
+cold_weeks <- c(2, 3, 4, 5, 6, 7, 9, 10, 11, 13, 14, 16)
+yi <- c(3.4, 5.8, 3.9, 8.6, 6.1, 10.4, 8.5, 13.8, 10.9, 16.5, 13.9, 19.1)
+se <- c(1.5, 1.9, 1.0, 1.6, 1.1, 1.2, 0.9, 1.0, 1.4, 0.9, 1.8, 1.1)
+k <- length(yi)
+w <- 1 / se^2
+Q <- sum(w * (yi - sum(w * yi) / sum(w))^2)
+tau2 <- max(0, (Q - (k - 1)) / (sum(w) - sum(w^2) / sum(w)))
+fe_fit <- lm(yi ~ cold_weeks, weights = w)
+q_e <- sum(w * resid(fe_fit)^2)
+c_res <- sum(w * (1 - hatvalues(fe_fit)))
+tau2_res <- max(0, (q_e - (k - 2)) / c_res)
+r2_pct <- max(0, 1 - tau2_res / tau2) * 100
+i2_res <- max(0, (q_e - (k - 2)) / q_e) * 100
+round(c(R2_pct = r2_pct, I2_res = i2_res), 2)
+#> R2_pct I2_res 
+#>  92.01  59.46
+```
+
+- **R2_pct = 92.01%**: winter length alone accounts for **92.0%** of the true between-city variance.
+- Yet residual `I2_res` is still **59.46%**, showing again why `I2` alone can sound alarming even after a moderator removes over nine-tenths of the true variance (`tau2`), cutting `tau` from **5.08 pp** down to **1.44 pp**.
+
+=== step === quiz
+## Read What R-Squared Really Measures
+
+Complete the sentence using the word bank.
+
+::fill-blank {"gate":true, "prompt":"Meta-regression R-squared compares ___ variance (tau2_res) to ___ variance (tau2). It measures true variance explained across studies, not across ___ households.", "blanks":["residual","original","individual"], "bank":["residual","original","individual","sampling","average"], "ok":"Exactly right. R-squared tracks how much true between-study variance (tau2) vanishes once the moderator is added.", "no":"Focus on the numerator and denominator of 1 - tau2_res / tau2, and remember each row is one city study."}
+::hint Match tau2_res to the leftover variance after fitting cold_weeks, and tau2 to the variance before fitting it.
+::hint A meta-regression never sees household-level rows inside each city.
+
+=== step === concept
+## Refitting With Mixed-Effects Weights
+
+Now refit the meta-regression using mixed-effects weights `1 / (se^2 + tau2_res)` so the model accounts for the remaining `tau2_res = 2.07` scatter.
+
+Ordinary weighted `lm()` assumes your weights are only *relative* (knowing only that city A is 4 times as precise as city B, not their exact squared percentage-point variances). So it estimates an extra residual multiplier **sigma** from the data and multiplies every standard error by it.
+
+In meta-analysis, `1 / (se^2 + tau2_res)` is already an exact inverse variance, so `sigma` must be locked at **1**. Pull exact unscaled SEs with `sqrt(diag(summary(mr_fit)$cov.unscaled))`: `cov.unscaled` holds the unscaled covariance matrix, `diag()` pulls its diagonal variances, and `sqrt()` converts them to standard errors.
+
+```r
+# Refit with mixed-effects weights and extract exact unscaled SEs
+cold_weeks <- c(2, 3, 4, 5, 6, 7, 9, 10, 11, 13, 14, 16)
+yi <- c(3.4, 5.8, 3.9, 8.6, 6.1, 10.4, 8.5, 13.8, 10.9, 16.5, 13.9, 19.1)
+se <- c(1.5, 1.9, 1.0, 1.6, 1.1, 1.2, 0.9, 1.0, 1.4, 0.9, 1.8, 1.1)
+k <- length(yi)
+w <- 1 / se^2
+fe_fit <- lm(yi ~ cold_weeks, weights = w)
+q_e <- sum(w * resid(fe_fit)^2)
+tau2_res <- max(0, (q_e - (k - 2)) / sum(w * (1 - hatvalues(fe_fit))))
+mr_fit <- lm(yi ~ cold_weeks, weights = 1 / (se^2 + tau2_res))
+exact_se <- sqrt(diag(summary(mr_fit)$cov.unscaled))
+z_slope <- coef(mr_fit)[2] / exact_se[2]
+round(c(int = unname(coef(mr_fit)[1]), slope = unname(coef(mr_fit)[2]), sigma = summary(mr_fit)$sigma,
+        exact_se = unname(exact_se[2]), lm_se = summary(mr_fit)$coefficients[2, "Std. Error"], z = unname(z_slope)), 3)
+#>      int    slope    sigma exact_se    lm_se        z 
+#>    1.050    1.080    0.977    0.130    0.127    8.312
+signif(unname(2 * pnorm(-abs(z_slope))), 3)
+#> [1] 9.44e-17
+```
+
+- `int = 1.050 pp`: predicted heating savings at `0` freezing weeks (extrapolating slightly below the mildest city, Bayport at `2` weeks).
+- `slope = 1.080 pp/week`: each extra freezing week adds **1.080 pp** of heating savings.
+- `exact_se = 0.130`: the exact unscaled standard error of the slope from `cov.unscaled`.
+- `z = 8.312` and `p = 9.44e-17`: the two-sided normal z-statistic and p-value via `2 * pnorm(-abs(z_slope))`.
+- `sigma = 0.977` and `lm_se = 0.127`: because `sigma = 0.977` happens to sit right near `1` here, `lm_se = 0.127` looks deceptively close to `exact_se = 0.130`. Next, you will see how badly `lm()` misfires when `sigma` moves away from `1`.
+
+In the plot below, larger bubbles mark cities with higher mixed-effects precision (`1 / (se^2 + tau2_res)`), and vertical dashed stems show the remaining residual scatter around the green fitted line versus the dashed amber unadjusted average of `10.1%`.
+
+<img src="www/lesson-diagrams/Heterogeneity-and-What-Explains-It/meta-regression-bubbles.svg" alt="Meta-regression bubble plot of twelve city trials showing heating savings rising along a fitted line with winter weeks below freezing, R-squared 92.0 percent" class="lesson-diagram">
+
+=== step === concept
+## When Naive lm() Gets the SE Badly Wrong
+
+In the mixed-effects fit, `sigma = 0.977` happens to sit close to `1`, so `lm()`'s slope SE (`0.127`) looks nearly identical to `exact_se` (`0.130`). That calm agreement is luck, not safety.
+
+Compare what happens on the fixed-effect fit (`weights = 1 / se^2`) on the exact same twelve cities:
+
+```r
+# Compare exact unscaled SE vs naive lm() SE under fixed-effect weights
+cold_weeks <- c(2, 3, 4, 5, 6, 7, 9, 10, 11, 13, 14, 16)
+yi <- c(3.4, 5.8, 3.9, 8.6, 6.1, 10.4, 8.5, 13.8, 10.9, 16.5, 13.9, 19.1)
+se <- c(1.5, 1.9, 1.0, 1.6, 1.1, 1.2, 0.9, 1.0, 1.4, 0.9, 1.8, 1.1)
+fe_fit <- lm(yi ~ cold_weeks, weights = 1 / se^2)
+round(c(fe_sigma = summary(fe_fit)$sigma,
+        fe_exact_se = unname(sqrt(diag(summary(fe_fit)$cov.unscaled))[2]),
+        fe_lm_se = unname(summary(fe_fit)$coefficients[2, "Std. Error"])), 3)
+#>    fe_sigma fe_exact_se    fe_lm_se 
+#>       1.571       0.083       0.131
+```
+
+| Model | Estimated `sigma` | Exact `cov.unscaled` SE | Naive `lm()` SE |
+|---|---|---|---|
+| Mixed-effects (`1 / (se^2 + tau2_res)`) | `0.977` | `0.130` | `0.127` |
+| Fixed-effect (`1 / se^2`) | `1.571` | `0.083` | `0.131` |
+
+Because `lm()` multiplies the exact SE directly by `sigma` (unrounded: `0.0833 * 1.571 = 0.1308`, rounding to `0.131`), when `sigma = 1.571` it quietly inflates the slope SE by over **57%** (`0.083` to `0.131`). And whenever residuals happen to run unusually tight (`sigma` below `1`), `lm()` shrinks every SE and invents fake precision. Always extract SEs from `cov.unscaled`.
+
+=== step === tryit
+## Practice: R-Squared and Exact Meta-Regression SE
+
+Fill in the two `____` blanks below to compute `r2_pct` (clamped at 0, scaled to 0 - 100%) and `exact_se` (the unscaled standard errors of `mr_fit`, intercept and slope).
+
+```r
+# Compute R2 (%) and exact unscaled meta-regression SEs
+cold_weeks <- c(2, 3, 4, 5, 6, 7, 9, 10, 11, 13, 14, 16)
+yi <- c(3.4, 5.8, 3.9, 8.6, 6.1, 10.4, 8.5, 13.8, 10.9, 16.5, 13.9, 19.1)
+se <- c(1.5, 1.9, 1.0, 1.6, 1.1, 1.2, 0.9, 1.0, 1.4, 0.9, 1.8, 1.1)
+k <- length(yi)
+w <- 1 / se^2
+Q <- sum(w * (yi - sum(w * yi) / sum(w))^2)
+tau2 <- max(0, (Q - (k - 1)) / (sum(w) - sum(w^2) / sum(w)))
+fe_fit <- lm(yi ~ cold_weeks, weights = w)
+q_e <- sum(w * resid(fe_fit)^2)
+tau2_res <- max(0, (q_e - (k - 2)) / sum(w * (1 - hatvalues(fe_fit))))
+mr_fit <- lm(yi ~ cold_weeks, weights = 1 / (se^2 + tau2_res))
+
+r2_pct <- ____
+exact_se <- ____
+
+list(R2_pct = round(r2_pct, 1), exact_se = round(exact_se, 3))
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(r2_pct|exact_se)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*r2_pct[ \\t]*(?:<-|=)[ \\t]*(?=[^#\\n;]*(?:\\*[ \\t]*100(?:\\.0*)?\\b|\\b100(?:\\.0*)?[ \\t]*\\*))(?!(?:[^#\\n;]*\\b100(?:\\.0*)?\\b){2})(?:(?:base::)?(?:unname|as\\.numeric)[(][ \\t]*(?:100(?:\\.0*)?[ \\t]*\\*[ \\t]*)?(?:base::)?p?max[(][ \\t]*0(?:\\.0*)?[ \\t]*,[ \\t]*(?:100(?:\\.0*)?[ \\t]*\\*[ \\t]*)?(?:[(][ \\t]*(?:1[ \\t]*-[ \\t]*(?:tau2_res[ \\t]*/[ \\t]*tau2|[(][ \\t]*tau2_res[ \\t]*/[ \\t]*tau2[ \\t]*[)])|[(][ \\t]*tau2[ \\t]*-[ \\t]*tau2_res[ \\t]*[)][ \\t]*/[ \\t]*tau2)[ \\t]*[)]|(?:1[ \\t]*-[ \\t]*(?:tau2_res[ \\t]*/[ \\t]*tau2|[(][ \\t]*tau2_res[ \\t]*/[ \\t]*tau2[ \\t]*[)])|[(][ \\t]*tau2[ \\t]*-[ \\t]*tau2_res[ \\t]*[)][ \\t]*/[ \\t]*tau2))(?:[ \\t]*\\*[ \\t]*100(?:\\.0*)?)?[ \\t]*[)](?:[ \\t]*\\*[ \\t]*100(?:\\.0*)?)?[ \\t]*[)]|(?:100(?:\\.0*)?[ \\t]*\\*[ \\t]*)?(?:base::)?p?max[(][ \\t]*0(?:\\.0*)?[ \\t]*,[ \\t]*(?:100(?:\\.0*)?[ \\t]*\\*[ \\t]*)?(?:[(][ \\t]*(?:1[ \\t]*-[ \\t]*(?:tau2_res[ \\t]*/[ \\t]*tau2|[(][ \\t]*tau2_res[ \\t]*/[ \\t]*tau2[ \\t]*[)])|[(][ \\t]*tau2[ \\t]*-[ \\t]*tau2_res[ \\t]*[)][ \\t]*/[ \\t]*tau2)[ \\t]*[)]|(?:1[ \\t]*-[ \\t]*(?:tau2_res[ \\t]*/[ \\t]*tau2|[(][ \\t]*tau2_res[ \\t]*/[ \\t]*tau2[ \\t]*[)])|[(][ \\t]*tau2[ \\t]*-[ \\t]*tau2_res[ \\t]*[)][ \\t]*/[ \\t]*tau2))(?:[ \\t]*\\*[ \\t]*100(?:\\.0*)?)?[ \\t]*[)](?:[ \\t]*\\*[ \\t]*100(?:\\.0*)?)?)[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*exact_se[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?(?:unname|as\\.numeric)[(][ \\t]*(?:base::)?sqrt[(][ \\t]*(?:base::)?diag[(][ \\t]*(?:base::)?summary[(][ \\t]*mr_fit[ \\t]*[)][ \\t]*(?:\\$[ \\t]*cov\\.unscaled|\\x5B[ \\t]*\\x5B[ \\t]*\"cov\\.unscaled\"[ \\t]*\\x5D[ \\t]*\\x5D)[ \\t]*[)][ \\t]*[)][ \\t]*[)]|(?:base::)?sqrt[(][ \\t]*(?:base::)?diag[(][ \\t]*(?:base::)?summary[(][ \\t]*mr_fit[ \\t]*[)][ \\t]*(?:\\$[ \\t]*cov\\.unscaled|\\x5B[ \\t]*\\x5B[ \\t]*\"cov\\.unscaled\"[ \\t]*\\x5D[ \\t]*\\x5D)[ \\t]*[)][ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done. You computed R2 = 92% and the exact unscaled SEs (1.244 for intercept, 0.130 for cold_weeks).", "no":"Subtract tau2_res / tau2 from 1, clamp at 0, and multiply by 100 for r2_pct. For exact_se, take sqrt(diag(summary(mr_fit)$cov.unscaled))."}
+::hint Compare tau2_res divided by tau2 against 1, clamp at 0, and multiply by 100.
+::hint Pull cov.unscaled from summary(mr_fit), grab its diagonal with diag(), and take sqrt().
+::solution
+```r
+# Compute R2 (%) and exact unscaled meta-regression SEs
+cold_weeks <- c(2, 3, 4, 5, 6, 7, 9, 10, 11, 13, 14, 16)
+yi <- c(3.4, 5.8, 3.9, 8.6, 6.1, 10.4, 8.5, 13.8, 10.9, 16.5, 13.9, 19.1)
+se <- c(1.5, 1.9, 1.0, 1.6, 1.1, 1.2, 0.9, 1.0, 1.4, 0.9, 1.8, 1.1)
+k <- length(yi)
+w <- 1 / se^2
+Q <- sum(w * (yi - sum(w * yi) / sum(w))^2)
+tau2 <- max(0, (Q - (k - 1)) / (sum(w) - sum(w^2) / sum(w)))
+fe_fit <- lm(yi ~ cold_weeks, weights = w)
+q_e <- sum(w * resid(fe_fit)^2)
+tau2_res <- max(0, (q_e - (k - 2)) / sum(w * (1 - hatvalues(fe_fit))))
+mr_fit <- lm(yi ~ cold_weeks, weights = 1 / (se^2 + tau2_res))
+
+r2_pct <- max(0, 1 - tau2_res / tau2) * 100
+exact_se <- sqrt(diag(summary(mr_fit)$cov.unscaled))
+
+list(R2_pct = round(r2_pct, 1), exact_se = round(exact_se, 3))
+#> $R2_pct
+#> [1] 92
+#> 
+#> $exact_se
+#> (Intercept)  cold_weeks 
+#>       1.244       0.130
+```
+
+=== step === concept
+## Watch Out for the Ecological Fallacy
+
+Even with `R2 = 92.0%` and `p = 9.44e-17`, remember that meta-regression is an **observational comparison across studies**. Cities with longer winters may also differ in furnace efficiency, gas prices, insulation codes, or how rebates were promoted.
+
+The danger is sharpest when you use a city-level average. Suppose a second meta-regression used each city's **average home age** and found larger savings in older-home cities. That does **not** prove a 70-year-old house saves more than its 20-year-old neighbor on the same street.
+
+Reading a **study-level relationship** as if it holds for **individuals inside a study** is called the **ecological fallacy** (also called aggregation bias).
+
+| Claim | Safe? | Why |
+|---|---|---|
+| Cities with longer winters averaged higher savings across these 12 trials. | Yes | Matches the study-level unit of analysis, noting other city traits can still confound it. |
+| Inside any single city, a 70-year-old home saves more than a 20-year-old home because older-home cities scored higher. | No | Ecological fallacy: cross-city averages cannot prove within-city household effects. |
+
+To test individual household differences, you need household-level data (a within-trial subgroup comparison) inside the same randomized studies.
+
+=== step === quiz
+## Check Your Interpretation
+
+A colleague fits a meta-regression across the 12 city trials using each city's **average home age**, finds `+0.4%` extra savings per extra year of mean home age, and proposes banning individual homes newer than 20 years from the rebate program. What is the strongest statistical objection?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. That commits the ecological fallacy: a pattern across city-level averages cannot prove which individual homes benefit inside one city.", "no":"Look at the unit mismatch: the regression uses 12 city averages, while the policy bans individual households."}
+- The meta-regression needs at least 100 cities before any slope can be reported.
+- Using a city-level average to predict individual home effects commits the ecological fallacy.
+- Home age cannot be entered into lm() because it is measured in years rather than weeks.
+::hint Ask whether the evidence comes from comparing homes inside one city or comparing whole cities against each other.
+
+=== step === quiz
+## Order the Heterogeneity Workflow
+
+Drag these five steps into the order you run them when investigating wide spread across studies.
+
+::reorder {"gate":true, "prompt":"Arrange from first diagnostic to final mixed-effects meta-regression:", "ok":"Clean workflow. Measure overall spread first, check what a new city can expect, estimate leftover variance around the moderator line, quantify R2, and refit with unscaled SEs.", "no":"Measure overall Q, I2, tau, and the prediction interval before fitting any moderator, and always compute tau2_res and R2 before extracting mixed-effects SEs."}
+- Compute Q, I2, and tau from fixed-effect weights (1 / se^2).
+- Compute the 95% prediction interval to see where a new city could plausibly land.
+- Fit lm() with fixed-effect weights to get residual QE and tau2_res.
+- Compute R2 = max(0, 1 - tau2_res / tau2) * 100 to measure variance explained.
+- Refit lm() with 1 / (se^2 + tau2_res) and read SEs from cov.unscaled.
+::hint Overall heterogeneity diagnostics come before any moderator model.
+::hint You need tau2_res before you can form the mixed-effects weights 1 / (se^2 + tau2_res).
 
 === step === concept
 ## References
 
-- [Quantifying heterogeneity in a meta-analysis](https://doi.org/10.1002/sim.1186) - Higgins, J.P.T. and Thompson, S.G. (2002), Statistics in Medicine, 21(11), 1539-1558. The source of Q and I-squared, both of which you computed by hand.
-- [Meta-analysis in clinical trials](https://doi.org/10.1016/0197-2456(86)90046-2) - DerSimonian, R. and Laird, N. (1986), Controlled Clinical Trials, 7(3), 177-188. The original source of the tau-squared formula you built from Q.
-- [How should meta-regression analyses be undertaken and interpreted?](https://doi.org/10.1002/sim.1187) - Thompson, S.G. and Higgins, J.P.T. (2002), Statistics in Medicine, 21(11), 1559-1573. The source of the weighted meta-regression you fitted and of its ecological-fallacy limit.
-- [Introduction to Meta-Analysis](https://onlinelibrary.wiley.com/doi/book/10.1002/9780470743386) - Borenstein, M., Hedges, L.V., Higgins, J.P.T. and Rothstein, H.R. (2009), Wiley. The standard reference for both the random-effects pooled estimate you started from and the meta-regression you ended with.
+::prose-only the sources are text, not a visual
+
+- Higgins, J. P. T., Thompson, S. G., Deeks, J. J., and Altman, D. G. (2003). [Measuring inconsistency in meta-analyses](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC192859/). *BMJ*, 327(7414), 557 - 560.
+- IntHout, J., Ioannidis, J. P. A., Rovers, M. M., and Goeman, J. J. (2016). [Plea for routinely presenting prediction intervals in meta-analysis](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4947751/). *BMJ Open*, 6(7), e010247.
+- Thompson, S. G., and Higgins, J. P. T. (2002). [How should meta-regression analyses be undertaken and interpreted?](https://doi.org/10.1002/sim.1187) *Statistics in Medicine*, 21(11), 1559 - 1573.
+- DerSimonian, R., and Laird, N. (1986). [Meta-analysis in clinical trials](https://pubmed.ncbi.nlm.nih.gov/3802833/). *Controlled Clinical Trials*, 7(3), 177 - 188.
 
 === step === complete
-## Heterogeneity, quantified and partly explained
+## Lesson Complete
 
-Q, 24.38 on df = 9, showed that the ten mindfulness trials disagree more than chance alone would allow. Tau-squared, 0.04, put that excess on an absolute scale, and I-squared, 63.1%, put the same excess on a proportional scale. The four precise trials showed why you need both numbers: they have a tiny tau-squared, 0.0006, alongside a bigger I-squared, 85%, because a share and an amount can move in opposite directions.
+You moved beyond raw `I2` by computing `Q`, `I2`, `tau`, and a 95% prediction interval directly in base R. You also saw why larger samples push `I2` toward 100% even when true spread `tau` stays fixed.
 
-Hours of training explained part of the gap: a weighted slope near 0.053 per hour. But that slope describes trials, not nurses, and ten trials feeding one covariate is already as much as this kind of regression can responsibly carry.
+You then fit a weighted mixed-effects meta-regression explaining 92.0% of between-city variance, pulled exact unscaled SEs from `summary(mr_fit)$cov.unscaled`, and spotted the ecological fallacy trap.
 
-Next, learn to build two plots from scratch: the forest plot that showed you all this disagreement, and the funnel plot that checks a set of studies for one more kind of distortion.
+Next, you will inspect the same meta-analytic pattern visually by reading forest plots and funnel plots.

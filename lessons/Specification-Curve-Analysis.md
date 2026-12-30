@@ -1,358 +1,608 @@
 ---
 title: "Meta-Analysis and Defensible Reporting Lesson 10: Specification-Curve (Multiverse) Analysis"
-catalog_blurb: "See whether your result survives every defensible way of running the analysis."
-description: "Build all eight defensible versions of one analysis, sort them into a specification curve, and test whether the real pattern survives against pure chance."
-keywords: "specification curve analysis, researcher degrees of freedom, multiverse analysis, garden of forking paths, permutation test, multiple comparisons, false positive rate, robustness check, p-hacking, meta-analysis"
+description: "Build a defensible specification grid in base R, read a two-panel specification curve, and run a joint permutation test for the median effect and share significant."
+catalog_blurb: "Map defensible analytic choices and test the curve jointly."
 post_type: "LESSON"
 curriculum_id: "4.160.10"
-webr: true
-mathjax: false
-lesson_access: "pro"
 course_id: "res-reporting"
 course_title: "Meta-Analysis and Defensible Reporting"
 course_lesson: "10"
 course_total: "10"
 course_landing: "Meta-Analysis-and-Defensible-Reporting-Course.html"
-course_next: ""
 course_prev: "Reporting-Standards-and-the-Checklist-That-Helps.html"
+course_next: ""
+webr: true
+mathjax: false
+lesson_access: "pro"
+target_minutes: "12"
 ---
 
 === step === cover
 ## Specification-Curve (Multiverse) Analysis
 
-Today let's understand specification curve analysis, the honest way to report a result when the data can reasonably be analysed in more than one way.
+<img src="www/lesson-scenes/Specification-Curve-Analysis.svg" alt="One ferry dock entrance splitting into a straight open emerald boarding lane and a curving amber lane slowed by bollards, both reaching the same ferry bow" class="lesson-scene-img">
 
-A company runs a 4-week sleep-nudge experiment. 100 employees take part: 50 get a phone app that nudges them toward an earlier bedtime, and the other 50 go on as usual. A wearable was already tracking everyone's sleep, so there is a baseline reading from before the program and a post-program reading from after it.
+At Alder Point Ferry, the terminal manager tested new color-coded boarding signs on half of the morning sailings to speed up loading. She handed the exact same sailing log to two analysts.
 
-Build that data, and run the most ordinary comparison anyone would reach for first: the average post-program sleep of the nudge arm against the average post-program sleep of the control arm, with nothing else taken into account.
+The first analyst skipped stormy crossings and timed the entire gate cycle, reporting that the new signs clearly sped up boarding. The second kept every crossing and timed only the main queue, reporting no clear effect at all.
 
-```r
-# Build the sleep-nudge data: 100 employees, 50 per arm, with 5 implausible tracker readings mixed in
-set.seed(2024)
-employee <- 1:100
-treat <- sample(rep(c("control", "nudge"), each = 50))
-shift <- rbinom(100, 1, 0.38)
-baseline_sleep <- round(6.8 - 0.5 * shift + rnorm(100, 0, 0.8), 2)
-post_sleep <- round(baseline_sleep + 0.15 + 0.35 * (treat == "nudge") + rnorm(100, 0, 0.55), 2)
-bad_rows <- sample(1:100, 5)
-post_sleep[bad_rows] <- c(11.6, 2.4, 11.2, 2.1, 11.8)
-sleep <- data.frame(employee, treat, shift, baseline_sleep, post_sleep)
+Neither analyst tampered with the data or faked a test. Both made reasonable judgment calls that were never locked before opening the log.
 
-# Compare the two arms with no other choice made yet
-t.test(post_sleep ~ treat, data = sleep, var.equal = TRUE)
-#> 
-#> 	Two Sample t-test
-#> 
-#> data:  post_sleep by treat
-#> t = -1.6082, df = 98, p-value = 0.111
-#> alternative hypothesis: true difference in means between group control and group nudge is not equal to 0
-#> 95 percent confidence interval:
-#>  -1.065608  0.111608
-#> sample estimates:
-#> mean in group control   mean in group nudge 
-#>                6.9362                7.4132 
-```
-
-The nudge arm averaged 7.4132 hours of sleep after the program, the control arm 6.9362: a gap of 0.477 hours, close to half an hour a night. But the p-value is 0.111, well above the usual 0.05 line. So on this one analysis, the result is promising but not significant.
-
-That one comparison is only the first of several equally defensible ways to run this analysis.
-
-::widget process-flow {"steps":[{"title":"Run one ordinary comparison","sub":"adjust for nothing, drop nothing: a gap of 0.477 hours, p = 0.111"},{"title":"Build every other defensible version","sub":"adjust for baseline sleep, for shift status, for outliers, in every combination"},{"title":"Sort them into one curve","sub":"check whether the sign and the size survive every choice"},{"title":"Test the curve against pure chance","sub":"compare it with a null world where the nudge does nothing at all"}]}
-
-Is the nudge app worthless? Or did this one analysis, out of every reasonable way to run it, simply miss something that is really there?
+When two defensible ways to analyze the same trial disagree, how do you show the whole picture instead of picking just one winner?
 
 === step === concept
-## One result is never the only defensible one
+## What Makes a Choice Defensible?
 
-The comparison above made three choices without saying so out loud.
+In any real study, analysts face quiet forks: which rows to exclude, how to measure the outcome, and which background variables to adjust for. Hiding those forks behind one published number creates the garden of forking paths.
 
-First, it ignored each employee's baseline sleep. But two employees do not start from the same place: someone already sleeping 7.5 hours a night has less room to gain from a nudge than someone starting at 6 hours. Adjusting for baseline sleep accounts for that difference.
+Before running every combination, draw a strict line between defensible judgment calls and arbitrary noise:
 
-Second, it ignored shift-work status. 37 of the 100 employees work rotating shifts, and rotating shifts disrupt sleep on their own, regardless of any app.
+| Analytic choice on the ferry log | Status | Why |
+|---|---|---|
+| Dropping gale-warning crossings | Defensible | Wind is known before boarding starts |
+| Timing whole gate vs main queue | Defensible | Both measure boarding speed in riders/min |
+| Adjusting for peak hour or crowd load | Defensible | Recorded before passengers read the signs |
+| Dropping the slowest new-sign sailings | Indefensible | Peeks at the outcome after treatment |
+| Adding captain birth month as a subgroup | Indefensible | No theory links it to boarding speed |
+| Adjusting for post-boarding lock delay | Indefensible | Happens after the signs already acted |
 
-```r
-# Count shift workers by arm
-table(sleep$treat, sleep$shift)
-#>          
-#>            0  1
-#>   control 28 22
-#>   nudge   35 15
-```
+One complete combination of choices is a **specification**. The full set of theoretically defensible combinations is a **multiverse**. A principled multiverse excludes outcome-peeking and kitchen-sink noise so the results reflect genuine scientific uncertainty.
 
-That is 22 shift workers in the control arm and 15 in the nudge arm, 37 in total.
+=== step === quiz
+## Check: Defensible or Kitchen-Sink?
 
-Third, it kept all 100 readings, including 5 tracker misreads too extreme to be real: two above 11 hours, one at 11.2, and two near 2 hours. A wearable can glitch, and a careful analyst might drop any reading outside a physiologically plausible range, say 2.8 to 10.5 hours a night, before analysing anything.
+Which of these choices belong inside a defensible specification grid for Alder Point Ferry? Select all that apply.
 
-Each of these three choices is reasonable either way. Nothing in statistics says you must adjust for baseline sleep, or must not; the same goes for shift and for the outliers.
-
-::widget styled-table {"cols":["choice","option A","option B"],"rows":[["Baseline sleep","Adjust for it","Leave it out"],["Shift-work status","Adjust for it","Leave it out"],["Outlier tracker readings","Drop the 5 implausible readings","Keep all 100 readings"]],"title":"Three independent choices this analysis could make","note":"Each choice is defensible either way. No rule of statistics picks one option over the other."}
-
-Three choices, each with two reasonable options, already means the single unadjusted comparison is only one of several equally defensible comparisons of the same 100 employees.
+::multi-select {"correct":[1,3], "gate":true, "ok":"Both gale-warning exclusions and peak-hour adjustments rely on conditions known before boarding and have a clear physical link to loading speed.", "no":"Keep only choices that make scientific sense before seeing the outcome. Removing slow treated sailings peeks at results, and birth month is arbitrary noise."}
+- Including or excluding gale-warning crossings recorded before boarding
+- Dropping the two slowest new-sign sailings after checking their rates
+- Adjusting for commute peak hour recorded before the ferry loads
+- Splitting the trial by captain birth month to test extra subgroups
+::hint Ask whether an analyst could justify the choice in writing before ever seeing a single boarding rate.
+::hint Post-treatment or outcome-based filters introduce bias rather than genuine analytic uncertainty.
 
 === step === concept
-## Building all eight specifications
+## Meet the Ferry Trial Data
 
-Statisticians call one complete, fully-specified way of running an analysis a **specification**: one option chosen for each of the three choices above, nothing left open. With three choices and two options each, there are 2 x 2 x 2 = 8 specifications of this one comparison, all built from the same 100 employees.
+With defensible choices separated from noise, inspect the sailing log columns behind those forks.
 
-Fitting a specification means fitting a linear model, `lm()`, that predicts post-program sleep from a 0/1 flag for whether the employee got the nudge, plus whichever of baseline sleep and shift status that specification adjusts for. The coefficient on the nudge flag is the one number worth keeping from every fit: it estimates how many more, or fewer, hours of sleep the nudge arm got, once whatever else is in that model is accounted for.
+Alder Point Ferry ran 24 morning sailings: 12 with standard signs (`sign = 0`) and 12 with new color-coded signs (`sign = 1`), assigned randomly. Two pre-treatment columns record rush hour (`peak = 1`) and passenger count (`load`).
+
+A weather flag marks 4 gale-warning crossings (`squall = 1`). Both outcome columns measure boarding speed in **riders per minute**, so positive differences mean faster loading: `rate_full` spans first rider to gate lock, while `rate_main` tracks the steady main queue without late stragglers.
+
+Inspect the first four sailings and check how the four squall crossings split by sign.
 
 ```r
-# Turn treat into a 0/1 flag lm() can use directly, then fit all 8 specifications
-sleep$nudge <- as.numeric(sleep$treat == "nudge")
+# Load the 24 Alder Point Ferry sailings and check squall balance
+sign <- c(0,0,0,0,0,0,0,0,0,0,0,0, 1,1,1,1,1,1,1,1,1,1,1,1)
+peak <- c(0,1,1,1,1,1,1,0,0,0,1,1, 0,0,0,0,0,0,1,1,1,1,1,0)
+load <- c(74,105,90,87,105,92,92,71,71,69,87,90,
+          73,66,63,54,88,72,91,88,97,104,94,52)
+squall <- c(0,0,1,0,0,0,1,0,0,0,0,0, 1,0,0,1,0,0,0,0,0,0,0,0)
+rate_full <- c(15.5,14.4,13.2,15.3,14.8,13.8,9.6,14.7,
+               17.8,13.9,14.8,12.1, 13.6,19.6,15.8,14.1,
+               17.8,15.9,16.2,14.7,18.1,18.1,15.2,16.9)
+rate_main <- c(17.5,16.7,16.0,17.0,17.8,16.1,13.3,17.2,
+               19.9,16.6,18.5,14.1, 17.0,20.3,16.2,17.1,
+               19.6,17.8,17.0,16.4,19.9,19.8,17.3,17.3)
+ferry <- data.frame(sign, peak, load, squall, rate_full, rate_main)
+head(ferry, 4)
+#>   sign peak load squall rate_full rate_main
+#> 1    0    0   74      0      15.5      17.5
+#> 2    0    1  105      0      14.4      16.7
+#> 3    0    1   90      1      13.2      16.0
+#> 4    0    1   87      0      15.3      17.0
+table(sign = ferry$sign, squall = ferry$squall)
+#>     squall
+#> sign  0  1
+#>    0 10  2
+#>    1 10  2
+```
 
-combos <- data.frame(
-  adjust_baseline = c(FALSE, TRUE, FALSE, TRUE, FALSE, TRUE, FALSE, TRUE),
-  adjust_shift    = c(FALSE, FALSE, TRUE, TRUE, FALSE, FALSE, TRUE, TRUE),
-  drop_outliers   = c(FALSE, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, TRUE)
+Notice that `rate_main` is higher than `rate_full` on every sailing shown because dropping late stragglers trims dead time at the end of boarding. The 4 squall crossings split evenly: 2 under standard signs (`sign = 0`) and 2 under new signs (`sign = 1`), leaving 10 calm sailings in each arm.
+
+=== step === concept
+## Building the 12-Specification Grid
+
+We have three defensible analytic decisions:
+
+1. **Sample** (2 levels): `"all"` 24 sailings, or `"calm_only"` (the 20 sailings with `squall == 0`).
+2. **Outcome** (2 levels): `"full_gate"` (`rate_full`) or `"main_queue"` (`rate_main`), sharing one unit scale in riders per minute.
+3. **Controls** (3 levels): `"none"`, `"peak"`, or `"peak + load"`.
+
+`"load"` alone is omitted because analysts adjust for rush hour first, then add passenger load on top.
+
+Multiplying the levels gives `2 x 2 x 3 = 12` defensible specifications. Keeping `stringsAsFactors = FALSE` stores the labels as plain character text instead of factor codes.
+
+```r
+# Enumerate all 2 x 2 x 3 = 12 defensible combinations
+grid <- expand.grid(
+  sample = c("all", "calm_only"),
+  outcome = c("full_gate", "main_queue"),
+  controls = c("none", "peak", "peak + load"),
+  stringsAsFactors = FALSE
 )
-plausible <- sleep$post_sleep >= 2.8 & sleep$post_sleep <= 10.5
-
-specs <- data.frame()
-for (i in 1:nrow(combos)) {
-  rows <- sleep
-  if (combos$drop_outliers[i]) rows <- sleep[plausible, ]
-  formula_rhs <- "nudge"
-  if (combos$adjust_baseline[i]) formula_rhs <- paste(formula_rhs, "+ baseline_sleep")
-  if (combos$adjust_shift[i])    formula_rhs <- paste(formula_rhs, "+ shift")
-  fit <- lm(as.formula(paste("post_sleep ~", formula_rhs)), data = rows)
-  coefs <- summary(fit)$coefficients
-  specs <- rbind(specs, data.frame(
-    adjust_baseline = combos$adjust_baseline[i],
-    adjust_shift    = combos$adjust_shift[i],
-    drop_outliers   = combos$drop_outliers[i],
-    n = nrow(rows),
-    estimate = round(coefs["nudge", "Estimate"], 3),
-    p_value  = round(coefs["nudge", "Pr(>|t|)"], 3)
-  ))
-}
-
-print(specs, row.names = FALSE)
-#>  adjust_baseline adjust_shift drop_outliers   n estimate p_value
-#>            FALSE        FALSE         FALSE 100    0.477   0.111
-#>             TRUE        FALSE         FALSE 100    0.607   0.022
-#>            FALSE         TRUE         FALSE 100    0.420   0.163
-#>             TRUE         TRUE         FALSE 100    0.599   0.027
-#>            FALSE        FALSE          TRUE  95    0.215   0.347
-#>             TRUE        FALSE          TRUE  95    0.315   0.003
-#>            FALSE         TRUE          TRUE  95    0.153   0.505
-#>             TRUE         TRUE          TRUE  95    0.325   0.003
+nrow(grid)
+#> [1] 12
+head(grid, 6)
+#>      sample    outcome controls
+#> 1       all  full_gate     none
+#> 2 calm_only  full_gate     none
+#> 3       all main_queue     none
+#> 4 calm_only main_queue     none
+#> 5       all  full_gate     peak
+#> 6 calm_only  full_gate     peak
 ```
 
-Eight rows, eight specifications, each one a complete and legitimate way of answering the same question. None of them is more "correct" than the others; they are simply eight different, equally defensible choices about the same 100 employees.
-
-=== step === widget
-## The specification curve: sorted estimates above their choices
-
-Sort those eight specifications by their estimate, low to high. That ordering is the whole idea behind a specification curve: instead of picking one specification and defending it, look at every defensible one together, sorted, and see what moves and what does not.
-
-```r
-# Sort the 8 specifications by their estimate, low to high
-specs_sorted <- specs[order(specs$estimate), ]
-print(specs_sorted, row.names = FALSE)
-#>  adjust_baseline adjust_shift drop_outliers   n estimate p_value
-#>            FALSE         TRUE          TRUE  95    0.153   0.505
-#>            FALSE        FALSE          TRUE  95    0.215   0.347
-#>             TRUE        FALSE          TRUE  95    0.315   0.003
-#>             TRUE         TRUE          TRUE  95    0.325   0.003
-#>            FALSE         TRUE         FALSE 100    0.420   0.163
-#>            FALSE        FALSE         FALSE 100    0.477   0.111
-#>             TRUE         TRUE         FALSE 100    0.599   0.027
-#>             TRUE        FALSE         FALSE 100    0.607   0.022
-```
-
-Every one of the 8 estimates is positive, from 0.153 hours at the low end to 0.607 at the high end. That is the first thing a specification curve checks: does the sign of the effect survive every reasonable choice? Here it does. Nobody, no matter which of the three choices they make, finds the nudge making people sleep less.
-
-The size is a different story. The estimates range nearly fourfold, from 0.153 to 0.607 hours. And only 4 of the 8 clear the conventional p < .05 bar: ranks 3, 4, 7 and 8, worth 0.315, 0.325, 0.599 and 0.607 hours.
-
-Drag through the sorted curve below, and match each point to the choices that produced it.
-
-::widget chart-plotter {"data":[{"x":1,"y":0.153},{"x":2,"y":0.215},{"x":3,"y":0.315},{"x":4,"y":0.325},{"x":5,"y":0.420},{"x":6,"y":0.477},{"x":7,"y":0.599},{"x":8,"y":0.607}],"geoms":["point","line"],"x":"rank","y":"estimate"}
-
-::widget styled-table {"cols":["rank","baseline adjusted","shift adjusted","outliers dropped","estimate","p"],"rows":[[1,"no","yes","yes",0.153,0.505],[2,"no","no","yes",0.215,0.347],[3,"yes","no","yes",0.315,0.003],[4,"yes","yes","yes",0.325,0.003],[5,"no","yes","no",0.420,0.163],[6,"no","no","no",0.477,0.111],[7,"yes","yes","no",0.599,0.027],[8,"yes","no","no",0.607,0.022]],"title":"The eight specifications, sorted by estimate","note":"Ranks 3, 4, 7 and 8 clear p < .05. All four adjust for baseline sleep; none of the other four do."}
-
-Look closer at the table and a pattern jumps out: all four significant specifications adjust for baseline sleep, and none of the four that skip that adjustment clears 0.05. Adjusting for each employee's starting point removes some of the person-to-person noise in post-program sleep, which tightens the estimate enough to cross the bar on this particular data. That does not make the baseline-adjusted specifications "more correct". It is a reminder that a choice which only changes how much noise is removed can flip a result across the significance line, without changing the size of the effect very much at all.
-
-=== step === widget
-## Before trusting "4 of 8 significant": what chance alone predicts
-
-Four of eight specifications clearing the bar sounds like real evidence. But before trusting that count, ask what eight honest, independent tests would turn up even if the nudge did absolutely nothing.
-
-Under a true null, where the nudge genuinely has no effect, any one honest significance test has exactly a 5% chance of still coming back under 0.05, purely by chance. That is what the 0.05 cutoff means by construction: a 5% false-positive rate on any single honest test, no more and no less.
-
-With 8 such tests, the chance that at least one of them comes back under 0.05 by pure chance is higher than 5%, because there are 8 separate chances for one of them to get there. That chance works out to `1 - (1 - 0.05)^8`, about 33.7%, roughly one in three.
-
-The widget below simulates exactly this: thousands of runs of k honest tests, on data with no real effect anywhere, tracking how often at least one of the k tests comes back under 0.05. Its own "tests" are simulated draws, not these 100 employees; they stand in for the same question these eight specifications raise: if the nudge truly does nothing, how often would eight honest tries alone turn up something that looks significant?
-
-Drag k up to 8, the same count as the table above.
-
-::widget multiplicity-sim {"kMax": 8, "kStart": 1, "alpha": 0.05, "nStudies": 4000, "corrections": ["none"], "seed": 11}
-
-At k = 8 with no correction, the simulated false-positive share climbs to meet the dashed line at close to 33.7%. So out of eight honest tries on data where nothing real is happening, roughly one run in three would still turn up at least one specification under 0.05.
+`expand.grid()` builds one row per combination, yielding 12 rows total. The first 6 rows cover all four sample-outcome pairs under `"none"` plus the first two pairs under `"peak"`, and rows 7 through 12 finish `"peak"` and `"peak + load"`.
 
 === step === quiz
-## Quick check: what the curve and the chance baseline actually say
+## Check: Counting the Grid
 
-All eight specifications came out positive, and four of the eight cleared p < .05. Which is the right way to read that, so far?
+Suppose a second analyst adds one more defensible 2-level choice (`trim = c("no", "yes")`) to our 2 x 2 x 3 grid. Predict what `nrow(grid)` prints.
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Half of the eight specifications are significant, so the effect is confirmed at the usual 5% level. ::no
-- The direction is stable across every one of the eight choices, but with eight honest tries, chance alone predicts close to a one-in-three shot at turning up at least one significant result even if the nudge does nothing. So the count of significant specifications does not, on its own, settle whether the pattern is real. ::ok Right. Every one of the eight specifications lands positive, so the direction does not depend on which of the three choices you make. But four out of eight clearing p < .05 is not automatic confirmation either, because with eight honest tries, chance alone has a real shot at producing at least one. The next two steps work out exactly how big that shot is for these specific eight.
-- The estimates range from 0.153 to 0.607 hours, so the result depends entirely on which choice is made. ::no Neither reading holds up. Every one of the eight estimates is positive, so the result does not swing on which choice you make. And four significant results out of eight is not automatic confirmation either, since eight honest tries give chance alone a real shot at producing at least one, even when nothing real is there.
+::predict {"correct":3, "gate":true, "code":"grid <- expand.grid(\n  sample = c(\"all\", \"calm_only\"),\n  outcome = c(\"full_gate\", \"main_queue\"),\n  controls = c(\"none\", \"peak\", \"peak + load\"),\n  trim = c(\"no\", \"yes\")\n)\nnrow(grid)", "ok":"expand.grid() takes every combination across all dimensions: 2 x 2 x 3 x 2 = 24 specifications.", "no":"Remember that expand.grid() multiplies the number of levels in each decision rather than adding them."}
+- 9
+- 14
+- 24
+::hint Count the number of levels in each argument: 2, 2, 3, and 2.
+::hint Multiplying the existing 12 rows by 2 new trim options doubles the grid.
 
 === step === concept
-## Why that chance formula still undersells the real risk here
+## Fitting One Specification With Its 95% Interval
 
-The 33.7% figure assumed 8 independent tests. But the eight specifications here are not independent: they are built from the same 100 employees, or a 95-row subset of them, and some of them differ from each other in only one of the three choices.
+Before looping across all 12 rows, look at what one specification computes. Below we fit `lm(rate_full ~ sign)` using all 24 sailings and no extra controls.
 
-Take ranks 7 and 8, the two highest estimates, 0.599 and 0.607 hours. Both adjust for baseline sleep, both use the full 100-row sample. They differ only in whether shift is adjusted for.
+Three short base-R helpers pull out the summary:
 
-To see how closely two specifications move together, compare the part of each person's post-program sleep that a specification cannot explain, its residual, on the 95 employees every specification can be scored on. If two specifications are built almost the same way, their residuals should move in near lockstep; if they share none of the three choices, their residuals should move more independently.
+- `summary(fit1)$coefficients["sign", ]` extracts the `"sign"` row (estimate, standard error, t-value, and p-value).
+- `unname()` strips the old column label so names print cleanly as `est` instead of `est.Estimate`.
+- `qt(0.975, fit1$df.residual)` returns the two-sided 95% t critical value.
 
 ```r
-# Compare residuals, on the common 95-row sample, for a close pair and a far pair of specifications
-common <- sleep[plausible, ]
-fit_resid_on_common <- function(adjust_baseline, adjust_shift, drop_outliers) {
-  rows <- sleep
-  if (drop_outliers) rows <- sleep[plausible, ]
-  formula_rhs <- "nudge"
-  if (adjust_baseline) formula_rhs <- paste(formula_rhs, "+ baseline_sleep")
-  if (adjust_shift)    formula_rhs <- paste(formula_rhs, "+ shift")
-  fit <- lm(as.formula(paste("post_sleep ~", formula_rhs)), data = rows)
-  common$post_sleep - predict(fit, newdata = common)
-}
-
-# Rank 7 and rank 8: share baseline-adjusted and the full sample, differ only in shift
-resid_rank7 <- fit_resid_on_common(TRUE, TRUE, FALSE)
-resid_rank8 <- fit_resid_on_common(TRUE, FALSE, FALSE)
-round(cor(resid_rank7, resid_rank8), 3)
-#> [1] 0.999
-
-# A pair that shares none of the three choices
-resid_none <- fit_resid_on_common(FALSE, FALSE, FALSE)
-resid_all  <- fit_resid_on_common(TRUE, TRUE, TRUE)
-round(cor(resid_none, resid_all), 3)
-#> [1] 0.448
+# Fit one specification (all sailings, full_gate, no controls)
+sign <- c(0,0,0,0,0,0,0,0,0,0,0,0, 1,1,1,1,1,1,1,1,1,1,1,1)
+rate_full <- c(15.5,14.4,13.2,15.3,14.8,13.8,9.6,14.7,
+               17.8,13.9,14.8,12.1, 13.6,19.6,15.8,14.1,
+               17.8,15.9,16.2,14.7,18.1,18.1,15.2,16.9)
+fit1 <- lm(rate_full ~ sign)
+co <- unname(summary(fit1)$coefficients["sign", ])
+crit <- qt(0.975, fit1$df.residual)
+round(c(est = co[1], lo = co[1] - crit * co[2],
+        hi = co[1] + crit * co[2], p = co[4]), 3)
+#>   est    lo    hi     p 
+#> 2.175 0.561 3.789 0.011
 ```
 
-The close pair's residuals correlate at 0.999, almost perfectly in step. The far pair, sharing none of the three choices, still correlates at 0.448, nowhere near zero, because even that "different" pair is fit on data that overlaps almost entirely: at least 95 of the same 100 employees either way.
-
-So these eight specifications are not eight independent coin flips. They lean on each other. The true chance of at least one false "significant" result among them sits somewhere between 5%, if the eight specifications were really all one test wearing eight disguises, and 33.7%, if they were fully independent. That chance formula cannot tell you exactly where in that range the real number falls.
+Under this single branch, new signs board **2.175** riders per minute faster, with a 95% confidence interval from **0.561** to **3.789** and `p = 0.011`. Because `lo > 0`, the entire 95% interval lies above zero (no effect).
 
 === step === concept
-## The real curve against two thousand null-world curves
+## Building and Sorting All 12 Specifications
 
-Since the chance formula cannot pin down an exact number for these specific eight specifications, test them directly instead of leaning on a formula built for a different situation.
+Now wrap that calculation in a helper function, `run_grid(df, grid)`. We will reuse a streamlined version of this function later when shuffling treatment labels.
 
-Build a world where the nudge genuinely does nothing: take the same 100 employees, and shuffle which 50 are labelled "nudge", keeping every other value, baseline sleep, shift status, post-program sleep, exactly as it was. Since the label is now attached at random, any leftover gap between the "nudge" and "control" groups in that shuffled world is there by chance alone.
+Four compact base-R helpers keep the loop clean:
 
-Fit all 8 specifications on that one shuffled dataset, and take the median of their 8 estimates: one number summarising the whole curve. Repeat this 2000 times. That gives 2000 "null-world" medians, describing how far a specification curve's typical estimate can wander by chance alone when the nudge genuinely does nothing.
+- `numeric(nrow(grid))` pre-allocates length-12 result vectors.
+- `seq_len(nrow(grid))` steps safely across rows 1 through 12.
+- Inline `if (...) ... else ...` picks the subset and outcome column, and `switch()` picks the formula.
+- `rownames(res) <- NULL` clears unsorted row numbers after `order(res$est)`.
 
 ```r
-# Shuffle which employees are labelled nudge, refit all 8 specifications, keep the median estimate; repeat 2000 times
-set.seed(99)
-null_medians <- numeric(2000)
-for (b in 1:2000) {
-  sleep_perm <- sleep
-  sleep_perm$nudge <- sample(sleep$nudge)
-  estimates <- numeric(nrow(combos))
-  for (i in 1:nrow(combos)) {
-    rows <- sleep_perm
-    if (combos$drop_outliers[i]) rows <- sleep_perm[plausible, ]
-    formula_rhs <- "nudge"
-    if (combos$adjust_baseline[i]) formula_rhs <- paste(formula_rhs, "+ baseline_sleep")
-    if (combos$adjust_shift[i])    formula_rhs <- paste(formula_rhs, "+ shift")
-    fit <- lm(as.formula(paste("post_sleep ~", formula_rhs)), data = rows)
-    estimates[i] <- coef(fit)["nudge"]
+# Fit all 12 defensible specifications and sort by effect size
+sign <- c(0,0,0,0,0,0,0,0,0,0,0,0, 1,1,1,1,1,1,1,1,1,1,1,1)
+peak <- c(0,1,1,1,1,1,1,0,0,0,1,1, 0,0,0,0,0,0,1,1,1,1,1,0)
+load <- c(74,105,90,87,105,92,92,71,71,69,87,90,
+          73,66,63,54,88,72,91,88,97,104,94,52)
+squall <- c(0,0,1,0,0,0,1,0,0,0,0,0, 1,0,0,1,0,0,0,0,0,0,0,0)
+rate_full <- c(15.5,14.4,13.2,15.3,14.8,13.8,9.6,14.7,
+               17.8,13.9,14.8,12.1, 13.6,19.6,15.8,14.1,
+               17.8,15.9,16.2,14.7,18.1,18.1,15.2,16.9)
+rate_main <- c(17.5,16.7,16.0,17.0,17.8,16.1,13.3,17.2,
+               19.9,16.6,18.5,14.1, 17.0,20.3,16.2,17.1,
+               19.6,17.8,17.0,16.4,19.9,19.8,17.3,17.3)
+ferry <- data.frame(sign, peak, load, squall, rate_full, rate_main)
+grid <- expand.grid(
+  sample = c("all", "calm_only"),
+  outcome = c("full_gate", "main_queue"),
+  controls = c("none", "peak", "peak + load"),
+  stringsAsFactors = FALSE
+)
+run_grid <- function(df, grid) {
+  est <- lo <- hi <- numeric(nrow(grid))
+  for (i in seq_len(nrow(grid))) {
+    d <- if (grid$sample[i] == "calm_only") df[df$squall == 0, ] else df
+    y <- if (grid$outcome[i] == "full_gate") d$rate_full else d$rate_main
+    f <- switch(grid$controls[i],
+      "none" = y ~ sign,
+      "peak" = y ~ sign + peak,
+      "peak + load" = y ~ sign + peak + load)
+    fit <- lm(f, data = d)
+    co <- summary(fit)$coefficients["sign", ]
+    crit <- qt(0.975, fit$df.residual)
+    est[i] <- co[1]
+    lo[i] <- co[1] - crit * co[2]
+    hi[i] <- co[1] + crit * co[2]
   }
-  null_medians[b] <- median(estimates)
+  cbind(grid, est = round(est, 3), lo = round(lo, 3),
+        hi = round(hi, 3), sig = lo > 0)
 }
-
-# Compare the real curve's median against the 2000 null-world medians
-observed_median <- median(specs$estimate)
-observed_median
-#> [1] 0.3725
-round(mean(null_medians), 3)
-#> [1] 0.003
-round(sd(null_medians), 3)
-#> [1] 0.199
-
-hist(null_medians, breaks = 30, col = "grey85", border = "white",
-     main = "2,000 null-world curves: the nudge label shuffled, nothing else changed",
-     xlab = "Median nudge estimate across the 8 specifications (hours)")
-abline(v = observed_median, col = "red", lwd = 2)
-abline(v = -observed_median, col = "red", lwd = 2, lty = 2)
-
-sum(abs(null_medians) >= abs(observed_median))
-#> [1] 138
-round(mean(abs(null_medians) >= abs(observed_median)), 3)
-#> [1] 0.069
+res <- run_grid(ferry, grid)
+res <- res[order(res$est), ]
+rownames(res) <- NULL
+res
+#>       sample    outcome    controls   est     lo    hi   sig
+#> 1  calm_only main_queue        peak 0.958 -0.519 2.435 FALSE
+#> 2  calm_only main_queue        none 1.020 -0.434 2.474 FALSE
+#> 3  calm_only main_queue peak + load 1.045 -0.340 2.430 FALSE
+#> 4        all main_queue        peak 1.081 -0.359 2.521 FALSE
+#> 5        all main_queue peak + load 1.185 -0.164 2.533 FALSE
+#> 6        all main_queue        none 1.250 -0.138 2.638 FALSE
+#> 7        all  full_gate        peak 1.968  0.298 3.637  TRUE
+#> 8  calm_only  full_gate        peak 2.020  0.652 3.388  TRUE
+#> 9        all  full_gate peak + load 2.054  0.412 3.696  TRUE
+#> 10 calm_only  full_gate peak + load 2.072  0.707 3.436  TRUE
+#> 11 calm_only  full_gate        none 2.120  0.714 3.526  TRUE
+#> 12       all  full_gate        none 2.175  0.561 3.789  TRUE
 ```
 
-The null-world medians cluster near zero, mean 0.003, with a spread of 0.199 hours. The real curve's median, 0.3725 hours, sits further from zero than all but 138 of the 2000 null-world medians, counting both directions: a two-sided **permutation test** p-value of 0.069.
+All 12 estimates are positive, ranging from **0.958** to **2.175** riders per minute. Rows 1 through 6 cross zero (`sig = FALSE`), while rows 7 through 12 stay strictly above zero (`sig = TRUE`).
 
-0.069 is suggestive. Fewer than 1 in 10 null-world curves wander out this far by chance alone. But it falls short of the conventional 0.05 cutoff. So the specification curve, taken as a whole, leans toward the nudge having a real effect, without clearing the bar that would make the case conclusive.
-
-=== step === concept
-## The honest limit: a multiverse over the choices you thought of
-
-::prose-only a restatement of the method's scope: which choices this curve covered and which it did not, no new numbers
-
-This curve varied exactly the three choices named earlier: whether to adjust for baseline sleep, whether to adjust for shift, and whether to drop the 5 implausible readings.
-
-It says nothing about a choice nobody thought to list. A different outcome measure, say self-reported sleep quality instead of tracker hours. A different model, say one that uses every night's reading instead of a single post-program average. A different population, say only employees who opened the app at least three times a week. Each of those would need a curve of its own.
-
-Researchers call a curve built from a fixed set of named forks a **multiverse**: every combination of the choices actually listed in advance, not every analysis that could conceivably have been run. Building a multiverse over 3 named forks is honest about those 3 forks, and silent about every fork nobody named.
+Look how directly that explains the two Alder Point analysts: the second analyst's branch, Row 4 (`all`, `main_queue`, `peak`), yields **1.081** with CI `[-0.359, 2.521]` (`FALSE`), whereas the first analyst's branch, Row 10 (`calm_only`, `full_gate`, `peak + load`), yields **2.072** with CI `[0.707, 3.436]` (`TRUE`).
 
 === step === quiz
-## Your result: reading a two-sided p of .069
+## Check: Estimate the Median Across 12 Specs
 
-::quiz {"correct": 2, "gate": true, "difficulty": "advanced"}
-- 6.9% of the eight specifications were significant. ::no
-- About 6.9% of curves built from data where the nudge truly does nothing would show a median at least as far from zero as 0.3725, in either direction. That is suggestive, but it falls short of the conventional .05 bar. ::ok Right. The permutation test never touches whether the nudge actually works. It only asks how often a world with no nudge effect at all would produce a curve this far from zero by chance, and the answer is about 6.9% of the time: close to the conventional bar, but short of it.
-- The app's effect has been disproven, since .069 is above .05. ::no Both readings miss what the permutation test compares. It says nothing about how many of the eight specifications individually cleared .05, that count was already 4 out of 8 back when the curve was first sorted. And a p-value just above .05 is not proof of no effect; it only means this one comparison against the null world fell short of the conventional cutoff.
+With 12 sorted estimates, the median sits halfway between the 6th value (**1.250**) and the 7th value (**1.968**). Drag the slider to the median boarding-rate effect.
+
+::slider-guess {"gate":true, "min":0.5, "max":2.5, "step":0.01, "start":1.0, "answer":1.61, "tol":0.08, "label":"Median effect across all 12 specifications", "unit":" riders/min", "ok":"Spot on: (1.250 + 1.968) / 2 = 1.609, which rounds to 1.61 riders per minute.", "no":"Average the two middle rows (6th = 1.250 and 7th = 1.968) rather than picking an endpoint."}
+::hint Halfway between 1.25 and 1.97 sits a little above 1.60.
+::hint Compute the midpoint: add 1.250 and 1.968, then divide by 2.
+
+=== step === concept
+## Summarizing the 12 Specifications
+
+Rather than scanning all 12 rows one by one, collapse the sorted table into three numbers. Because R treats logical values as `TRUE = 1` and `FALSE = 0`, `sum(res$sig)` counts the specifications strictly above zero and `mean(res$sig)` returns their share.
+
+```r
+# Summarize the 12 sorted specification estimates and flags
+res <- data.frame(
+  est = c(0.958, 1.020, 1.045, 1.081, 1.185, 1.250,
+          1.968, 2.020, 2.054, 2.072, 2.120, 2.175),
+  sig = c(FALSE, FALSE, FALSE, FALSE, FALSE, FALSE,
+          TRUE, TRUE, TRUE, TRUE, TRUE, TRUE)
+)
+round(c(median = median(res$est), n_sig = sum(res$sig),
+        share_sig = mean(res$sig)), 3)
+#>    median     n_sig share_sig 
+#>     1.609     6.000     0.500
+```
+
+The multiverse median lands at **1.609** riders per minute, and **6 of 12** specifications (`share_sig = 0.500`) keep their 95% confidence intervals strictly above zero. Neither analyst cheated: they simply landed on opposite halves of the same split table. Next, practice computing those two summary numbers directly on standalone vectors.
 
 === step === tryit
-## Your turn: the specification curve's summary numbers
+## Practice: Summarize a Specification Table
 
-`specs` still holds the 8 unsorted estimates and p-values built a few steps back. Compute the median of `specs$estimate`, the curve's one-number summary, and separately count how many rows have `specs$p_value` under 0.05.
+Use `median()` on `est` to store the middle effect in `med_est`, and use `mean()` on the logical vector `sig` (where `TRUE` counts as `1` and `FALSE` as `0`) to store the fraction of specifications above zero in `share_sig`.
 
 ```r
-# specs still holds the 8 unsorted estimates and p-values from a few steps back.
-# Compute the median of specs$estimate, then count how many rows have
-# specs$p_value under 0.05. Two lines. Press Check when you have them.
+# Summarize the 12 sorted estimates and significance flags
+est <- c(0.958, 1.020, 1.045, 1.081, 1.185, 1.250,
+         1.968, 2.020, 2.054, 2.072, 2.120, 2.175)
+sig <- c(FALSE, FALSE, FALSE, FALSE, FALSE, FALSE,
+         TRUE, TRUE, TRUE, TRUE, TRUE, TRUE)
+med_est <- ____
+share_sig <- ____
 ```
-::check {"regex": "(?=[\\s\\S]*median[(]specs\\$estimate[)])(?=[\\s\\S]*sum[(][\\s\\S]*specs\\$p_value\\s*<\\s*0?\\.05[\\s\\S]*[)])", "gate": true, "difficulty": "intermediate", "ok": "Right: median(specs$estimate) comes out at 0.3725, which rounds to 0.37, and sum(specs$p_value < 0.05) counts 4 of the 8. The curve agrees on direction and roughly on size, even though only half of the eight specifications individually clear the conventional bar.", "no": "Write two lines: median(specs$estimate) for the curve's centre, and sum(specs$p_value < 0.05) for how many of the eight specifications clear the conventional bar."}
+
+::check {"regex":"^(?=[\\s\\S]*\\bmed_est\\b)(?=[\\s\\S]*\\bshare_sig\\b)(?![\\s\\S]*(?:#>|(?:^|\\n)[ \\t]*> |____))(?![\\s\\S]*(?:^|\\n)(?:(?:[^#\"\\x27\\n]|\"(?:[^\"\\\\\\n]|\\\\.)*\"|\\x27(?:[^\\x27\\\\\\n]|\\\\.)*\\x27)*;)?[ \\t]*(?:print[ \\t]*[(][ \\t]*|[(][ \\t]*)?(est|sig|med_est|share_sig)[ \\t]*(?:<-|=)(?![=])(?:(?:[^#\"\\x27\\n]|\"(?:[^\"\\\\\\n]|\\\\.)*\"|\\x27(?:[^\\x27\\\\\\n]|\\\\.)*\\x27)*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*(?:print[ \\t]*[(][ \\t]*|[(][ \\t]*)?\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\"\\x27\\n]|\"(?:[^\"\\\\\\n]|\\\\.)*\"|\\x27(?:[^\\x27\\\\\\n]|\\\\.)*\\x27)*(?:(?:->|->>)[ \\t]*[\"\\x27]?(?:est|sig|med_est|share_sig)\\b|\\b(?:est|sig|med_est|share_sig)[ \\t]*(?:<<-|(?:\\x5B\\x5B[^\\x5B\\x5D]{0,80}\\x5D\\x5D|\\x5B[^\\x5B\\x5D]{0,80}\\x5D)[ \\t]*(?:<-|<<-|=(?![=])))|\\b(?:base::)?assign[ \\t]*[(]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:print[ \\t]*[(][ \\t]*|[(][ \\t]*)?(?:med_est[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\best\\b(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*(?:print[ \\t]*[(][ \\t]*|[(][ \\t]*)?est[ \\t]*(?:<-|=)(?![=])|share_sig[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bsig\\b(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*(?:print[ \\t]*[(][ \\t]*|[(][ \\t]*)?sig[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:base::)?print[(]\\s*med_est[ \\t]*<-[ \\t]*(?:(?:stats::)?median[(]\\s*(?:x\\s*=\\s*)?est(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]|(?:base::)?(?:unname|as\\.numeric)[(]\\s*(?:stats::)?quantile[(]\\s*(?:x\\s*=\\s*)?est\\s*,\\s*(?:probs\\s*=\\s*)?0?\\.50*(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]\\s*[)]|(?:stats::)?quantile[(]\\s*(?:x\\s*=\\s*)?est\\s*,\\s*(?:probs\\s*=\\s*)?0?\\.50*(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]|est\\s*\\|>\\s*(?:stats::)?median[(]\\s*(?:na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)])\\s*[)]|med_est[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:[(]\\s*(?:(?:stats::)?median[(]\\s*(?:x\\s*=\\s*)?est(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]|(?:base::)?(?:unname|as\\.numeric)[(]\\s*(?:stats::)?quantile[(]\\s*(?:x\\s*=\\s*)?est\\s*,\\s*(?:probs\\s*=\\s*)?0?\\.50*(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]\\s*[)]|(?:stats::)?quantile[(]\\s*(?:x\\s*=\\s*)?est\\s*,\\s*(?:probs\\s*=\\s*)?0?\\.50*(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]|est\\s*\\|>\\s*(?:stats::)?median[(]\\s*(?:na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)])\\s*[)]|(?:base::)?round[(]\\s*(?:(?:stats::)?median[(]\\s*(?:x\\s*=\\s*)?est(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]|(?:base::)?(?:unname|as\\.numeric)[(]\\s*(?:stats::)?quantile[(]\\s*(?:x\\s*=\\s*)?est\\s*,\\s*(?:probs\\s*=\\s*)?0?\\.50*(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]\\s*[)]|(?:stats::)?quantile[(]\\s*(?:x\\s*=\\s*)?est\\s*,\\s*(?:probs\\s*=\\s*)?0?\\.50*(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]|est\\s*\\|>\\s*(?:stats::)?median[(]\\s*(?:na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)])\\s*,\\s*[1-9][0-9]*\\s*[)]|(?:(?:stats::)?median[(]\\s*(?:x\\s*=\\s*)?est(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]|(?:base::)?(?:unname|as\\.numeric)[(]\\s*(?:stats::)?quantile[(]\\s*(?:x\\s*=\\s*)?est\\s*,\\s*(?:probs\\s*=\\s*)?0?\\.50*(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]\\s*[)]|(?:stats::)?quantile[(]\\s*(?:x\\s*=\\s*)?est\\s*,\\s*(?:probs\\s*=\\s*)?0?\\.50*(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]|est\\s*\\|>\\s*(?:stats::)?median[(]\\s*(?:na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)])))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:base::)?print[(]\\s*share_sig[ \\t]*<-[ \\t]*(?:(?:base::)?mean[(]\\s*(?:x\\s*=\\s*)?(?:(?:base::)?as\\.numeric[(]\\s*sig\\s*[)]|sig(?:\\s*==\\s*(?:TRUE|T))?|(?:TRUE|T)\\s*==\\s*sig)(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]|(?:base::)?sum[(]\\s*(?:(?:base::)?as\\.numeric[(]\\s*sig\\s*[)]|sig(?:\\s*==\\s*(?:TRUE|T))?|(?:TRUE|T)\\s*==\\s*sig)(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]\\s*\\/\\s*(?:(?:base::)?length[(]\\s*sig\\s*[)]|12(?:\\.0*)?)|sig\\s*\\|>\\s*(?:base::)?mean[(]\\s*(?:na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)])\\s*[)]|share_sig[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:[(]\\s*(?:(?:base::)?mean[(]\\s*(?:x\\s*=\\s*)?(?:(?:base::)?as\\.numeric[(]\\s*sig\\s*[)]|sig(?:\\s*==\\s*(?:TRUE|T))?|(?:TRUE|T)\\s*==\\s*sig)(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]|(?:base::)?sum[(]\\s*(?:(?:base::)?as\\.numeric[(]\\s*sig\\s*[)]|sig(?:\\s*==\\s*(?:TRUE|T))?|(?:TRUE|T)\\s*==\\s*sig)(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]\\s*\\/\\s*(?:(?:base::)?length[(]\\s*sig\\s*[)]|12(?:\\.0*)?)|sig\\s*\\|>\\s*(?:base::)?mean[(]\\s*(?:na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)])\\s*[)]|(?:base::)?round[(]\\s*(?:(?:base::)?mean[(]\\s*(?:x\\s*=\\s*)?(?:(?:base::)?as\\.numeric[(]\\s*sig\\s*[)]|sig(?:\\s*==\\s*(?:TRUE|T))?|(?:TRUE|T)\\s*==\\s*sig)(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]|(?:base::)?sum[(]\\s*(?:(?:base::)?as\\.numeric[(]\\s*sig\\s*[)]|sig(?:\\s*==\\s*(?:TRUE|T))?|(?:TRUE|T)\\s*==\\s*sig)(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]\\s*\\/\\s*(?:(?:base::)?length[(]\\s*sig\\s*[)]|12(?:\\.0*)?)|sig\\s*\\|>\\s*(?:base::)?mean[(]\\s*(?:na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)])\\s*,\\s*[1-9][0-9]*\\s*[)]|(?:(?:base::)?mean[(]\\s*(?:x\\s*=\\s*)?(?:(?:base::)?as\\.numeric[(]\\s*sig\\s*[)]|sig(?:\\s*==\\s*(?:TRUE|T))?|(?:TRUE|T)\\s*==\\s*sig)(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]|(?:base::)?sum[(]\\s*(?:(?:base::)?as\\.numeric[(]\\s*sig\\s*[)]|sig(?:\\s*==\\s*(?:TRUE|T))?|(?:TRUE|T)\\s*==\\s*sig)(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]\\s*\\/\\s*(?:(?:base::)?length[(]\\s*sig\\s*[)]|12(?:\\.0*)?)|sig\\s*\\|>\\s*(?:base::)?mean[(]\\s*(?:na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)])))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Clean summary: med_est is 1.609 riders/min and share_sig is 0.5 (6 of 12 specifications strictly above zero).", "no":"Assign med_est with median(est) and share_sig with mean(sig) using the left-assignment arrow or equals sign."}
+::hint Call median() on est and mean() on sig, assigning each result to the named object.
+::hint Both lines follow the same pattern: target <- function(vector) (or =).
 ::solution
 ```r
-# The two lines that answer the try-it
-median(specs$estimate)
-#> [1] 0.3725
-sum(specs$p_value < 0.05)
-#> [1] 4
+# Summarize the 12 sorted estimates and significance flags
+est <- c(0.958, 1.020, 1.045, 1.081, 1.185, 1.250,
+         1.968, 2.020, 2.054, 2.072, 2.120, 2.175)
+sig <- c(FALSE, FALSE, FALSE, FALSE, FALSE, FALSE,
+         TRUE, TRUE, TRUE, TRUE, TRUE, TRUE)
+med_est <- median(est)
+share_sig <- mean(sig)
+round(c(med_est = med_est, share_sig = share_sig), 3)
+#>   med_est share_sig 
+#>     1.609     0.500
 ```
+
+=== step === concept
+## Reading a Two-Panel Specification Curve
+
+A table of 12 rows is still hard to scan when a real project has 36 or 96 specifications. Plotting the table turns it into a **specification curve** with two aligned panels:
+
+<img src="www/lesson-diagrams/Specification-Curve-Analysis/ferry-spec-curve.svg" alt="Two-panel specification curve plotting 12 sorted boarding-rate estimates with 95 percent confidence intervals above a decision-indicator grid where all six main_queue specs cross zero and all six full_gate specs stay above zero" class="lesson-diagram">
+
+Read each vertical column straight down:
+
+- **Top panel:** sorted effect estimates (left to right) with vertical 95% confidence bars. Emerald bars stay strictly above the dashed zero line; slate bars cross zero.
+- **Bottom panel (decision dashboard):** one row per analytic option. A solid dot marks which choices produced the estimate directly above it.
+
+One glance catches the pattern: **all 6 dots for** `main_queue` **pile up on the left** (crossing zero), and **all 6 dots for** `full_gate` **pile up on the right** (above zero). Meanwhile, `sample` and `controls` scatter fairly evenly across both halves.
+
+=== step === widget
+## Explore the Specification Curve
+
+Compare the leftmost 6 columns (CI bars touching zero) against the rightmost 6 columns (strictly above zero) in the interactive dashboard below: watch how the outcome dots split cleanly left versus right while sample and controls mix across both halves.
+
+::widget spec-curve {"specs":[{"est":0.958,"lo":-0.519,"hi":2.435,"choices":{"sample":"calm_only","outcome":"main_queue","controls":"peak"}},{"est":1.020,"lo":-0.434,"hi":2.474,"choices":{"sample":"calm_only","outcome":"main_queue","controls":"none"}},{"est":1.045,"lo":-0.340,"hi":2.430,"choices":{"sample":"calm_only","outcome":"main_queue","controls":"peak + load"}},{"est":1.081,"lo":-0.359,"hi":2.521,"choices":{"sample":"all","outcome":"main_queue","controls":"peak"}},{"est":1.185,"lo":-0.164,"hi":2.533,"choices":{"sample":"all","outcome":"main_queue","controls":"peak + load"}},{"est":1.250,"lo":-0.138,"hi":2.638,"choices":{"sample":"all","outcome":"main_queue","controls":"none"}},{"est":1.968,"lo":0.298,"hi":3.637,"choices":{"sample":"all","outcome":"full_gate","controls":"peak"}},{"est":2.020,"lo":0.652,"hi":3.388,"choices":{"sample":"calm_only","outcome":"full_gate","controls":"peak"}},{"est":2.054,"lo":0.412,"hi":3.696,"choices":{"sample":"all","outcome":"full_gate","controls":"peak + load"}},{"est":2.072,"lo":0.707,"hi":3.436,"choices":{"sample":"calm_only","outcome":"full_gate","controls":"peak + load"}},{"est":2.120,"lo":0.714,"hi":3.526,"choices":{"sample":"calm_only","outcome":"full_gate","controls":"none"}},{"est":2.175,"lo":0.561,"hi":3.789,"choices":{"sample":"all","outcome":"full_gate","controls":"none"}}],"nullAt":0,"ylab":"Riders per minute","dims":[{"key":"sample","label":"Sample"},{"key":"outcome","label":"Outcome"},{"key":"controls","label":"Controls"}]}
+
+Then press Run inside the widget's built-in R panel underneath the curve: it uses `tapply(values, group, mean)`, base R's group-average helper, to compute the mean estimate within each choice level (`outcome`: `1.090` vs `2.068`, a **0.98** jump; `sample`: `1.539` vs `1.619`, a **0.08** gap; `controls`: `1.507`, `1.589`, and `1.641`, a **0.13** range).
+
+=== step === quiz
+## Check: Diagnose the Driver
+
+Complete the sentence using the choice-level averages printed by the specification curve dashboard.
+
+::fill-blank {"gate":true, "prompt":"Across the choice-level averages (outcome: 1.090 vs 2.068; sample: 1.539 vs 1.619; controls: 1.507 to 1.641), the ___ choice separates estimates that cross zero from those above zero, shifting the average effect by ___ riders per minute compared with under 0.15 for the other two choices.", "blanks":["outcome","0.98"], "bank":["outcome","sample","controls","0.98","0.08","0.13"], "ok":"Exactly right: outcome definition (full_gate 2.068 vs main_queue 1.090) creates a 0.98 riders/min gap, more than seven times larger than controls (0.13) or sample (0.08).", "no":"Compare the three gaps from the dashboard: full_gate minus main_queue is 2.068 - 1.090."}
+::hint Look at which row in the dashboard splits strictly left (gray) versus right (green).
+::hint Subtract the smaller outcome average (1.090) from the larger outcome average (2.068).
+
+=== step === concept
+## Why We Cannot Trust the Smallest p-Value Alone
+
+The visual curve shows a median lift of **1.609** riders/min and **6 of 12** specifications above zero. Still, a skeptical reader asks: could pure luck produce a curve like this if the new signs actually did nothing at all?
+
+<img src="www/lesson-diagrams/Specification-Curve-Analysis/shared-ferry-tilt.webp" alt="Commuter ferry rocking on a single emerald wave, tilting five amber sign flags mounted on its shared deck at the exact same angle" data-caption="Every specification shares the same 24 sailings, so one lucky swell lifts all estimates together like amber flags on one ferry." class="lesson-intuition-img">
+
+Two tempting shortcuts both break down:
+
+| Shortcut | Why it fails |
+|---|---|
+| Report only the smallest p-value among the 12 rows | Cherry-picks one favorable branch and hides 11 others |
+| Treat the 12 specs as 12 independent tests | Every spec analyzes the exact same 24 sailings, so their errors move together |
+
+Instead, we need a test that evaluates the **entire curve jointly** while respecting how tightly those 12 overlapping specifications correlate.
+
+=== step === concept
+## One Shuffle vs Twelve Separate Shuffles
+
+Under no true effect, shuffle `sign` while leaving all other columns untouched. Imagine one lucky shuffle puts the fastest mornings into `sign = 1`. Because all 12 specs read those exact same 24 sailings, all 12 estimates jump together.
+
+That motivates Simonsohn, Simmons, and Nelson's (2020) rule: **shuffle** `sign` **once per loop iteration**, then run all 12 specs on that log. The diagram compares 199 joint shuffles against 199 broken independent shuffles:
+
+<img src="www/lesson-diagrams/Specification-Curve-Analysis/joint-vs-independent-null.svg" alt="Overlaid histograms of 199 shuffled median effects comparing a wide emerald joint-shuffle distribution with SD 0.70 against a narrow amber independent-shuffle spike with SD 0.27 relative to the observed median of +1.61" class="lesson-diagram">
+
+Sharing one shuffled log keeps pairwise correlation near 0.80, giving a wide null distribution (SD = **0.70**).
+
+Shuffling each spec separately sends one spec high and another low, so their differences average out. That collapses the null distribution SD to **0.27** and shrinks the p-value from **0.015** to a falsely confident **0.005**.
+
+Counting the real log plus 199 shuffles steps p-values by `1 / 200 = 0.005`: 2 extreme draws give `3 / 200 = 0.015`, while 0 give `1 / 200 = 0.005`, computed in full next.
+
+=== step === quiz
+## Check: Why Shuffle Once Per Permutation?
+
+Why must a joint permutation test shuffle `ferry$sign` once per loop iteration instead of re-shuffling it separately inside each of the 12 specifications?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly: reusing one shuffled treatment column across all 12 models preserves their real-world correlation, so lucky draws still lift all overlapping specifications together.", "no":"Separate shuffles break the overlap between specifications and make the null distribution artificially narrow."}
+- It makes the R loop execute twelve times faster
+- It keeps the shared dependence across overlapping specifications intact
+- It forces half of the specifications to stay significant under chance
+::hint Picture what happens if a lucky shuffle puts fast sailings into sign = 1 under full_gate, and main_queue uses the same shuffle.
+::hint Re-read the width of the emerald histogram (SD = 0.70) versus the amber histogram (SD = 0.27).
+
+=== step === concept
+## Running 199 Joint Shuffles in Base R
+
+Run `B = 199` joint shuffles with `set.seed(42)` (fast in interactive R and moving p-values in clean steps of `1 / 200 = 0.005`; in a published paper you would raise `B` to `999` or more).
+
+Inside the loop we use a streamlined `run_grid()` that drops `hi` and rounding for speed, returning only `est` and `sig = lo > 0`. Because `sig` tracks intervals strictly above zero, it counts significant **positive** specifications, matching Simonsohn et al.'s predicted-direction share statistic.
+
+```r
+# Run B = 199 joint shuffles across all 12 specifications
+sign <- c(0,0,0,0,0,0,0,0,0,0,0,0, 1,1,1,1,1,1,1,1,1,1,1,1)
+peak <- c(0,1,1,1,1,1,1,0,0,0,1,1, 0,0,0,0,0,0,1,1,1,1,1,0)
+load <- c(74,105,90,87,105,92,92,71,71,69,87,90,
+          73,66,63,54,88,72,91,88,97,104,94,52)
+squall <- c(0,0,1,0,0,0,1,0,0,0,0,0, 1,0,0,1,0,0,0,0,0,0,0,0)
+rate_full <- c(15.5,14.4,13.2,15.3,14.8,13.8,9.6,14.7,
+               17.8,13.9,14.8,12.1, 13.6,19.6,15.8,14.1,
+               17.8,15.9,16.2,14.7,18.1,18.1,15.2,16.9)
+rate_main <- c(17.5,16.7,16.0,17.0,17.8,16.1,13.3,17.2,
+               19.9,16.6,18.5,14.1, 17.0,20.3,16.2,17.1,
+               19.6,17.8,17.0,16.4,19.9,19.8,17.3,17.3)
+ferry <- data.frame(sign, peak, load, squall, rate_full, rate_main)
+grid <- expand.grid(
+  sample = c("all", "calm_only"),
+  outcome = c("full_gate", "main_queue"),
+  controls = c("none", "peak", "peak + load"),
+  stringsAsFactors = FALSE
+)
+run_grid <- function(df, grid) {
+  est <- lo <- numeric(nrow(grid))
+  for (i in seq_len(nrow(grid))) {
+    d <- if (grid$sample[i] == "calm_only") df[df$squall == 0, ] else df
+    y <- if (grid$outcome[i] == "full_gate") d$rate_full else d$rate_main
+    f <- switch(grid$controls[i],
+      "none" = y ~ sign,
+      "peak" = y ~ sign + peak,
+      "peak + load" = y ~ sign + peak + load)
+    fit <- lm(f, data = d)
+    co <- summary(fit)$coefficients["sign", ]
+    crit <- qt(0.975, fit$df.residual)
+    est[i] <- co[1]
+    lo[i] <- co[1] - crit * co[2]
+  }
+  data.frame(est = est, sig = lo > 0)
+}
+set.seed(42)
+B <- 199
+perm_med <- perm_sig <- numeric(B)
+for (b in seq_len(B)) {
+  df_b <- ferry
+  df_b$sign <- sample(ferry$sign)
+  rb <- run_grid(df_b, grid)
+  perm_med[b] <- median(rb$est)
+  perm_sig[b] <- mean(rb$sig)
+}
+round(head(perm_med, 6), 3)
+#> [1]  0.510  0.375  0.685  0.060  0.344 -0.635
+table(round(perm_sig * 12))
+#> 
+#>   0   1   2   3   4   5   6   7   8   9 
+#> 179   5   6   3   1   1   1   1   1   1
+```
+
+The first six shuffled medians bounce around zero (`-0.635` to `0.685`), far below the real `1.609`.
+
+In the frequency table, `round(perm_sig * 12)` converts each shuffle's proportion back into an integer count of significant positive specs out of `12`. Notice the heavy tail: although 179 shuffles found **0 significant positive specs**, one lucky shuffle pushed **9 of 12 specs strictly above zero together**.
+
+=== step === concept
+## Computing the Joint Permutation p-Values
+
+With all `B = 199` shuffled summaries stored, score the real curve with the formula `(hits + 1) / (B + 1)`. Adding `1` to both numerator and denominator counts the observed dataset itself as one possible assignment, so a permutation p-value is never literally zero.
+
+- **Two-sided** `p_med`: `abs(perm_med) >= abs(obs_med)` checks extreme medians in either direction (positive or negative).
+- **One-sided** `p_sig`: `perm_sig >= obs_sig` checks only higher shares, because `sig = lo > 0` counts only significant positive specs.
+
+```r
+# Score the observed curve against all 199 joint shuffles
+sign <- c(0,0,0,0,0,0,0,0,0,0,0,0, 1,1,1,1,1,1,1,1,1,1,1,1)
+peak <- c(0,1,1,1,1,1,1,0,0,0,1,1, 0,0,0,0,0,0,1,1,1,1,1,0)
+load <- c(74,105,90,87,105,92,92,71,71,69,87,90,
+          73,66,63,54,88,72,91,88,97,104,94,52)
+squall <- c(0,0,1,0,0,0,1,0,0,0,0,0, 1,0,0,1,0,0,0,0,0,0,0,0)
+rate_full <- c(15.5,14.4,13.2,15.3,14.8,13.8,9.6,14.7,
+               17.8,13.9,14.8,12.1, 13.6,19.6,15.8,14.1,
+               17.8,15.9,16.2,14.7,18.1,18.1,15.2,16.9)
+rate_main <- c(17.5,16.7,16.0,17.0,17.8,16.1,13.3,17.2,
+               19.9,16.6,18.5,14.1, 17.0,20.3,16.2,17.1,
+               19.6,17.8,17.0,16.4,19.9,19.8,17.3,17.3)
+ferry <- data.frame(sign, peak, load, squall, rate_full, rate_main)
+grid <- expand.grid(
+  sample = c("all", "calm_only"),
+  outcome = c("full_gate", "main_queue"),
+  controls = c("none", "peak", "peak + load"),
+  stringsAsFactors = FALSE
+)
+run_grid <- function(df, grid) {
+  est <- lo <- numeric(nrow(grid))
+  for (i in seq_len(nrow(grid))) {
+    d <- if (grid$sample[i] == "calm_only") df[df$squall == 0, ] else df
+    y <- if (grid$outcome[i] == "full_gate") d$rate_full else d$rate_main
+    f <- switch(grid$controls[i],
+      "none" = y ~ sign,
+      "peak" = y ~ sign + peak,
+      "peak + load" = y ~ sign + peak + load)
+    fit <- lm(f, data = d)
+    co <- summary(fit)$coefficients["sign", ]
+    crit <- qt(0.975, fit$df.residual)
+    est[i] <- co[1]
+    lo[i] <- co[1] - crit * co[2]
+  }
+  data.frame(est = est, sig = lo > 0)
+}
+obs <- run_grid(ferry, grid)
+obs_med <- median(obs$est)
+obs_sig <- mean(obs$sig)
+set.seed(42)
+B <- 199
+perm_med <- perm_sig <- numeric(B)
+for (b in seq_len(B)) {
+  df_b <- ferry
+  df_b$sign <- sample(ferry$sign)
+  rb <- run_grid(df_b, grid)
+  perm_med[b] <- median(rb$est)
+  perm_sig[b] <- mean(rb$sig)
+}
+hits_med <- sum(abs(perm_med) >= abs(obs_med))
+hits_sig <- sum(perm_sig >= obs_sig)
+p_med <- (hits_med + 1) / (B + 1)
+p_sig <- (hits_sig + 1) / (B + 1)
+c(hits_med = hits_med, p_med = p_med, hits_sig = hits_sig, p_sig = p_sig)
+#> hits_med    p_med hits_sig    p_sig 
+#>    2.000    0.015    4.000    0.025
+```
+
+Across those 199 shuffles, **2** reached a median effect at least as large in magnitude as `1.609` (`p_med = 3 / 200 = 0.015`), and **4** (including 1 of the 2 above) produced at least 6 significant positive specs (`p_sig = 5 / 200 = 0.025`).
+
+=== step === quiz
+## Check: Order the Joint Permutation Steps
+
+Put the five steps of the joint permutation test in their exact execution order.
+
+::reorder {"gate":true, "prompt":"Arrange the joint permutation workflow from first step to last step:", "ok":"Correct order: measure the real curve first, shuffle treatment once per loop, refit the whole grid, collect the null summaries, and finally add 1 to top and bottom.", "no":"Start with the observed curve on the real data, then make sure the single shuffle happens BEFORE re-fitting all 12 specifications."}
+- Record the observed median effect and share of significant specifications
+- Shuffle the treatment label column once to simulate no real effect
+- Re-fit every specification in the grid on that single shuffled dataset
+- Store that shuffle's median effect and share significant, repeating steps 2 through 4 B times
+- Count shuffles matching or beating the observed summaries, adding 1 to numerator and denominator
+::hint You cannot judge whether shuffled results beat reality until you store the observed median and share first.
+::hint Every specification in one iteration must read the exact same shuffled treatment column.
+
+=== step === tryit
+## Practice: Compute Joint Permutation p-Values
+
+Suppose you ran 9 tiny joint shuffles and got `perm_med` and `perm_sig`. Compute the two-sided median p-value in `p_med` (using `abs()`) and the one-sided share-significant p-value in `p_sig`, remembering to add `1` to both numerator and denominator.
+
+```r
+# Compute joint permutation p-values from 9 example shuffles
+obs_med <- 1.6
+perm_med <- c(-1.8, -0.7, -0.2, 0.1, 0.4, 0.8, 1.1, 1.4, 1.9)
+obs_sig <- 0.5
+perm_sig <- c(0, 0, 0, 0.08, 0.17, 0.25, 0.33, 0.42, 0.58)
+p_med <- ____
+p_sig <- ____
+```
+
+::check {"regex":"^(?=[\\s\\S]*\\bp_med\\b)(?=[\\s\\S]*\\bp_sig\\b)(?![\\s\\S]*(?:#>|(?:^|\\n)[ \\t]*> |____))(?![\\s\\S]*(?:^|\\n)(?:(?:[^#\"\\x27\\n]|\"(?:[^\"\\\\\\n]|\\\\.)*\"|\\x27(?:[^\\x27\\\\\\n]|\\\\.)*\\x27)*;)?[ \\t]*(?:print[ \\t]*[(][ \\t]*|[(][ \\t]*)?(obs_med|perm_med|obs_sig|perm_sig|p_med|p_sig|hits_med|hits_sig|B)[ \\t]*(?:<-|=)(?![=])(?:(?:[^#\"\\x27\\n]|\"(?:[^\"\\\\\\n]|\\\\.)*\"|\\x27(?:[^\\x27\\\\\\n]|\\\\.)*\\x27)*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*(?:print[ \\t]*[(][ \\t]*|[(][ \\t]*)?\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\"\\x27\\n]|\"(?:[^\"\\\\\\n]|\\\\.)*\"|\\x27(?:[^\\x27\\\\\\n]|\\\\.)*\\x27)*(?:(?:->|->>)[ \\t]*[\"\\x27]?(?:obs_med|perm_med|obs_sig|perm_sig|p_med|p_sig|hits_med|hits_sig|B)\\b|\\b(?:obs_med|perm_med|obs_sig|perm_sig|p_med|p_sig|hits_med|hits_sig|B)[ \\t]*(?:<<-|(?:\\x5B\\x5B[^\\x5B\\x5D]{0,80}\\x5D\\x5D|\\x5B[^\\x5B\\x5D]{0,80}\\x5D)[ \\t]*(?:<-|<<-|=(?![=])))|\\b(?:base::)?assign[ \\t]*[(]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:print[ \\t]*[(][ \\t]*|[(][ \\t]*)?(?:(?:p_med|hits_med)[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\b(?:perm_med|obs_med)\\b(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*(?:print[ \\t]*[(][ \\t]*|[(][ \\t]*)?(?:perm_med|obs_med)[ \\t]*(?:<-|=)(?![=])|p_med[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bhits_med\\b(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*(?:print[ \\t]*[(][ \\t]*|[(][ \\t]*)?hits_med[ \\t]*(?:<-|=)(?![=])|(?:p_sig|hits_sig)[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\b(?:perm_sig|obs_sig)\\b(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*(?:print[ \\t]*[(][ \\t]*|[(][ \\t]*)?(?:perm_sig|obs_sig)[ \\t]*(?:<-|=)(?![=])|p_sig[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bhits_sig\\b(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*(?:print[ \\t]*[(][ \\t]*|[(][ \\t]*)?hits_sig[ \\t]*(?:<-|=)(?![=])|(?:p_med|p_sig)[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bB\\b(?:[^#\\n]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*(?:print[ \\t]*[(][ \\t]*|[(][ \\t]*)?B[ \\t]*(?:<-|=)(?![=])))(?:(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:p_med|p_sig)[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bB\\b)|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*B[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:9(?:\\.0*)?|(?:base::)?length[(]\\s*(?:perm_med|perm_sig)\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*p_med[ \\t]*(?:<-|=)(?![=])[ \\t]*[(]\\s*(?:(?:base::)?sum[(]\\s*(?:(?:base::)?abs[(]\\s*perm_med\\s*[)]\\s*>=\\s*(?:(?:base::)?abs[(]\\s*obs_med\\s*[)]|obs_med)|(?:(?:base::)?abs[(]\\s*obs_med\\s*[)]|obs_med)\\s*<=\\s*(?:base::)?abs[(]\\s*perm_med\\s*[)])(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]\\s*\\+\\s*1|1\\s*\\+\\s*(?:base::)?sum[(]\\s*(?:(?:base::)?abs[(]\\s*perm_med\\s*[)]\\s*>=\\s*(?:(?:base::)?abs[(]\\s*obs_med\\s*[)]|obs_med)|(?:(?:base::)?abs[(]\\s*obs_med\\s*[)]|obs_med)\\s*<=\\s*(?:base::)?abs[(]\\s*perm_med\\s*[)])(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)])\\s*[)]\\s*\\/\\s*(?:10(?:\\.0*)?|[(]\\s*(?:9\\s*\\+\\s*1|1\\s*\\+\\s*9|(?:base::)?length[(]\\s*perm_med\\s*[)]\\s*\\+\\s*1|1\\s*\\+\\s*(?:base::)?length[(]\\s*perm_med\\s*[)]|B\\s*\\+\\s*1|1\\s*\\+\\s*B)\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*hits_med[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:base::)?sum[(]\\s*(?:(?:base::)?abs[(]\\s*perm_med\\s*[)]\\s*>=\\s*(?:(?:base::)?abs[(]\\s*obs_med\\s*[)]|obs_med)|(?:(?:base::)?abs[(]\\s*obs_med\\s*[)]|obs_med)\\s*<=\\s*(?:base::)?abs[(]\\s*perm_med\\s*[)])(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*p_med[ \\t]*(?:<-|=)(?![=])[ \\t]*[(]\\s*(?:hits_med\\s*\\+\\s*1|1\\s*\\+\\s*hits_med)\\s*[)]\\s*\\/\\s*(?:10(?:\\.0*)?|[(]\\s*(?:9\\s*\\+\\s*1|1\\s*\\+\\s*9|(?:base::)?length[(]\\s*perm_med\\s*[)]\\s*\\+\\s*1|1\\s*\\+\\s*(?:base::)?length[(]\\s*perm_med\\s*[)]|B\\s*\\+\\s*1|1\\s*\\+\\s*B)\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*p_sig[ \\t]*(?:<-|=)(?![=])[ \\t]*[(]\\s*(?:(?:base::)?sum[(]\\s*(?:perm_sig\\s*>=\\s*obs_sig|obs_sig\\s*<=\\s*perm_sig)(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)]\\s*\\+\\s*1|1\\s*\\+\\s*(?:base::)?sum[(]\\s*(?:perm_sig\\s*>=\\s*obs_sig|obs_sig\\s*<=\\s*perm_sig)(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)])\\s*[)]\\s*\\/\\s*(?:10(?:\\.0*)?|[(]\\s*(?:9\\s*\\+\\s*1|1\\s*\\+\\s*9|(?:base::)?length[(]\\s*perm_sig\\s*[)]\\s*\\+\\s*1|1\\s*\\+\\s*(?:base::)?length[(]\\s*perm_sig\\s*[)]|B\\s*\\+\\s*1|1\\s*\\+\\s*B)\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*hits_sig[ \\t]*(?:<-|=)(?![=])[ \\t]*(?:base::)?sum[(]\\s*(?:perm_sig\\s*>=\\s*obs_sig|obs_sig\\s*<=\\s*perm_sig)(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T|FALSE|F))?\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*p_sig[ \\t]*(?:<-|=)(?![=])[ \\t]*[(]\\s*(?:hits_sig\\s*\\+\\s*1|1\\s*\\+\\s*hits_sig)\\s*[)]\\s*\\/\\s*(?:10(?:\\.0*)?|[(]\\s*(?:9\\s*\\+\\s*1|1\\s*\\+\\s*9|(?:base::)?length[(]\\s*perm_sig\\s*[)]\\s*\\+\\s*1|1\\s*\\+\\s*(?:base::)?length[(]\\s*perm_sig\\s*[)]|B\\s*\\+\\s*1|1\\s*\\+\\s*B)\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))[\\s\\S]*$", "gate":true, "ok":"Correct: two shuffles (-1.8 and 1.9) match or exceed 1.6 in magnitude giving (2 + 1) / 10 = 0.3, and one shuffle (0.58) reaches 0.5 giving (1 + 1) / 10 = 0.2.", "no":"Wrap both numerator and denominator in parentheses, include + 1 in each, and use abs() inside p_med for the two-sided comparison."}
+::hint Check both tails for p_med by comparing abs(perm_med) against abs(obs_med), then add 1 and divide by (length(perm_med) + 1).
+::hint For p_sig, compare perm_sig directly against obs_sig (one-sided), add 1, and divide by (length(perm_sig) + 1).
+::solution
+```r
+# Compute joint permutation p-values from 9 example shuffles
+obs_med <- 1.6
+perm_med <- c(-1.8, -0.7, -0.2, 0.1, 0.4, 0.8, 1.1, 1.4, 1.9)
+obs_sig <- 0.5
+perm_sig <- c(0, 0, 0, 0.08, 0.17, 0.25, 0.33, 0.42, 0.58)
+p_med <- (sum(abs(perm_med) >= abs(obs_med)) + 1) / (length(perm_med) + 1)
+p_sig <- (sum(perm_sig >= obs_sig) + 1) / (length(perm_sig) + 1)
+c(p_med = p_med, p_sig = p_sig)
+#> p_med p_sig 
+#>   0.3   0.2
+```
+
+=== step === concept
+## Reporting What the Curve Actually Says
+
+Instead of handing the Alder Point Ferry manager one cherry-picked analyst headline, report the complete multiverse summary:
+
+| Metric | Value | Meaning |
+|---|---|---|
+| Specifications tested | 12 (all positive: 0.96 to 2.18 riders/min) | Every defensible branch points faster |
+| Median effect | +1.61 riders/min (joint p = 0.015) | Rarely matched under label shuffling |
+| Share with 95% CI above zero | 6 of 12, or 50% (joint p = 0.025) | Whole curve beats chance overall |
+| Main driver | Outcome definition (`full_gate` 2.07 vs `main_queue` 1.09) | Weather and controls shift means under 0.15 |
+
+That gives the manager a far sharper operational insight: the new signs reliably speed up total gate clearance by shrinking late straggler delays on top of a smaller gain in the main queue.
+
+Note one boundary on the permutation step: shuffling `sign` works cleanly here because signage was **randomized** across sailings. Observational studies with confounded predictors cannot rely on plain label shuffling.
+
+=== step === quiz
+## Check: Match Each Component to Its Role
+
+Match each part of a specification-curve analysis to the job it performs.
+
+::match {"gate":true, "prompt":"Pair each component with its exact role:", "pairs":[["Specification grid","Lists every defensible choice combination before summarizing"],["Decision dashboard","Shows which choices separate high from low estimates"],["Single shuffle per loop","Preserves correlation across overlapping specifications"],["Joint permutation p-value","Tests whether the entire curve beats pure chance"]], "ok":"All four pieces fit together cleanly: define defensible paths, read the driver in the dashboard, shuffle once to keep dependence, and score the whole curve.", "no":"Focus on which step defines the options, which visualizes the driver, which protects correlation, and which summarizes evidence against chance."}
+::hint The bottom panel of the curve is built specifically to diagnose which analytic option moves the result.
+::hint Correlation between models stays intact only when every specification sees the same shuffled labels.
 
 === step === concept
 ## References
 
-- [Specification curve analysis](https://doi.org/10.1038/s41562-020-0912-z) - Simonsohn, Simmons and Nelson (2020), Nature Human Behaviour 4, 1208-1214. The paper this lesson's method comes from, including the permutation test against a null-world curve.
-- [Increasing transparency through a multiverse analysis](https://doi.org/10.1177/1745691616658637) - Steegen, Tuerlinckx, Gelman and Vanpaemel (2016), Perspectives on Psychological Science 11(5), 702-712. The source of the "multiverse" framing used to state the method's honest limit.
-- [False-positive psychology: undisclosed flexibility in data collection and analysis allows presenting anything as significant](https://doi.org/10.1177/0956797611417632) - Simmons, Nelson and Simonsohn (2011), Psychological Science 22(11), 1359-1366. The original demonstration of how a handful of defensible choices inflate a false-positive rate.
-- [Assessment of vibration of effects due to model specification can demonstrate the instability of observational associations](https://doi.org/10.1016/j.jclinepi.2015.05.029) - Patel, Burford and Ioannidis (2015), Journal of Clinical Epidemiology 68(9), 1046-1058. The same idea applied to observational epidemiology, under the name "vibration of effects".
+::prose-only the sources are text, not a visual
+
+- Simonsohn, U., Simmons, J. P., and Nelson, L. D. (2020). [Specification curve analysis](https://www.nature.com/articles/s41562-020-0912-z). Nature Human Behaviour.
+- Steegen, S., Tuerlinckx, F., Gelman, A., and Vanpaemel, W. (2016). [Increasing transparency through a multiverse analysis](https://doi.org/10.1177/1745691616658637). Perspectives on Psychological Science.
+- Gelman, A., and Loken, E. (2014). [The statistical crisis in science](https://www.americanscientist.org/article/the-statistical-crisis-in-science). American Scientist.
 
 === step === complete
-## One curve, read honestly
+## Well Done!
 
-The same 100 employees. The same eight defensible choices.
-
-One analysis alone, the plain unadjusted comparison, gave a gap of 0.477 hours and a p-value of 0.111. On its own, that result said little: promising, but not significant.
-
-The full curve said more. Every one of the eight specifications pointed the same direction. The size moved nearly fourfold across them, from 0.153 to 0.607 hours. And when the curve's own median was tested against 2000 null-world curves built by shuffling the nudge label, the real curve landed in the thin tail, but not thin enough: a two-sided p-value of 0.069, suggestive and short of the conventional 0.05.
-
-What the method cannot do is cover a choice nobody thought to list. This curve varied three choices. A different outcome, a different model, or a different population would each need a curve of its own.
-
-- A specification is one complete, defensible way of running an analysis: one option per choice, nothing left open.
-- Sorting every defensible specification into a curve checks whether a result's sign and its size survive the choices behind it.
-- Counting how many specifications clear p < .05 overstates the evidence, because the specifications share the same data and are not independent tests.
-- Comparing the curve's own summary statistic to a null distribution, built by permutation, is the honest way to ask whether the whole curve is more extreme than chance alone would produce.
-
-That is the honest version of the result: a direction you can trust, a size still uncertain, and a pattern that leans real without quite clearing the bar.
+You built a defensible 12-specification grid in base R, separating principled analytic branches from kitchen-sink noise, and diagnosed the exact decision driving the Alder Point Ferry curve. You then ran a joint permutation test that shuffles treatment labels once per loop so overlapping specifications move together, confirming both the median effect and share significant against chance.
