@@ -1,253 +1,702 @@
 ---
 title: "ANOVA and Multiple Comparisons Lesson 8: Estimated Marginal Means"
-catalog_blurb: "Get the adjusted group mean your report needs, not a misleading raw average."
-description: "mtcars shows cylinder groups' raw mpg averages distorted by an uneven mix of automatic and manual cars, and how a model's marginal mean corrects for it."
-keywords: "marginal means, estimated marginal means, emmeans, adjusted mean, prediction grid, unbalanced design, confounding, Tukey contrasts, lm, ANOVA"
+description: "Diagnose unbalanced-design reversals and compute estimated marginal means, standard errors, and simple effects in base R."
+catalog_blurb: "Compute adjusted group means and fair comparisons under unbalanced designs"
 post_type: "LESSON"
 curriculum_id: "4.50.8"
-webr: true
-mathjax: false
-lesson_access: "pro"
 course_id: "res-anova"
 course_title: "ANOVA and Multiple Comparisons"
 course_lesson: "8"
 course_total: "8"
 course_landing: "ANOVA-and-Multiple-Comparisons-Course.html"
-course_next: ""
 course_prev: "When-False-Discovery-Rate-Beats-Bonferroni.html"
+course_next: ""
+lesson_access: "pro"
+target_minutes: "14"
+webr: true
+mathjax: true
 ---
 
 === step === cover
 ## Estimated Marginal Means
 
-Today let's work out the one number a report actually wants for each cylinder group, and see why it is usually not that group's plain average.
+<img src="www/lesson-scenes/Marginal-Means-You-Can-Actually-Report.webp" alt="A balance scale tipped steeply left where a small emerald parcel sits atop jagged kraft hill blocks, while a slightly larger amber parcel rests high on a thin flat city tile" class="lesson-scene-img">
 
-Here is the mtcars dataset: 32 cars, each with a cylinder count, either 4, 6 or 8, and a transmission type, either automatic or manual, measured on fuel economy in mpg. A report on this data wants one number per cylinder count: its average mpg. That sounds like something `tapply()` already gives you. Before computing it, look at all 32 cars plotted together, colored by transmission.
+Your logistics team logged 60 parcel deliveries across three couriers (Swift, Metro, and Harbor), with 20 deliveries per courier.
 
-::widget chart-plotter {"data":[{"x":5.93,"y":21,"fill":"Manual"},{"x":5.96,"y":21,"fill":"Manual"},{"x":4.02,"y":22.8,"fill":"Manual"},{"x":6.12,"y":21.4,"fill":"Automatic"},{"x":7.91,"y":18.7,"fill":"Automatic"},{"x":6.12,"y":18.1,"fill":"Automatic"},{"x":8.13,"y":14.3,"fill":"Automatic"},{"x":4.05,"y":24.4,"fill":"Automatic"},{"x":4.04,"y":22.8,"fill":"Automatic"},{"x":5.87,"y":19.2,"fill":"Automatic"},{"x":5.91,"y":17.8,"fill":"Automatic"},{"x":7.9,"y":16.4,"fill":"Automatic"},{"x":8.06,"y":17.3,"fill":"Automatic"},{"x":7.97,"y":15.2,"fill":"Automatic"},{"x":8.08,"y":10.4,"fill":"Automatic"},{"x":8,"y":10.4,"fill":"Automatic"},{"x":8.07,"y":14.7,"fill":"Automatic"},{"x":4.15,"y":32.4,"fill":"Manual"},{"x":3.96,"y":30.4,"fill":"Manual"},{"x":4.08,"y":33.9,"fill":"Manual"},{"x":4.13,"y":21.5,"fill":"Automatic"},{"x":7.91,"y":15.5,"fill":"Automatic"},{"x":8.05,"y":15.2,"fill":"Automatic"},{"x":7.89,"y":13.3,"fill":"Automatic"},{"x":7.93,"y":19.2,"fill":"Automatic"},{"x":3.97,"y":27.3,"fill":"Manual"},{"x":3.85,"y":26,"fill":"Manual"},{"x":3.97,"y":30.4,"fill":"Manual"},{"x":8.11,"y":15.8,"fill":"Manual"},{"x":5.95,"y":19.7,"fill":"Manual"},{"x":8,"y":15,"fill":"Manual"},{"x":4.03,"y":21.4,"fill":"Manual"}],"x":"cylinders","y":"mpg","geoms":["point"],"code":{"point":"ggplot(mtcars, aes(jitter(cyl, amount = 0.15), mpg, colour = transmission)) +\n  geom_point(size = 2.6)"}}
+On the weekly summary, Harbor averages **33.2 minutes** per delivery, Metro averages **40.0 minutes**, and Swift averages **42.7 minutes**, putting Swift last by 9.5 minutes.
 
-Look at the colors within each cylinder count instead of just the overall spread. The 4-cylinder cars on the left are mostly the manual color. The 8-cylinder cars on the right are mostly the automatic color. Each cylinder group is not just a pile of mpg values, it is a pile with its own particular mix of transmission types sitting inside it, and that mix is different from one group to the next.
+Then you open the route log: 16 of Swift's 20 deliveries went to slow Rural stops, while 16 of Harbor's 20 stayed on fast City streets.
 
-=== step === concept
-## Why a raw group mean is confounded by an uneven mix
-
-Let's compute the obvious average anyway, and see exactly where that mix causes trouble.
-
-```r
-# Compare the raw average mpg per cylinder count with how each group splits by transmission
-raw_means <- round(tapply(mtcars$mpg, mtcars$cyl, mean), 2)
-raw_means
-#>     4     6     8 
-#> 26.66 19.74 15.10 
-
-mix <- table(cylinders = mtcars$cyl, transmission = mtcars$am)
-mix
-#>          transmission
-#> cylinders  0  1
-#>         4  3  8
-#>         6  4  3
-#>         8 12  2
-```
-
-4-cylinder cars average 26.66 mpg, 6-cylinder cars average 19.74, and 8-cylinder cars average 15.10. On its own that looks like a complete answer: three cylinder counts, three averages, done.
-
-Now look at the second table. Transmission is coded 0 for automatic and 1 for manual, and it is nowhere near evenly spread across the three cylinder counts. The 4-cylinder group holds 3 automatic cars and 8 manual ones. The 8-cylinder group is close to the mirror image: 12 automatic cars and only 2 manual. The 6-cylinder group sits roughly in between, at 4 and 3.
-
-That split matters because transmission type, on its own, moves mpg by a lot.
-
-```r
-# Compare average mpg for automatic cars against manual cars, ignoring cylinder count
-am_means <- round(tapply(mtcars$mpg, mtcars$am, mean), 2)
-am_means
-#>     0     1 
-#> 17.15 24.39 
-```
-
-Automatic cars average 17.15 mpg. Manual cars average 24.39, about 7 mpg higher, regardless of cylinder count. So the 4-cylinder group's raw mean of 26.66 is not purely measuring what 4 cylinders does to mpg. It is also picking up the fact that 8 of its 11 cars happen to be the higher-mileage manual kind. The 8-cylinder group has the opposite problem: its raw mean of 15.10 is weighed down by having almost no manual cars to lift it. Neither number is a clean read on cylinder count alone. Each one is a blend of cylinder count and whatever transmission mix happened to land in that group, and the two groups' mixes are not even close to the same. This is what confounded means here: cylinder count and transmission type are tangled together in the raw average, and that single number gives you no way to tell how much of it is one and how much is the other.
+How do you compare couriers on the same route mix instead of punishing the one given harder trips?
 
 === step === concept
-## Fitting one model that accounts for both variables
+## Inside Each Zone, the Winner Flips
 
-To pull the two effects apart, fit one model that carries both cylinder count and transmission type at the same time, instead of averaging over one while the other hides inside it.
+Before trusting a single summary table, split these **Week 1** deliveries by both `courier` and `zone`. We build the Week 1 courier dataset inline here so you can inspect the counts, raw averages, and within-zone cell averages side by side.
 
 ```r
-# Fit one model that adjusts mpg for both cylinder count and transmission type
-m <- lm(mpg ~ factor(cyl) + factor(am), data = mtcars)
-round(coef(m), 2)
-#>  (Intercept) factor(cyl)6 factor(cyl)8  factor(am)1 
-#>        24.80        -6.16       -10.07         2.56 
+# Build Week 1 unbalanced courier deliveries and compare raw vs cell means
+set.seed(2026)
+courier <- factor(rep(c("Swift", "Metro", "Harbor"), each = 20), levels = c("Swift", "Metro", "Harbor"))
+zone <- factor(c(rep(c("City", "Rural"), c(4, 16)), rep(c("City", "Rural"), c(10, 10)), rep(c("City", "Rural"), c(16, 4))), levels = c("City", "Rural"))
+# True means: Swift 20, Metro 24, Harbor 28 in City; +30 min in Rural
+mu <- c(Swift = 20, Metro = 24, Harbor = 28)[as.character(courier)] + 30 * (zone == "Rural")
+couriers <- data.frame(courier, zone, minutes = round(mu + rnorm(60, 0, 3.2), 1))
+table(couriers$courier, couriers$zone)
+#>         
+#>          City Rural
+#>   Swift     4    16
+#>   Metro    10    10
+#>   Harbor   16     4
+round(tapply(couriers$minutes, couriers$courier, mean), 2)
+#>  Swift  Metro Harbor 
+#>  42.74  39.99  33.20 
+round(tapply(couriers$minutes, list(couriers$courier, couriers$zone), mean), 2)
+#>         City Rural
+#> Swift  19.58 48.52
+#> Metro  25.82 54.16
+#> Harbor 27.62 55.52
 ```
 
-Read those four numbers as one baseline plus three offsets from it. `factor(cyl)` treats 4 cylinders as its reference level, and `factor(am)` treats 0, automatic, as its reference level, so the intercept, 24.80, is the model's predicted mpg for exactly that combination: a 4-cylinder car with an automatic transmission. Each remaining coefficient says how much to move away from that baseline for one specific change, holding everything else fixed.
+The counts table exposes the skew: `Swift` ran **4 City / 16 Rural**, `Metro` ran **10 City / 10 Rural**, and `Harbor` ran **16 City / 4 Rural**.
 
-`factor(cyl)6` is -6.16: moving from 4 cylinders to 6, transmission still automatic, costs 6.16 mpg. `factor(cyl)8` is -10.07: moving to 8 cylinders, still automatic, costs 10.07 mpg. `factor(am)1` is +2.56: switching from automatic to manual, at any cylinder count, adds 2.56 mpg.
+Inside `City`, `Swift` is fastest at **19.58 minutes**, beating `Metro` (25.82) and `Harbor` (27.62). Inside `Rural`, `Swift` is fastest again at **48.52 minutes**, beating `Metro` (54.16) and `Harbor` (55.52).
 
-So to predict an 8-cylinder manual car, add the intercept, the cyl8 offset, and the am1 offset: 24.80 - 10.07 + 2.56 = 17.29. The model now carries transmission type explicitly as its own term, instead of letting it hide inside a group average the way it did in the step before this one.
-
-=== step === widget
-## How uneven the two transmission groups really are
-
-The count table two steps back said the 32 cars split unevenly by transmission within each cylinder count. Here is that same imbalance as a picture instead of a table: the same 32 cars, split into an automatic panel and a manual panel.
-
-::widget facet-grid {"data":[{"x":5.93,"y":21,"facet":"Manual"},{"x":5.96,"y":21,"facet":"Manual"},{"x":4.02,"y":22.8,"facet":"Manual"},{"x":6.12,"y":21.4,"facet":"Automatic"},{"x":7.91,"y":18.7,"facet":"Automatic"},{"x":6.12,"y":18.1,"facet":"Automatic"},{"x":8.13,"y":14.3,"facet":"Automatic"},{"x":4.05,"y":24.4,"facet":"Automatic"},{"x":4.04,"y":22.8,"facet":"Automatic"},{"x":5.87,"y":19.2,"facet":"Automatic"},{"x":5.91,"y":17.8,"facet":"Automatic"},{"x":7.9,"y":16.4,"facet":"Automatic"},{"x":8.06,"y":17.3,"facet":"Automatic"},{"x":7.97,"y":15.2,"facet":"Automatic"},{"x":8.08,"y":10.4,"facet":"Automatic"},{"x":8,"y":10.4,"facet":"Automatic"},{"x":8.07,"y":14.7,"facet":"Automatic"},{"x":4.15,"y":32.4,"facet":"Manual"},{"x":3.96,"y":30.4,"facet":"Manual"},{"x":4.08,"y":33.9,"facet":"Manual"},{"x":4.13,"y":21.5,"facet":"Automatic"},{"x":7.91,"y":15.5,"facet":"Automatic"},{"x":8.05,"y":15.2,"facet":"Automatic"},{"x":7.89,"y":13.3,"facet":"Automatic"},{"x":7.93,"y":19.2,"facet":"Automatic"},{"x":3.97,"y":27.3,"facet":"Manual"},{"x":3.85,"y":26,"facet":"Manual"},{"x":3.97,"y":30.4,"facet":"Manual"},{"x":8.11,"y":15.8,"facet":"Manual"},{"x":5.95,"y":19.7,"facet":"Manual"},{"x":8,"y":15,"facet":"Manual"},{"x":4.03,"y":21.4,"facet":"Manual"}],"geom":"point","x":"cylinders","y":"mpg","facetVar":"transmission"}
-
-Flip between the two panels. The manual panel is thin on 8-cylinder cars, only 2 of them. The automatic panel is thin on 4-cylinder cars, only 3 of them. That is the exact imbalance the raw group means were quietly absorbing: whichever cylinder count happens to pair with more manual cars gets a lift from the manual cars' higher mpg, and whichever cylinder count pairs with more automatic cars gets pulled down by the automatic cars' lower mpg.
+Yet the raw averages (**42.74** for `Swift`, **39.99** for `Metro`, and **33.20** for `Harbor`) rank `Swift` dead last.
 
 === step === concept
-## Averaging the prediction grid by hand
+## Why Equal Totals Still Mislead
 
-The model from two steps back can predict mpg for any combination of cylinder count and transmission, even a combination that is rare in this particular sample of 32 cars. Build every combination it can predict, all six of them, and read off what it says.
+Every courier ran exactly 20 deliveries, so the summary looked balanced. The imbalance lives inside `zone`, which creates **confounding by unbalanced cell counts**: route difficulty is tangled up with courier identity.
 
-```r
-# Build every combination of cylinder count and transmission, and predict mpg for each
-grid <- expand.grid(cyl = c(4, 6, 8), am = c(0, 1))
-grid$pred <- round(predict(m, newdata = grid), 2)
-grid
-#>   cyl am  pred
-#> 1   4  0 24.80
-#> 2   6  0 18.65
-#> 3   8  0 14.73
-#> 4   4  1 27.36
-#> 5   6  1 21.21
-#> 6   8  1 17.29
-```
+Harbor's raw average of `33.20` blends 80% fast `City` runs with 20% slow `Rural` runs (`0.80 * 27.62 + 0.20 * 55.52 = 33.20`). Giving each zone an equal 50/50 weight computes a **marginal mean** across `zone`:
 
-Six rows, two for every cylinder count: one at automatic, one at manual. Now get one adjusted number per cylinder count by averaging its two rows together.
+- `Swift`: `(19.58 + 48.52) / 2 = 34.05` minutes
+- `Metro`: `(25.82 + 54.16) / 2 = 39.99` minutes
+- `Harbor`: `(27.62 + 55.52) / 2 = 41.57` minutes
 
-```r
-# Average the two transmission predictions equally within each cylinder count
-marginal_means <- round(tapply(grid$pred, grid$cyl, mean), 2)
-marginal_means
-#>     4     6     8 
-#> 26.08 19.93 16.01 
-```
+<img src="www/lesson-diagrams/Marginal-Means-You-Can-Actually-Report/raw-vs-emm-reversal.svg" alt="Two-panel Cleveland dot plot comparing raw delivery averages against equal-weight 50-50 averages for Swift, Metro, and Harbor" class="lesson-diagram">
 
-That averaging step is the one technique this whole lesson rests on, so look closely at what it did. For 4 cylinders it took 24.80 (automatic) and 27.36 (manual) and averaged them straight: (24.80 + 27.36) / 2 = 26.08. It gave automatic and manual equal weight, one vote each, regardless of how many real 4-cylinder cars in this sample are actually automatic (3) versus manual (8). That equal weighting is exactly what separates this number, called a marginal mean, from the raw mean computed earlier in this lesson. The raw mean weighted automatic and manual by however many real cars happened to fall into each group. The marginal mean weights them 50/50 on purpose, as if the sample had been balanced all along.
-
-Compare the two sets of numbers directly. The raw means were 26.66, 19.74 and 15.10. The marginal means are 26.08, 19.93 and 16.01. Every one of them moved, and the direction makes sense once you remember the mix behind each group. 4 cylinders is mostly manual cars in this sample, so its raw mean was pulled up toward the manual average, and forcing an equal weighting on it pulls that number back down, from 26.66 to 26.08. 8 cylinders is mostly automatic, so the opposite happens: its raw mean was pulled down, and equal weighting lifts it, from 15.10 to 16.01.
+That simple swap flips the winner from `Harbor` (by 9.5 minutes) to `Swift` (by 7.5 minutes).
 
 === step === quiz
-## Quick check: why the adjusted mean moves away from the raw one
+## Quick Check: Predict a Raw Average
 
-4-cylinder cars moved from a raw mean of 26.66 down to a marginal mean of 26.08. Why?
+Suppose a fourth courier, `Atlas`, averages `22` minutes in `City` and `52` minutes in `Rural`. It completed `18` `City` deliveries and `2` `Rural` deliveries.
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- The model used to compute the marginal mean is wrong, so its number should not be trusted over the raw mean. ::no
-- Most of this sample's 4-cylinder cars are manual, and manual cars average higher mpg, so the raw mean was inflated by that mix. Weighting automatic and manual equally corrects for it. ::ok Exactly. 8 of the 11 four-cylinder cars in this sample are manual, and manual cars average 24.39 mpg against automatic's 17.15. The raw mean rode along with that mix; the marginal mean does not.
-- 4-cylinder cars have too few observations in this sample to average reliably. ::no
-- Averaging always lowers a group's mean below its raw value. ::no Averaging does not always push a mean down. 8-cylinder cars moved the other way, rising from a raw mean of 15.10 to a marginal mean of 16.01, because that group is mostly automatic, and equal weighting pulls it toward the higher manual average instead. What happens here depends on each group's own mix of automatic and manual cars, not on some general rule about averaging.
-
-=== step === concept
-## emmeans as the shortcut for the same number
-
-The hand-built grid two steps back is exactly what a function called `emmeans()`, from the package of the same name, computes for you in one line. It is not available in this page's browser environment, so run this block locally in R instead of pressing a Run button on it.
-
-```r-static
-# Get the marginal mean of mpg for each cylinder count directly from the fitted model
-library(emmeans)
-emm <- emmeans(m, ~ cyl)
-emm
-#>  cyl emmean    SE df lower.CL upper.CL
-#>    4   26.1 0.972 28     24.1     28.1
-#>    6   19.9 1.170 28     17.5     22.3
-#>    8   16.0 0.943 28     14.1     17.9
-#> 
-#> Results are averaged over the levels of: am 
-#> Confidence level used: 0.95 
-```
-
-Read the `emmean` column first: 26.1, 19.9, 16.0. Those are the same three numbers from two steps back, 26.08, 19.93 and 16.01, just rounded to one decimal place instead of two. `emmeans()` did not use a different method to get there. It built the same six-row prediction grid internally and averaged it the same equal way.
-
-The `SE` and the two `CL` columns go further than the hand calculation did. `SE` is the standard error of each marginal mean, and `lower.CL`/`upper.CL` give a 95% confidence interval around it, 24.1 to 28.1 for 4 cylinders, for instance. Those come from the fitted model's own uncertainty about its coefficients, which a plain grid average does not carry on its own.
-
-The footer line, "Results are averaged over the levels of: am", is `emmeans()` telling you in plain words exactly what you did by hand two steps back: it averaged over the two levels of `am`, automatic and manual, instead of weighting them by how many real cars fell into each.
+::predict {"correct":1, "gate":true, "code":"mean(c(rep(22, 18), rep(52, 2)))", "ok":"Yes. Ninety percent of the runs are City (22 min) and ten percent are Rural (52 min), so 0.9(22) + 0.1(52) = 25 minutes, far faster than the equal-weight mean of 37 minutes.", "no":"Look at the mix: 18 of 20 trips (90%) are City at 22 minutes, and only 2 of 20 (10%) are Rural at 52 minutes. The raw average sits much closer to 22 than to 52."}
+- 25 minutes
+- 37 minutes
+- 49 minutes
+::hint Multiply each cell mean by its share of the 20 runs: 18/20 = 0.9 and 2/20 = 0.1.
+::hint An equal-weight average would be (22 + 52) / 2 = 37 minutes, not the raw average.
 
 === step === concept
-## Reading a contrast between two marginal means
+## Fit the Model Before Averaging
 
-Having three marginal means invites an obvious next question: how far apart are they from each other? `pairs()`, run on the same `emm` object, answers that for every pair at once.
+Averaging raw cell means directly works on this clean example, yet it has two weak spots in real projects. Small cells like Swift's 4 `City` runs vary noisily (and an empty cell breaks raw averaging completely).
 
-```r-static
-# Compare every pair of marginal means and test whether the gap between them is real
-pairs(emm)
-#>  contrast    estimate   SE df t.ratio p.value
-#>  cyl4 - cyl6     6.16 1.54 28   4.009  0.0012
-#>  cyl4 - cyl8    10.07 1.45 28   6.933 <0.0001
-#>  cyl6 - cyl8     3.91 1.47 28   2.660  0.0331
+When the gap between couriers stays steady across both zones, an additive linear model gains precision by estimating one shared zone penalty across all 60 rows. First check whether an interaction term actually helps.
+
+```r
+# Test whether courier gaps change between City and Rural routes
+set.seed(2026)
+courier <- factor(rep(c("Swift", "Metro", "Harbor"), each = 20), levels = c("Swift", "Metro", "Harbor"))
+zone <- factor(c(rep(c("City", "Rural"), c(4, 16)), rep(c("City", "Rural"), c(10, 10)), rep(c("City", "Rural"), c(16, 4))), levels = c("City", "Rural"))
+# True means: Swift 20, Metro 24, Harbor 28 in City; +30 min in Rural
+mu <- c(Swift = 20, Metro = 24, Harbor = 28)[as.character(courier)] + 30 * (zone == "Rural")
+couriers <- data.frame(courier, zone, minutes = round(mu + rnorm(60, 0, 3.2), 1))
+fit_add <- lm(minutes ~ courier + zone, data = couriers)
+fit_int <- lm(minutes ~ courier * zone, data = couriers)
+anova(fit_add, fit_int)
+#> Analysis of Variance Table
 #> 
-#> Results are averaged over the levels of: am 
-#> P value adjustment: tukey method for comparing a family of 3 estimates 
+#> Model 1: minutes ~ courier + zone
+#> Model 2: minutes ~ courier * zone
+#>   Res.Df    RSS Df Sum of Sq      F Pr(>F)
+#> 1     56 452.77                           
+#> 2     54 451.01  2    1.7649 0.1057 0.8999
 ```
 
-Each row is one marginal mean minus another, named directly in the `contrast` column. `cyl4 - cyl6` is 6.16, the gap between the first two marginal means from the step before this one, 26.1 and 19.9, before those were rounded to one decimal place for display. Every contrast here lists the smaller cylinder count first, and because mpg drops as cylinder count rises, that order always leaves a positive number.
+Adding the interaction lowers residual sum of squares by only `1.76` (`F = 0.11`, `p = 0.90`). With no sign that zone changes the gaps between couriers, `fit_add` is a solid model to average over.
 
-The `p.value` column tests whether each gap is bigger than noise alone would produce, and all three clear that bar: 0.0012, under 0.0001, and 0.0331. But notice the footer: "P value adjustment: tukey method for comparing a family of 3 estimates." Those three p-values are not computed the plain way a single t-test would. They are adjusted upward together so that testing all three pairs at once does not inflate the chance of calling at least one of them significant purely by accident. Without that adjustment, running three tests instead of one would make a false positive more likely, not because any single test changed, but because chance got three separate tries at fooling you instead of one.
+=== step === concept
+## Build an Equal-Weight Reference Grid
 
-=== step === widget
-## From console output to a table you can paste into a report
+Instead of predicting back onto the 60 unbalanced rows, ask the fitted model to predict onto one row per factor combination. `expand.grid()` builds every unique pairing of factor levels: here 3 couriers times 2 zones gives 6 balanced rows.
 
-The console output above is correct, but it is not what belongs in a report. Here are the same three numbers turned into the kind of table a reader actually expects.
+<img src="www/lesson-diagrams/Marginal-Means-You-Can-Actually-Report/reference-grid.webp" alt="A slate sorting tray divided into three columns and two rows, holding one emerald green, one pale-slate taped, and one ochre amber parcel on flat city pavement tiles in the top row and on jagged kraft hill blocks in the bottom row" data-caption="An equal-weight reference grid gives each courier one flat City slot and one rugged Rural slot, regardless of raw trip counts." class="lesson-intuition-img">
 
-::widget styled-table {"cols":["cyl","adj_mean_mpg","ci_low","ci_high"],"rows":[[4,26.1,24.1,28.1],[6,19.9,17.5,22.3],[8,16.0,14.1,17.9]],"formats":{"adj_mean_mpg":"1dp","ci_low":"1dp","ci_high":"1dp"},"title":"Adjusted mean mpg by cylinder count","note":"Averaged equally over automatic and manual transmission."}
+```r
+# Build a 6-row reference grid and average model predictions per courier
+set.seed(2026)
+courier <- factor(rep(c("Swift", "Metro", "Harbor"), each = 20), levels = c("Swift", "Metro", "Harbor"))
+zone <- factor(c(rep(c("City", "Rural"), c(4, 16)), rep(c("City", "Rural"), c(10, 10)), rep(c("City", "Rural"), c(16, 4))), levels = c("City", "Rural"))
+# True means: Swift 20, Metro 24, Harbor 28 in City; +30 min in Rural
+mu <- c(Swift = 20, Metro = 24, Harbor = 28)[as.character(courier)] + 30 * (zone == "Rural")
+couriers <- data.frame(courier, zone, minutes = round(mu + rnorm(60, 0, 3.2), 1))
+fit_add <- lm(minutes ~ courier + zone, data = couriers)
+grid <- expand.grid(courier = levels(couriers$courier), zone = levels(couriers$zone))
+grid$pred <- predict(fit_add, newdata = grid)
+data.frame(grid[, c("courier", "zone")], pred = round(grid$pred, 2))
+#>   courier  zone  pred
+#> 1   Swift  City 20.02
+#> 2   Metro  City 25.80
+#> 3  Harbor  City 27.52
+#> 4   Swift Rural 48.41
+#> 5   Metro Rural 54.18
+#> 6  Harbor Rural 55.91
+round(tapply(grid$pred, grid$courier, mean), 2)
+#>  Swift  Metro Harbor 
+#>  34.22  39.99  41.72
+```
 
-Toggle between the raw and the formatted view. The numbers did not change: 26.1, 19.9 and 16.0 are the same marginal means from two steps back, and the confidence bounds are the same ones `emmeans()` printed. What changed is the presentation: named columns, one row per cylinder count, and a note that says plainly what the console output only implied in its footer, that these numbers are averaged equally over automatic and manual transmission.
+Notice we keep `grid$pred` unrounded before calling `tapply()`, rounding only for display. Those three averages (**34.22**, **39.99**, **41.72**) are **Estimated Marginal Means (EMMs)**, also called least-squares means.
+
+They sit close to the equal-weight averages of the raw cell means (`34.05`, `39.99`, `41.57`) because the interaction is tiny, while borrowing strength across all 60 deliveries.
+
+=== step === quiz
+## Check the Vocabulary
+
+Fill in the two terms behind this adjustment workflow.
+
+::fill-blank {"gate":true, "prompt":"An equal-weight ___ has one row per courier and zone combination, regardless of how many observed trips landed in each cell. Averaging the fitted model predictions for each courier across those rows gives ___.", "blanks":["reference grid","estimated marginal means"], "bank":["reference grid","estimated marginal means","raw group totals","sum of squared residuals"], "ok":"Spot on. The reference grid holds every cell equally (6 rows here), and averaging model predictions over it produces the estimated marginal means.", "no":"Think about the two pieces: first we build the balanced 6-row table of factor combinations, and then we average the model predictions per courier."}
+::hint The first blank is the 6-row table created by expand.grid().
+::hint The second blank is the formal name for the model-adjusted averages (EMMs).
 
 === step === tryit
-## Your turn: adjust the six-cylinder mean by hand
+## Try It: Build the Reference Grid and EMMs
 
-Earlier steps worked through 4 cylinders and 8 cylinders in detail. 6 cylinders never got the same treatment, so do it yourself here, straight from the coefficients already sitting in `m`.
+The Week 1 `couriers` frame and additive model `fit_add` are ready in the editor. Fill in the three blanks to build the 6-row `grid` with `expand.grid()`, store unrounded predictions in `grid$pred` with `predict()`, and average them per courier with `tapply()`.
 
 ```r
-# Your turn: predict mpg for a 6-cylinder car at each transmission, then average the two
-cf <- coef(m)
-cyl6_am0 <- cf["(Intercept)"] + cf["factor(cyl)6"]
-cyl6_am1 <- cyl6_am0
-mean(c(cyl6_am0, cyl6_am1))
+# Build Week 1 unbalanced courier deliveries and fit the additive model
+set.seed(2026)
+courier <- factor(rep(c("Swift", "Metro", "Harbor"), each = 20), levels = c("Swift", "Metro", "Harbor"))
+zone <- factor(c(rep(c("City", "Rural"), c(4, 16)), rep(c("City", "Rural"), c(10, 10)), rep(c("City", "Rural"), c(16, 4))), levels = c("City", "Rural"))
+# True means: Swift 20, Metro 24, Harbor 28 in City; +30 min in Rural
+mu <- c(Swift = 20, Metro = 24, Harbor = 28)[as.character(courier)] + 30 * (zone == "Rural")
+couriers <- data.frame(courier, zone, minutes = round(mu + rnorm(60, 0, 3.2), 1))
+fit_add <- lm(minutes ~ courier + zone, data = couriers)
+
+# Complete the three lines below to compute the equal-weight EMMs
+grid <- expand.grid(____)
+grid$pred <- predict(____)
+emms <- tapply(____)
+round(emms, 2)
 ```
 
-`cyl6_am0` is already right: the intercept plus the cyl6 offset predicts a 6-cylinder automatic car. Fix `cyl6_am1` so it also adds the manual offset, `factor(am)1`, then average the two.
-::check {"regex": "factor[(]am[)]1|19\\.9", "gate": true, "difficulty": "intermediate", "ok": "That is the same number emmeans gave in step 7.", "no": "Predict mpg for a 6-cylinder car at am = 0, then again at am = 1 by adding the factor(am)1 offset to cyl6_am1, and average the two predictions together."}
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(grid|grid\\$pred|emms)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:grid\\$pred[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bgrid\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*grid[ \\t]*(?:<-|=)(?![=])|emms[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bgrid\\$pred\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*grid\\$pred[ \\t]*(?:<-|=)(?![=])|emms[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bgrid\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*grid[ \\t]*(?:<-|=)(?![=])))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*grid(?:\\$(?:courier|zone)|(?:\\$(?:pred|courier|zone))?\\x5B[^\\]\\n]*\\x5D)[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*grid[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*(?:base::)?expand\\.grid[ \\t]*[(][ \\t]*(?:(?:stringsAsFactors[ \\t]*=[ \\t]*(?:FALSE|F|TRUE|T)[ \\t]*,[ \\t]*)?courier[ \\t]*=[ \\t]*(?:levels[ \\t]*[(][ \\t]*(?:couriers\\$)?courier[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:\"Swift\"|'Swift')[ \\t]*,[ \\t]*(?:\"Metro\"|'Metro')[ \\t]*,[ \\t]*(?:\"Harbor\"|'Harbor')[ \\t]*[)])[ \\t]*,[ \\t]*zone[ \\t]*=[ \\t]*(?:levels[ \\t]*[(][ \\t]*(?:couriers\\$)?zone[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:\"City\"|'City')[ \\t]*,[ \\t]*(?:\"Rural\"|'Rural')[ \\t]*[)])(?:[ \\t]*,[ \\t]*stringsAsFactors[ \\t]*=[ \\t]*(?:FALSE|F|TRUE|T))?|(?:stringsAsFactors[ \\t]*=[ \\t]*(?:FALSE|F|TRUE|T)[ \\t]*,[ \\t]*)?zone[ \\t]*=[ \\t]*(?:levels[ \\t]*[(][ \\t]*(?:couriers\\$)?zone[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:\"City\"|'City')[ \\t]*,[ \\t]*(?:\"Rural\"|'Rural')[ \\t]*[)])[ \\t]*,[ \\t]*courier[ \\t]*=[ \\t]*(?:levels[ \\t]*[(][ \\t]*(?:couriers\\$)?courier[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:\"Swift\"|'Swift')[ \\t]*,[ \\t]*(?:\"Metro\"|'Metro')[ \\t]*,[ \\t]*(?:\"Harbor\"|'Harbor')[ \\t]*[)])(?:[ \\t]*,[ \\t]*stringsAsFactors[ \\t]*=[ \\t]*(?:FALSE|F|TRUE|T))?|courier[ \\t]*=[ \\t]*(?:levels[ \\t]*[(][ \\t]*(?:couriers\\$)?courier[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:\"Swift\"|'Swift')[ \\t]*,[ \\t]*(?:\"Metro\"|'Metro')[ \\t]*,[ \\t]*(?:\"Harbor\"|'Harbor')[ \\t]*[)])[ \\t]*,[ \\t]*stringsAsFactors[ \\t]*=[ \\t]*(?:FALSE|F|TRUE|T)[ \\t]*,[ \\t]*zone[ \\t]*=[ \\t]*(?:levels[ \\t]*[(][ \\t]*(?:couriers\\$)?zone[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:\"City\"|'City')[ \\t]*,[ \\t]*(?:\"Rural\"|'Rural')[ \\t]*[)])|zone[ \\t]*=[ \\t]*(?:levels[ \\t]*[(][ \\t]*(?:couriers\\$)?zone[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:\"City\"|'City')[ \\t]*,[ \\t]*(?:\"Rural\"|'Rural')[ \\t]*[)])[ \\t]*,[ \\t]*stringsAsFactors[ \\t]*=[ \\t]*(?:FALSE|F|TRUE|T)[ \\t]*,[ \\t]*courier[ \\t]*=[ \\t]*(?:levels[ \\t]*[(][ \\t]*(?:couriers\\$)?courier[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:\"Swift\"|'Swift')[ \\t]*,[ \\t]*(?:\"Metro\"|'Metro')[ \\t]*,[ \\t]*(?:\"Harbor\"|'Harbor')[ \\t]*[)]))[ \\t]*[)][ \\t]*[)]|(?:base::)?expand\\.grid[ \\t]*[(][ \\t]*(?:(?:stringsAsFactors[ \\t]*=[ \\t]*(?:FALSE|F|TRUE|T)[ \\t]*,[ \\t]*)?courier[ \\t]*=[ \\t]*(?:levels[ \\t]*[(][ \\t]*(?:couriers\\$)?courier[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:\"Swift\"|'Swift')[ \\t]*,[ \\t]*(?:\"Metro\"|'Metro')[ \\t]*,[ \\t]*(?:\"Harbor\"|'Harbor')[ \\t]*[)])[ \\t]*,[ \\t]*zone[ \\t]*=[ \\t]*(?:levels[ \\t]*[(][ \\t]*(?:couriers\\$)?zone[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:\"City\"|'City')[ \\t]*,[ \\t]*(?:\"Rural\"|'Rural')[ \\t]*[)])(?:[ \\t]*,[ \\t]*stringsAsFactors[ \\t]*=[ \\t]*(?:FALSE|F|TRUE|T))?|(?:stringsAsFactors[ \\t]*=[ \\t]*(?:FALSE|F|TRUE|T)[ \\t]*,[ \\t]*)?zone[ \\t]*=[ \\t]*(?:levels[ \\t]*[(][ \\t]*(?:couriers\\$)?zone[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:\"City\"|'City')[ \\t]*,[ \\t]*(?:\"Rural\"|'Rural')[ \\t]*[)])[ \\t]*,[ \\t]*courier[ \\t]*=[ \\t]*(?:levels[ \\t]*[(][ \\t]*(?:couriers\\$)?courier[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:\"Swift\"|'Swift')[ \\t]*,[ \\t]*(?:\"Metro\"|'Metro')[ \\t]*,[ \\t]*(?:\"Harbor\"|'Harbor')[ \\t]*[)])(?:[ \\t]*,[ \\t]*stringsAsFactors[ \\t]*=[ \\t]*(?:FALSE|F|TRUE|T))?|courier[ \\t]*=[ \\t]*(?:levels[ \\t]*[(][ \\t]*(?:couriers\\$)?courier[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:\"Swift\"|'Swift')[ \\t]*,[ \\t]*(?:\"Metro\"|'Metro')[ \\t]*,[ \\t]*(?:\"Harbor\"|'Harbor')[ \\t]*[)])[ \\t]*,[ \\t]*stringsAsFactors[ \\t]*=[ \\t]*(?:FALSE|F|TRUE|T)[ \\t]*,[ \\t]*zone[ \\t]*=[ \\t]*(?:levels[ \\t]*[(][ \\t]*(?:couriers\\$)?zone[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:\"City\"|'City')[ \\t]*,[ \\t]*(?:\"Rural\"|'Rural')[ \\t]*[)])|zone[ \\t]*=[ \\t]*(?:levels[ \\t]*[(][ \\t]*(?:couriers\\$)?zone[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:\"City\"|'City')[ \\t]*,[ \\t]*(?:\"Rural\"|'Rural')[ \\t]*[)])[ \\t]*,[ \\t]*stringsAsFactors[ \\t]*=[ \\t]*(?:FALSE|F|TRUE|T)[ \\t]*,[ \\t]*courier[ \\t]*=[ \\t]*(?:levels[ \\t]*[(][ \\t]*(?:couriers\\$)?courier[ \\t]*[)]|c[ \\t]*[(][ \\t]*(?:\"Swift\"|'Swift')[ \\t]*,[ \\t]*(?:\"Metro\"|'Metro')[ \\t]*,[ \\t]*(?:\"Harbor\"|'Harbor')[ \\t]*[)]))[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*grid\\$pred[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*(?:stats::)?predict[ \\t]*[(][ \\t]*(?:(?:object[ \\t]*=[ \\t]*)?fit_add[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?grid|newdata[ \\t]*=[ \\t]*grid[ \\t]*,[ \\t]*object[ \\t]*=[ \\t]*fit_add)[ \\t]*[)][ \\t]*[)]|(?:stats::)?predict[ \\t]*[(][ \\t]*(?:(?:object[ \\t]*=[ \\t]*)?fit_add[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?grid|newdata[ \\t]*=[ \\t]*grid[ \\t]*,[ \\t]*object[ \\t]*=[ \\t]*fit_add)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*emms[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*(?:base::)?tapply[ \\t]*[(][ \\t]*(?:X[ \\t]*=[ \\t]*)?grid\\$pred[ \\t]*,[ \\t]*(?:INDEX[ \\t]*=[ \\t]*)?(?:list[ \\t]*[(][ \\t]*(?:courier[ \\t]*=[ \\t]*)?grid\\$courier[ \\t]*[)]|grid\\$courier)[ \\t]*,[ \\t]*(?:FUN[ \\t]*=[ \\t]*)?(?:mean|\"mean\"|'mean'|base::mean)(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)][ \\t]*[)]|(?:base::)?tapply[ \\t]*[(][ \\t]*(?:X[ \\t]*=[ \\t]*)?grid\\$pred[ \\t]*,[ \\t]*(?:INDEX[ \\t]*=[ \\t]*)?(?:list[ \\t]*[(][ \\t]*(?:courier[ \\t]*=[ \\t]*)?grid\\$courier[ \\t]*[)]|grid\\$courier)[ \\t]*,[ \\t]*(?:FUN[ \\t]*=[ \\t]*)?(?:mean|\"mean\"|'mean'|base::mean)(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T|FALSE|F))?[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work. You built the balanced 6-row grid, predicted onto it with fit_add, and averaged those predictions per courier to recover 34.22, 39.99, and 41.72 minutes.", "no":"Check all three calls: pass named courier = and zone = arguments to expand.grid(), predict fit_add onto newdata = grid, and average grid$pred grouped by grid$courier with mean, without overwriting grid$pred in between."}
+::hint For expand.grid(), name the columns courier = levels(couriers$courier) and zone = levels(couriers$zone).
+::hint Pass newdata = grid to predict(), and group grid$pred by grid$courier inside tapply(..., ..., mean).
 ::solution
 ```r
-# Predict mpg for a 6-cylinder car at each transmission, then average the two
-cf <- coef(m)
-cyl6_am0 <- cf["(Intercept)"] + cf["factor(cyl)6"]
-cyl6_am1 <- cf["(Intercept)"] + cf["factor(cyl)6"] + cf["factor(am)1"]
-round(mean(c(cyl6_am0, cyl6_am1)), 2)
-#> [1] 19.93
+# Build Week 1 unbalanced courier deliveries and fit the additive model
+set.seed(2026)
+courier <- factor(rep(c("Swift", "Metro", "Harbor"), each = 20), levels = c("Swift", "Metro", "Harbor"))
+zone <- factor(c(rep(c("City", "Rural"), c(4, 16)), rep(c("City", "Rural"), c(10, 10)), rep(c("City", "Rural"), c(16, 4))), levels = c("City", "Rural"))
+# True means: Swift 20, Metro 24, Harbor 28 in City; +30 min in Rural
+mu <- c(Swift = 20, Metro = 24, Harbor = 28)[as.character(courier)] + 30 * (zone == "Rural")
+couriers <- data.frame(courier, zone, minutes = round(mu + rnorm(60, 0, 3.2), 1))
+fit_add <- lm(minutes ~ courier + zone, data = couriers)
+
+# Complete the three lines below to compute the equal-weight EMMs
+grid <- expand.grid(courier = levels(couriers$courier), zone = levels(couriers$zone))
+grid$pred <- predict(fit_add, newdata = grid)
+emms <- tapply(grid$pred, grid$courier, mean)
+round(emms, 2)
 ```
 
-19.93 is exactly the marginal mean for 6 cylinders from the hand-built grid earlier in this lesson, and the same number `emmeans()` printed as 19.9. Three different routes to the same model, the same number every time.
+=== step === concept
+## Trace the Weights Behind One EMM
+
+To prepare for exact standard errors, look under the hood first: each EMM is a weighted sum of the four regression coefficients from `fit_add`. With default treatment coding in R, the first factor levels (`Swift` and `City`) serve as the baseline/reference levels folded into `(Intercept)`. Print `coef(fit_add)` so you can trace `Swift` by hand with four real numbers.
+
+```r
+# Inspect fitted coefficients and trace Swift's equal-weight EMM by hand
+set.seed(2026)
+courier <- factor(rep(c("Swift", "Metro", "Harbor"), each = 20), levels = c("Swift", "Metro", "Harbor"))
+zone <- factor(c(rep(c("City", "Rural"), c(4, 16)), rep(c("City", "Rural"), c(10, 10)), rep(c("City", "Rural"), c(16, 4))), levels = c("City", "Rural"))
+# True means: Swift 20, Metro 24, Harbor 28 in City; +30 min in Rural
+mu <- c(Swift = 20, Metro = 24, Harbor = 28)[as.character(courier)] + 30 * (zone == "Rural")
+couriers <- data.frame(courier, zone, minutes = round(mu + rnorm(60, 0, 3.2), 1))
+fit_add <- lm(minutes ~ courier + zone, data = couriers)
+round(coef(fit_add), 2)
+#>   (Intercept)  courierMetro courierHarbor     zoneRural 
+#>         20.02          5.77          7.50         28.39 
+round(1 * coef(fit_add)[1] + 0.5 * coef(fit_add)[4], 2)
+#> (Intercept) 
+#>       34.22
+```
+
+For `Swift`, the `City` row uses `(1, 0, 0, 0)` to give `20.02`, and the `Rural` row uses `(1, 0, 0, 1)` to give `48.41`. Averaging those two weight vectors puts `0.5` on `zoneRural`: `(1, 0, 0, 0.5)`, yielding `1 * 20.02 + 0.5 * 28.39 = 34.22` (using unrounded coefficients).
+
+In general, courier \(c\)'s EMM, written \(\hat{\mu}_c\), is one dot product between two column vectors (the weights \(\mathbf{l}_c\) and the fitted coefficients \(\hat{\boldsymbol{\beta}}\)), with transpose \(^{\top}\) flipping \(\mathbf{l}_c\) into a row so matching entries multiply and sum:
+
+\[\hat{\mu}_c = \mathbf{l}_c^{\top} \hat{\boldsymbol{\beta}}\]
+
+Here `Metro` uses `(1, 1, 0, 0.5)` and `Harbor` uses `(1, 0, 1, 0.5)`. Before computing standard errors from those weights, test how changing the route-mix weight shifts Swift's target mean.
 
 === step === quiz
-## Quick check: what happens if the sample's mix changed
+## Try Changing the Reference Weights
 
-Suppose next year's data collection happened to bring in mostly manual 8-cylinder cars instead of mostly automatic ones, with the underlying relationship between cylinder count, transmission and mpg staying exactly the same. What happens to the two numbers this lesson keeps comparing, the raw mean and the marginal mean, for 8 cylinders?
+From `fit_add`, `Swift` predicts **20.02 minutes** in `City` and **48.41 minutes** in `Rural`. Equal 50/50 weights gave **34.22 minutes**.
 
-::quiz {"correct": 3, "gate": true, "difficulty": "advanced"}
-- Both the raw mean and the marginal mean would stay exactly where they are now. ::no
-- The marginal mean would shrink to match the new, more manual-heavy raw mean. ::no
-- The raw mean would move toward the marginal mean's 16.01, because it would no longer be pulled down by mostly-automatic cars. The marginal mean would not move at all. ::ok Right. The raw mean is at the mercy of whatever mix of automatic and manual cars actually showed up in the sample. The marginal mean never looked at that mix in the first place: it always weights automatic and manual 50/50, by construction, so a different sample mix has nothing in it to move.
-- The model would need refitting before either number means anything again. ::no A changed transmission mix does not break the model or require refitting it. What moves is the raw mean, because it is computed directly from whichever cars happened to show up. The marginal mean was built precisely so that a changed mix like this would not touch it.
+Now suppose an urban client sends **75% City and 25% Rural** parcels. Slide to Swift's weighted marginal mean for that target mix.
+
+::slider-guess {"gate":true, "min":20, "max":49, "step":0.2, "start":34.2, "answer":27.1, "tol":1.0, "label":"Swift weighted mean (75% City, 25% Rural)", "unit":" min", "ok":"Right on target. 0.75(20.02) + 0.25(48.41) = 27.12 minutes. Equal-weight EMMs use 50/50 by default, so always state which weighting your report assumes.", "no":"Weight City three times as heavily as Rural: compute 0.75(20.02) + 0.25(48.41). The answer sits one quarter of the way up from 20.02 toward 48.41."}
+::hint The gap from City (20.02) to Rural (48.41) is about 28.4 minutes.
+::hint One quarter of 28.4 is about 7.1 minutes, so add 7.1 to 20.02.
+
+=== step === concept
+## Build the Design and Weight Matrices in Base R
+
+Let's turn those four-number weight rows we traced for `Swift`, `Metro`, and `Harbor` into one matrix `L` in base R.
+
+`model.matrix(~ courier + zone, data = grid)` expands each row of `grid` into the exact 0/1 coding columns matching `coef(fit_add)`. Selecting a courier's two rows with `X[grid$courier == "Swift", ]` and calling `colMeans()` averages its `City` and `Rural` rows into one equal-weight row of `L`.
+
+```r
+# Build the 6-row design matrix X and 3-row EMM weight matrix L
+set.seed(2026)
+courier <- factor(rep(c("Swift", "Metro", "Harbor"), each = 20), levels = c("Swift", "Metro", "Harbor"))
+zone <- factor(c(rep(c("City", "Rural"), c(4, 16)), rep(c("City", "Rural"), c(10, 10)), rep(c("City", "Rural"), c(16, 4))), levels = c("City", "Rural"))
+# True means: Swift 20, Metro 24, Harbor 28 in City; +30 min in Rural
+mu <- c(Swift = 20, Metro = 24, Harbor = 28)[as.character(courier)] + 30 * (zone == "Rural")
+couriers <- data.frame(courier, zone, minutes = round(mu + rnorm(60, 0, 3.2), 1))
+grid <- expand.grid(courier = levels(couriers$courier), zone = levels(couriers$zone))
+X <- model.matrix(~ courier + zone, data = grid)
+cbind(grid, X)
+#>   courier  zone (Intercept) courierMetro courierHarbor zoneRural
+#> 1   Swift  City           1            0             0         0
+#> 2   Metro  City           1            1             0         0
+#> 3  Harbor  City           1            0             1         0
+#> 4   Swift Rural           1            0             0         1
+#> 5   Metro Rural           1            1             0         1
+#> 6  Harbor Rural           1            0             1         1
+L <- rbind(
+  Swift = colMeans(X[grid$courier == "Swift", ]),
+  Metro = colMeans(X[grid$courier == "Metro", ]),
+  Harbor = colMeans(X[grid$courier == "Harbor", ])
+)
+L
+#>        (Intercept) courierMetro courierHarbor zoneRural
+#> Swift            1            0             0       0.5
+#> Metro            1            1             0       0.5
+#> Harbor           1            0             1       0.5
+```
+
+Rows 1 and 4 are Swift's `City` and `Rural` rows; averaging them column by column puts `0.5` on `zoneRural`, reproducing `(1, 0, 0, 0.5)`, `(1, 1, 0, 0.5)`, and `(1, 0, 1, 0.5)` exactly.
+
+=== step === concept
+## Exact Standard Errors From vcov()
+
+Because Swift's `City` and `Rural` predictions come from the same fitted model, they share the estimated intercept and `zoneRural` slope. You cannot combine two separate SEs while ignoring how those shared coefficients move together.
+
+`vcov(fit_add)` returns the 4-by-4 variance-covariance matrix \(V\) of the coefficients. In base R, `%*%` performs matrix multiplication, `t()` performs the transpose \(^{\top}\) (flipping rows and columns so dimensions align), and `as.numeric()` turns a 1-column matrix into a plain vector.
+
+With all three courier weight rows stacked in `L`, `L %*% coef(fit_add)` returns the three EMMs and `L %*% V %*% t(L)` returns their 3-by-3 variance-covariance matrix, so `diag()` pulls each courier's EMM variance off its diagonal.
+
+```r
+# Inspect vcov(fit_add) and compute exact EMM standard errors and 95% CIs
+set.seed(2026)
+courier <- factor(rep(c("Swift", "Metro", "Harbor"), each = 20), levels = c("Swift", "Metro", "Harbor"))
+zone <- factor(c(rep(c("City", "Rural"), c(4, 16)), rep(c("City", "Rural"), c(10, 10)), rep(c("City", "Rural"), c(16, 4))), levels = c("City", "Rural"))
+# True means: Swift 20, Metro 24, Harbor 28 in City; +30 min in Rural
+mu <- c(Swift = 20, Metro = 24, Harbor = 28)[as.character(courier)] + 30 * (zone == "Rural")
+couriers <- data.frame(courier, zone, minutes = round(mu + rnorm(60, 0, 3.2), 1))
+fit_add <- lm(minutes ~ courier + zone, data = couriers)
+grid <- expand.grid(courier = levels(couriers$courier), zone = levels(couriers$zone))
+X <- model.matrix(~ courier + zone, data = grid)
+L <- rbind(
+  Swift = colMeans(X[grid$courier == "Swift", ]),
+  Metro = colMeans(X[grid$courier == "Metro", ]),
+  Harbor = colMeans(X[grid$courier == "Harbor", ])
+)
+V <- vcov(fit_add)
+round(V, 3)
+#>               (Intercept) courierMetro courierHarbor zoneRural
+#> (Intercept)         0.858       -0.574        -0.745    -0.567
+#> courierMetro       -0.574        0.872         0.532     0.213
+#> courierHarbor      -0.745        0.532         1.064     0.426
+#> zoneRural          -0.567        0.213         0.426     0.709
+est <- as.numeric(L %*% coef(fit_add))
+se  <- sqrt(diag(L %*% V %*% t(L)))
+tc  <- qt(0.975, df = fit_add$df.residual)
+data.frame(
+  courier = rownames(L),
+  emm = round(est, 2),
+  se = round(se, 2),
+  lo = round(est - tc * se, 2),
+  hi = round(est + tc * se, 2),
+  row.names = NULL
+)
+#>   courier   emm   se    lo    hi
+#> 1   Swift 34.22 0.68 32.85 35.59
+#> 2   Metro 39.99 0.64 38.72 41.26
+#> 3  Harbor 41.72 0.68 40.35 43.09
+```
+
+In `round(V, 3)`, the diagonal entry for `courierHarbor` (**1.064**) is the variance of that slope estimate, while the off-diagonal entry between `(Intercept)` and `zoneRural` (**-0.567**) is their covariance.
+
+Taking `sqrt(diag(L %*% V %*% t(L)))` gives exact SEs of **0.68** for `Swift`, **0.64** for `Metro`, and **0.68** for `Harbor`. With `56` residual degrees of freedom, `qt(0.975, 56) = 2.003` builds each 95% confidence interval: `[32.85, 35.59]` for `Swift`, `[38.72, 41.26]` for `Metro`, and `[40.35, 43.09]` for `Harbor`. Notice balanced `Metro` (10/10) earns the tightest SE (`0.64`).
+
+=== step === quiz
+## Quick Check: Why Is Metro Most Precise?
+
+All three couriers logged exactly 20 deliveries in Week 1, yet `Metro` has a smaller EMM standard error (`0.64`) than `Swift` (`0.68`) and `Harbor` (`0.68`). Why?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly right. Metro ran 10 City and 10 Rural deliveries, matching the 50/50 reference grid directly. Swift (4/16) and Harbor (16/4) have to lean harder on the estimated zoneRural slope to project onto a 50/50 mix, adding a bit of uncertainty.", "no":"Compare the route counts across the three couriers: all three have n = 20, so the only difference is how closely each courier matches the 50/50 reference weights."}
+- Its raw average matches its EMM, so lm() sets its residual variance to zero.
+- Its 10/10 City and Rural split matches the 50/50 target mix, minimizing uncertainty along the zone slope.
+- It sits in the middle row of L, so diag() automatically scales its variance down.
+::hint Remember Swift ran 4/16, Metro ran 10/10, and Harbor ran 16/4.
+::hint Adjusting a skewed mix to 50/50 relies on the estimated zoneRural slope, which carries uncertainty.
+
+=== step === concept
+## Compare Pairs Using Difference Contrasts
+
+To compare couriers fairly, subtract two rows of `L` to form a difference contrast matrix `C_pair`, then run the exact same `C_pair %*% V %*% t(C_pair)` formula. Here `2 * pt(-abs(diff / se), df = fit_add$df.residual)` converts each t-statistic into a two-sided p-value, and `p.adjust(..., method = "holm")` adjusts those three p-values for multiple testing.
+
+```r
+# Compute pairwise EMM differences, exact SEs, 95% CIs, and Holm p-values
+set.seed(2026)
+courier <- factor(rep(c("Swift", "Metro", "Harbor"), each = 20), levels = c("Swift", "Metro", "Harbor"))
+zone <- factor(c(rep(c("City", "Rural"), c(4, 16)), rep(c("City", "Rural"), c(10, 10)), rep(c("City", "Rural"), c(16, 4))), levels = c("City", "Rural"))
+# True means: Swift 20, Metro 24, Harbor 28 in City; +30 min in Rural
+mu <- c(Swift = 20, Metro = 24, Harbor = 28)[as.character(courier)] + 30 * (zone == "Rural")
+couriers <- data.frame(courier, zone, minutes = round(mu + rnorm(60, 0, 3.2), 1))
+fit_add <- lm(minutes ~ courier + zone, data = couriers)
+grid <- expand.grid(courier = levels(couriers$courier), zone = levels(couriers$zone))
+X <- model.matrix(~ courier + zone, data = grid)
+L <- rbind(
+  Swift = colMeans(X[grid$courier == "Swift", ]),
+  Metro = colMeans(X[grid$courier == "Metro", ]),
+  Harbor = colMeans(X[grid$courier == "Harbor", ])
+)
+C_pair <- rbind(
+  S_vs_M = L["Swift", ] - L["Metro", ],
+  S_vs_H = L["Swift", ] - L["Harbor", ],
+  M_vs_H = L["Metro", ] - L["Harbor", ]
+)
+V <- vcov(fit_add)
+diff  <- as.numeric(C_pair %*% coef(fit_add))
+se    <- sqrt(diag(C_pair %*% V %*% t(C_pair)))
+tc    <- qt(0.975, df = fit_add$df.residual)
+p_raw <- 2 * pt(-abs(diff / se), df = fit_add$df.residual)
+data.frame(
+  pair = rownames(C_pair),
+  diff = round(diff, 2),
+  se = round(se, 2),
+  lo = round(diff - tc * se, 2),
+  hi = round(diff + tc * se, 2),
+  p_holm = signif(p.adjust(p_raw, "holm"), 3),
+  row.names = NULL
+)
+#>     pair  diff   se    lo    hi   p_holm
+#> 1 S_vs_M -5.77 0.93 -7.64 -3.90 1.55e-07
+#> 2 S_vs_H -7.50 1.03 -9.56 -5.43 3.71e-09
+#> 3 M_vs_H -1.73 0.93 -3.60  0.14 6.98e-02
+```
+
+Notice the 95% CIs use the unadjusted critical value `tc`, while `p_holm` adjusts for running all three pairwise tests. `Swift` clearly beats both `Metro` (`-5.77` min) and `Harbor` (`-7.50` min), both `p < 0.001`, while `Metro` versus `Harbor` (`-1.73` min, 95% CI `[-3.60, 0.14]`, Holm `p = 0.070`) stays too uncertain to call a winner.
+
+=== step === concept
+## Check Why the Pairwise SE Is Wider
+
+On Slide 12, Swift and Harbor each had SE 0.68 (`0.6842` unrounded), yet `Swift - Harbor` just printed SE `1.03` instead of `0.97`.
+
+The variance of a difference obeys `Var(A - B) = Var(A) + Var(B) - 2 Cov(A, B)`. Dropping that covariance term gives the naive `sqrt(0.6842^2 + 0.6842^2) = 0.9676`. Check the variances, covariance, naive SE, and exact SE directly using `t(v) %*% V %*% v`.
+
+```r
+# Verify the covariance between Swift and Harbor EMMs directly
+set.seed(2026)
+courier <- factor(rep(c("Swift", "Metro", "Harbor"), each = 20), levels = c("Swift", "Metro", "Harbor"))
+zone <- factor(c(rep(c("City", "Rural"), c(4, 16)), rep(c("City", "Rural"), c(10, 10)), rep(c("City", "Rural"), c(16, 4))), levels = c("City", "Rural"))
+# True means: Swift 20, Metro 24, Harbor 28 in City; +30 min in Rural
+mu <- c(Swift = 20, Metro = 24, Harbor = 28)[as.character(courier)] + 30 * (zone == "Rural")
+couriers <- data.frame(courier, zone, minutes = round(mu + rnorm(60, 0, 3.2), 1))
+fit_add <- lm(minutes ~ courier + zone, data = couriers)
+V <- vcov(fit_add)
+l_s <- c(1, 0, 0, 0.5)
+l_h <- c(1, 0, 1, 0.5)
+cov_sh <- as.numeric(t(l_s) %*% V %*% l_h)
+var_s <- as.numeric(t(l_s) %*% V %*% l_s)
+var_h <- as.numeric(t(l_h) %*% V %*% l_h)
+round(c(
+  se_s = sqrt(var_s),
+  se_h = sqrt(var_h),
+  cov = cov_sh,
+  naive = sqrt(var_s + var_h),
+  exact = sqrt(var_s + var_h - 2 * cov_sh)
+), 4)
+#>    se_s    se_h     cov   naive   exact 
+#>  0.6842  0.6842 -0.0638  0.9676  1.0314 
+round(summary(fit_add)$coefficients["courierHarbor", "Std. Error"], 4)
+#> [1] 1.0314
+```
+
+Both `se_s` and `se_h` are **0.6842** (displayed rounded as `0.68` on the EMM table), giving a naive SE of `sqrt(0.6842^2 + 0.6842^2) = 0.9676` (`0.968`). The covariance between the two EMMs is **-0.0638**, so subtracting them pushes the exact SE up to **1.0314** (displayed as `1.03` on the pairwise table).
+
+Because `l_s - l_h = (0, 0, -1, 0)`, the intercept and `0.5 * zoneRural` cancel out, matching the slope SE for `courierHarbor` inside `summary(fit_add)` (`sqrt(1.0638) = 1.0314`) exactly.
+
+=== step === quiz
+## Why Did the Difference SE Grow?
+
+Swift's unrounded EMM SE is `0.6842` and Harbor's is `0.6842`, yet the exact SE of `Swift - Harbor` is `1.031` instead of `sqrt(0.6842^2 + 0.6842^2) = 0.968`. What caused that gap?
+
+::quiz {"correct":3, "gate":true, "retry":true, "ok":"Correct. Because both EMMs are built from the same fitted regression coefficients, they have a negative covariance (-0.0638). Subtracting two negatively correlated estimates adds twice the magnitude of that covariance to the variance, pushing SE from 0.968 up to 1.031.", "no":"Look at the variance of a difference: Var(A - B) = Var(A) + Var(B) - 2 Cov(A, B). With a shared regression fit, Cov(A, B) is not zero."}
+- The Holm correction widens standard errors whenever three pairs are tested.
+- The reference grid has 6 rows instead of 60, inflating the variance by a factor of 10.
+- Both EMMs share regression coefficients, creating a negative covariance term that Var(A - B) must include.
+::hint Remember the rule for the variance of a difference: Var(A - B) = Var(A) + Var(B) - 2 Cov(A, B).
+::hint Look at the sign of the covariance printed above: -0.0638.
+
+=== step === tryit
+## Try It: Exact SEs via the Covariance Matrix
+
+The weight vectors `l_swift`, `l_harbor`, their difference `d_sh`, and covariance matrix `V <- vcov(fit_add)` are pre-loaded. Compute `se_swift` and `se_diff` using the matrix variance formula `sqrt(as.numeric(t(v) %*% V %*% v))`.
+
+```r
+# Setup: additive model, covariance matrix, and EMM weight vectors
+set.seed(2026)
+courier <- factor(rep(c("Swift", "Metro", "Harbor"), each = 20), levels = c("Swift", "Metro", "Harbor"))
+zone <- factor(c(rep(c("City", "Rural"), c(4, 16)), rep(c("City", "Rural"), c(10, 10)), rep(c("City", "Rural"), c(16, 4))), levels = c("City", "Rural"))
+# True means: Swift 20, Metro 24, Harbor 28 in City; +30 min in Rural
+mu <- c(Swift = 20, Metro = 24, Harbor = 28)[as.character(courier)] + 30 * (zone == "Rural")
+couriers <- data.frame(courier, zone, minutes = round(mu + rnorm(60, 0, 3.2), 1))
+fit_add <- lm(minutes ~ courier + zone, data = couriers)
+V <- vcov(fit_add)
+l_swift  <- c(1, 0, 0, 0.5)
+l_harbor <- c(1, 0, 1, 0.5)
+d_sh <- l_swift - l_harbor
+
+# Compute exact SEs using matrix multiplication (%*%) and V
+se_swift <- ____
+se_diff  <- ____
+c(se_swift = round(se_swift, 3), se_diff = round(se_diff, 3))
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(se_swift|se_diff|V|l_swift|l_harbor|d_sh)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:se_swift[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bV\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*V[ \\t]*(?:<-|=)(?![=])|se_swift[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bl_swift\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*l_swift[ \\t]*(?:<-|=)(?![=])|se_diff[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bV\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*V[ \\t]*(?:<-|=)(?![=])|se_diff[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bd_sh\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*d_sh[ \\t]*(?:<-|=)(?![=])|se_diff[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bl_swift\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*l_swift[ \\t]*(?:<-|=)(?![=])|se_diff[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bl_harbor\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*l_harbor[ \\t]*(?:<-|=)(?![=])))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:V|l_swift|l_harbor|d_sh)\\x5B[^\\]\\n]*\\x5D[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*se_swift[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*(?:(?:base::)?sqrt[ \\t]*[(][ \\t]*(?:(?:base::)?(?:as\\.numeric|as\\.vector|drop)[ \\t]*[(][ \\t]*(?:t[ \\t]*[(][ \\t]*l_swift[ \\t]*[)]|l_swift)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*l_swift[ \\t]*[)]|[(][ \\t]*(?:t[ \\t]*[(][ \\t]*l_swift[ \\t]*[)]|l_swift)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*l_swift[ \\t]*[)]\\x5B1(?:[ \\t]*,[ \\t]*1)?\\x5D|(?:t[ \\t]*[(][ \\t]*l_swift[ \\t]*[)]|l_swift)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*l_swift)[ \\t]*[)]|(?:base::)?(?:as\\.numeric|as\\.vector|drop)[ \\t]*[(][ \\t]*(?:base::)?sqrt[ \\t]*[(][ \\t]*(?:t[ \\t]*[(][ \\t]*l_swift[ \\t]*[)]|l_swift)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*l_swift[ \\t]*[)][ \\t]*[)]|(?:(?:base::)?sqrt[ \\t]*[(][ \\t]*(?:t[ \\t]*[(][ \\t]*l_swift[ \\t]*[)]|l_swift)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*l_swift[ \\t]*[)])\\x5B1(?:[ \\t]*,[ \\t]*1)?\\x5D)[ \\t]*[)]|(?:(?:base::)?sqrt[ \\t]*[(][ \\t]*(?:(?:base::)?(?:as\\.numeric|as\\.vector|drop)[ \\t]*[(][ \\t]*(?:t[ \\t]*[(][ \\t]*l_swift[ \\t]*[)]|l_swift)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*l_swift[ \\t]*[)]|[(][ \\t]*(?:t[ \\t]*[(][ \\t]*l_swift[ \\t]*[)]|l_swift)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*l_swift[ \\t]*[)]\\x5B1(?:[ \\t]*,[ \\t]*1)?\\x5D|(?:t[ \\t]*[(][ \\t]*l_swift[ \\t]*[)]|l_swift)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*l_swift)[ \\t]*[)]|(?:base::)?(?:as\\.numeric|as\\.vector|drop)[ \\t]*[(][ \\t]*(?:base::)?sqrt[ \\t]*[(][ \\t]*(?:t[ \\t]*[(][ \\t]*l_swift[ \\t]*[)]|l_swift)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*l_swift[ \\t]*[)][ \\t]*[)]|(?:(?:base::)?sqrt[ \\t]*[(][ \\t]*(?:t[ \\t]*[(][ \\t]*l_swift[ \\t]*[)]|l_swift)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*l_swift[ \\t]*[)])\\x5B1(?:[ \\t]*,[ \\t]*1)?\\x5D))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*se_diff[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*(?:(?:base::)?sqrt[ \\t]*[(][ \\t]*(?:(?:base::)?(?:as\\.numeric|as\\.vector|drop)[ \\t]*[(][ \\t]*(?:(?:t[ \\t]*[(][ \\t]*d_sh[ \\t]*[)]|d_sh)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*d_sh|t[ \\t]*[(][ \\t]*(?:l_swift[ \\t]*-[ \\t]*l_harbor|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?:l_harbor[ \\t]*-[ \\t]*l_swift|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)]|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)])[ \\t]*[)]|[(][ \\t]*(?:(?:t[ \\t]*[(][ \\t]*d_sh[ \\t]*[)]|d_sh)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*d_sh|t[ \\t]*[(][ \\t]*(?:l_swift[ \\t]*-[ \\t]*l_harbor|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?:l_harbor[ \\t]*-[ \\t]*l_swift|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)]|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)])[ \\t]*[)]\\x5B1(?:[ \\t]*,[ \\t]*1)?\\x5D|(?:(?:t[ \\t]*[(][ \\t]*d_sh[ \\t]*[)]|d_sh)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*d_sh|t[ \\t]*[(][ \\t]*(?:l_swift[ \\t]*-[ \\t]*l_harbor|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?:l_harbor[ \\t]*-[ \\t]*l_swift|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)]|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)]))[ \\t]*[)]|(?:base::)?(?:as\\.numeric|as\\.vector|drop)[ \\t]*[(][ \\t]*(?:base::)?sqrt[ \\t]*[(][ \\t]*(?:(?:t[ \\t]*[(][ \\t]*d_sh[ \\t]*[)]|d_sh)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*d_sh|t[ \\t]*[(][ \\t]*(?:l_swift[ \\t]*-[ \\t]*l_harbor|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?:l_harbor[ \\t]*-[ \\t]*l_swift|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)]|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)])[ \\t]*[)][ \\t]*[)]|(?:(?:base::)?sqrt[ \\t]*[(][ \\t]*(?:(?:t[ \\t]*[(][ \\t]*d_sh[ \\t]*[)]|d_sh)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*d_sh|t[ \\t]*[(][ \\t]*(?:l_swift[ \\t]*-[ \\t]*l_harbor|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?:l_harbor[ \\t]*-[ \\t]*l_swift|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)]|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)])[ \\t]*[)])\\x5B1(?:[ \\t]*,[ \\t]*1)?\\x5D)[ \\t]*[)]|(?:(?:base::)?sqrt[ \\t]*[(][ \\t]*(?:(?:base::)?(?:as\\.numeric|as\\.vector|drop)[ \\t]*[(][ \\t]*(?:(?:t[ \\t]*[(][ \\t]*d_sh[ \\t]*[)]|d_sh)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*d_sh|t[ \\t]*[(][ \\t]*(?:l_swift[ \\t]*-[ \\t]*l_harbor|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?:l_harbor[ \\t]*-[ \\t]*l_swift|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)]|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)])[ \\t]*[)]|[(][ \\t]*(?:(?:t[ \\t]*[(][ \\t]*d_sh[ \\t]*[)]|d_sh)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*d_sh|t[ \\t]*[(][ \\t]*(?:l_swift[ \\t]*-[ \\t]*l_harbor|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?:l_harbor[ \\t]*-[ \\t]*l_swift|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)]|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)])[ \\t]*[)]\\x5B1(?:[ \\t]*,[ \\t]*1)?\\x5D|(?:(?:t[ \\t]*[(][ \\t]*d_sh[ \\t]*[)]|d_sh)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*d_sh|t[ \\t]*[(][ \\t]*(?:l_swift[ \\t]*-[ \\t]*l_harbor|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?:l_harbor[ \\t]*-[ \\t]*l_swift|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)]|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)]))[ \\t]*[)]|(?:base::)?(?:as\\.numeric|as\\.vector|drop)[ \\t]*[(][ \\t]*(?:base::)?sqrt[ \\t]*[(][ \\t]*(?:(?:t[ \\t]*[(][ \\t]*d_sh[ \\t]*[)]|d_sh)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*d_sh|t[ \\t]*[(][ \\t]*(?:l_swift[ \\t]*-[ \\t]*l_harbor|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?:l_harbor[ \\t]*-[ \\t]*l_swift|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)]|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)])[ \\t]*[)][ \\t]*[)]|(?:(?:base::)?sqrt[ \\t]*[(][ \\t]*(?:(?:t[ \\t]*[(][ \\t]*d_sh[ \\t]*[)]|d_sh)[ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*d_sh|t[ \\t]*[(][ \\t]*(?:l_swift[ \\t]*-[ \\t]*l_harbor|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_swift[ \\t]*-[ \\t]*l_harbor[ \\t]*[)]|t[ \\t]*[(][ \\t]*(?:l_harbor[ \\t]*-[ \\t]*l_swift|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)])[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)]|[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)][ \\t]*%\\*%[ \\t]*V[ \\t]*%\\*%[ \\t]*[(][ \\t]*l_harbor[ \\t]*-[ \\t]*l_swift[ \\t]*[)])[ \\t]*[)])\\x5B1(?:[ \\t]*,[ \\t]*1)?\\x5D))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Exact match. Your matrix variance formula returns se_swift = 0.684 and se_diff = 1.031, accounting for the full covariance structure of fit_add.", "no":"Write sqrt(as.numeric(...)) using t(v), V, and v with matrix multiplication, plugging in l_swift for se_swift and matching vectors on both sides (d_sh, l_swift - l_harbor, or l_harbor - l_swift) for se_diff."}
+::hint For one vector v, the variance of v' beta is `as.numeric(t(v) %*% V %*% v)`, and the SE is its `sqrt()`.
+::hint Replace v with l_swift on the first line and d_sh on the second line.
+::solution
+```r
+# Setup: additive model, covariance matrix, and EMM weight vectors
+set.seed(2026)
+courier <- factor(rep(c("Swift", "Metro", "Harbor"), each = 20), levels = c("Swift", "Metro", "Harbor"))
+zone <- factor(c(rep(c("City", "Rural"), c(4, 16)), rep(c("City", "Rural"), c(10, 10)), rep(c("City", "Rural"), c(16, 4))), levels = c("City", "Rural"))
+# True means: Swift 20, Metro 24, Harbor 28 in City; +30 min in Rural
+mu <- c(Swift = 20, Metro = 24, Harbor = 28)[as.character(courier)] + 30 * (zone == "Rural")
+couriers <- data.frame(courier, zone, minutes = round(mu + rnorm(60, 0, 3.2), 1))
+fit_add <- lm(minutes ~ courier + zone, data = couriers)
+V <- vcov(fit_add)
+l_swift  <- c(1, 0, 0, 0.5)
+l_harbor <- c(1, 0, 1, 0.5)
+d_sh <- l_swift - l_harbor
+
+# Compute exact SEs using matrix multiplication (%*%) and V
+se_swift <- sqrt(as.numeric(t(l_swift) %*% V %*% l_swift))
+se_diff  <- sqrt(as.numeric(t(d_sh) %*% V %*% d_sh))
+c(se_swift = round(se_swift, 3), se_diff = round(se_diff, 3))
+```
+
+=== step === concept
+## When an Interaction Breaks Collapsed Means
+
+Now suppose winter weather arrives in Week 2 (`couriers_int`), and this time the dispatcher assigns a **perfectly balanced 10 deliveries to every cell** (60 total). Even with zero imbalance, collapsing across `zone` can mislead you badly.
+
+In Week 2, the true cell means reverse completely between zones: `Swift` is fastest in City (`18` min) and slowest in Rural (`60` min), `Metro` sits in the middle (`28` City / `50` Rural), and `Harbor` flips to slowest in City (`38` min) and fastest in Rural (`40` min).
+
+```r
+# Build Week 2 balanced data with a strong crossing interaction
+set.seed(108)
+courier <- factor(rep(c("Swift", "Metro", "Harbor"), each = 20), levels = c("Swift", "Metro", "Harbor"))
+zone <- factor(rep(rep(c("City", "Rural"), each = 10), times = 3), levels = c("City", "Rural"))
+# True means: Swift 18 City / 60 Rural, Metro 28 / 50, Harbor 38 / 40
+mu <- c(Swift.City = 18, Swift.Rural = 60, Metro.City = 28, Metro.Rural = 50, Harbor.City = 38, Harbor.Rural = 40)[paste(courier, zone, sep = ".")]
+couriers_int <- data.frame(courier, zone, minutes = round(mu + rnorm(60, 0, 3.2), 1))
+f_add <- lm(minutes ~ courier + zone, data = couriers_int)
+f_int <- lm(minutes ~ courier * zone, data = couriers_int)
+anova(f_add, f_int)
+#> Analysis of Variance Table
+#> 
+#> Model 1: minutes ~ courier + zone
+#> Model 2: minutes ~ courier * zone
+#>   Res.Df    RSS Df Sum of Sq     F    Pr(>F)    
+#> 1     56 4269.9                                 
+#> 2     54  446.2  2    3823.7 231.4 < 2.2e-16 ***
+#> ---
+#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+g2 <- expand.grid(courier = levels(courier), zone = levels(zone))
+g2$pred <- predict(f_int, newdata = g2)
+round(tapply(g2$pred, g2$courier, mean), 2)
+#>  Swift  Metro Harbor 
+#>  39.32  38.71  38.42
+```
+
+The interaction test explodes (`F = 231.4`, `p < 0.001`), yet the three collapsed EMMs all land right around **38.4 to 39.3 minutes**. Someone reading only that summary concludes all three couriers perform about the same.
+
+=== step === concept
+## Plot Both Weeks Side by Side
+
+Drawing the cell predictions across `City` and `Rural` shows in one second why Week 1 collapses cleanly while Week 2 breaks.
+
+<img src="www/lesson-diagrams/Marginal-Means-You-Can-Actually-Report/additive-vs-interaction.svg" alt="Side-by-side interaction plot showing Week 1 parallel lines with cleanly separated 50-50 EMM diamonds versus Week 2 crossing lines where all three EMM diamonds collide near 39 minutes" class="lesson-diagram">
+
+In Week 1, the three lines climb in parallel, so the midpoint diamonds keep the exact same ranking as both zones. In Week 2, the lines cross into an X: `Swift` wins in `City` (`18.8`), `Harbor` wins in `Rural` (`39.4`), and the midpoint diamonds pile on top of each other.
+
+**Rule:** When an interaction is large enough to reverse or meaningfully shift the gap across levels, report **simple marginal means** within each level of the interacting factor rather than collapsing across it.
+
+=== step === widget
+## Compare Week 2 Cell Means: Point vs Bar
+
+All six Week 2 predictions sit on **one shared y-axis** in order: `C-Swift`, `C-Metro`, `C-Harbor` (`City`, left) and `R-Swift`, `R-Metro`, `R-Harbor` (`Rural`, right). Toggle between **point** (focused on the 18.82 to 59.83 range so the reversal slope jumps out) and **bar** (anchored at zero so bar heights keep exact proportions).
+
+::widget chart-plotter {"data":[{"x":"C-Swift","y":18.82,"fill":"City"},{"x":"C-Metro","y":28.5,"fill":"City"},{"x":"C-Harbor","y":37.46,"fill":"City"},{"x":"R-Swift","y":59.83,"fill":"Rural"},{"x":"R-Metro","y":48.92,"fill":"Rural"},{"x":"R-Harbor","y":39.38,"fill":"Rural"}],"geoms":["point","bar"],"x":"cell","y":"minutes","code":{"point":"ggplot(df, aes(cell, minutes, color = zone)) +\n  geom_point(size = 4) +\n  scale_x_discrete(limits = c(\"C-Swift\", \"C-Metro\", \"C-Harbor\", \"R-Swift\", \"R-Metro\", \"R-Harbor\"))","bar":"ggplot(df, aes(cell, minutes, fill = zone)) +\n  geom_col() +\n  scale_x_discrete(limits = c(\"C-Swift\", \"C-Metro\", \"C-Harbor\", \"R-Swift\", \"R-Metro\", \"R-Harbor\"))"}}
+
+In **point** mode, `City` climbs steeply from `18.82` to `37.46` while `Rural` drops steeply from `59.83` to `39.38`. In **bar** mode, you can also see that `R-Swift` (`59.83`) takes over three times longer than `C-Swift` (`18.82`). The instant preview uses distinct bar tints without a legend; press Run to render the exact `ggplot2` zone colors and legend.
+
+=== step === quiz
+## Diagnose the Strong Interaction
+
+In Week 2 (`couriers_int`), each cell has exactly 10 deliveries and the interaction F-test gives `F = 231.4` (`p < 0.001`). Which statements are true?
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Exactly right. Balance alone does not save collapsed EMMs from a crossing interaction; you must condition on zone and report simple marginal means inside City and inside Rural.", "no":"Look back at the crossing X in Week 2. Balanced counts only fix confounding from unequal cell sizes, not a real reversal across zones."}
+- Reporting only the collapsed EMMs (around 38.4 to 39.3 minutes) hides a roughly 19-to-20-minute reversal between zones.
+- Because the design is balanced with 10 runs per cell, collapsing across zone is still safe.
+- You should report simple marginal means and pairwise differences separately inside City and inside Rural.
+- You should drop zone from the model so the F-test matches the tied collapsed means.
+::hint Ask yourself: if you tell dispatch that all couriers tie at 39 minutes, what happens to City deliveries?
+::hint Only two of the four options match what the crossing interaction plot shows.
+
+=== step === concept
+## Simple Marginal Means Inside Each Zone
+
+With a strong interaction, the six cell predictions from `f_int <- lm(minutes ~ courier * zone, data = couriers_int)` **are** the simple marginal means. Passing `se.fit = TRUE` to `predict()` returns each cell mean alongside its exact standard error.
+
+```r
+# Compute the six simple marginal means and 95% CIs for Week 2
+set.seed(108)
+courier <- factor(rep(c("Swift", "Metro", "Harbor"), each = 20), levels = c("Swift", "Metro", "Harbor"))
+zone <- factor(rep(rep(c("City", "Rural"), each = 10), times = 3), levels = c("City", "Rural"))
+# True means: Swift 18 City / 60 Rural, Metro 28 / 50, Harbor 38 / 40
+mu <- c(Swift.City = 18, Swift.Rural = 60, Metro.City = 28, Metro.Rural = 50, Harbor.City = 38, Harbor.Rural = 40)[paste(courier, zone, sep = ".")]
+couriers_int <- data.frame(courier, zone, minutes = round(mu + rnorm(60, 0, 3.2), 1))
+f_int <- lm(minutes ~ courier * zone, data = couriers_int)
+g2 <- expand.grid(courier = levels(courier), zone = levels(zone))
+pr <- predict(f_int, newdata = g2, se.fit = TRUE)
+tc <- qt(0.975, df = f_int$df.residual)
+data.frame(g2, emm = round(pr$fit, 2), se = round(pr$se.fit, 2), lo = round(pr$fit - tc * pr$se.fit, 2), hi = round(pr$fit + tc * pr$se.fit, 2))
+#>   courier  zone   emm   se    lo    hi
+#> 1   Swift  City 18.82 0.91 17.00 20.64
+#> 2   Metro  City 28.50 0.91 26.68 30.32
+#> 3  Harbor  City 37.46 0.91 35.64 39.28
+#> 4   Swift Rural 59.83 0.91 58.01 61.65
+#> 5   Metro Rural 48.92 0.91 47.10 50.74
+#> 6  Harbor Rural 39.38 0.91 37.56 41.20
+```
+
+Because each cell has 10 deliveries and `f_int` pools the residual variance across all 60 runs (`54` residual degrees of freedom), all six simple means share the same SE of `0.91` minutes.
+
+=== step === concept
+## Pairwise Contrasts Within Each Zone
+
+Now compare couriers **within** `City` (rows 1 to 3 of `g2`) and **within** `Rural` (rows 4 to 6) separately, applying Holm adjustment across the six comparisons. Because each simple mean is a single row of `X2`, you subtract rows directly with no `/ 2` averaging.
+
+```r
+# Compute within-zone pairwise contrasts and Holm-adjusted p-values
+set.seed(108)
+courier <- factor(rep(c("Swift", "Metro", "Harbor"), each = 20), levels = c("Swift", "Metro", "Harbor"))
+zone <- factor(rep(rep(c("City", "Rural"), each = 10), times = 3), levels = c("City", "Rural"))
+# True means: Swift 18 City / 60 Rural, Metro 28 / 50, Harbor 38 / 40
+mu <- c(Swift.City = 18, Swift.Rural = 60, Metro.City = 28, Metro.Rural = 50, Harbor.City = 38, Harbor.Rural = 40)[paste(courier, zone, sep = ".")]
+couriers_int <- data.frame(courier, zone, minutes = round(mu + rnorm(60, 0, 3.2), 1))
+f_int <- lm(minutes ~ courier * zone, data = couriers_int)
+g2 <- expand.grid(courier = levels(courier), zone = levels(zone))
+X2 <- model.matrix(~ courier * zone, data = g2)
+C2 <- rbind(
+  City_S_vs_M = X2[1, ] - X2[2, ],
+  City_S_vs_H = X2[1, ] - X2[3, ],
+  City_M_vs_H = X2[2, ] - X2[3, ],
+  Rural_S_vs_M = X2[4, ] - X2[5, ],
+  Rural_S_vs_H = X2[4, ] - X2[6, ],
+  Rural_M_vs_H = X2[5, ] - X2[6, ]
+)
+diff  <- as.numeric(C2 %*% coef(f_int))
+se    <- sqrt(diag(C2 %*% vcov(f_int) %*% t(C2)))
+tc    <- qt(0.975, df = f_int$df.residual)
+p_raw <- 2 * pt(-abs(diff / se), df = f_int$df.residual)
+data.frame(
+  contrast = rownames(C2),
+  diff = round(diff, 2),
+  se = round(se, 2),
+  lo = round(diff - tc * se, 2),
+  hi = round(diff + tc * se, 2),
+  p_holm = signif(p.adjust(p_raw, "holm"), 3),
+  row.names = NULL
+)
+#>       contrast   diff   se     lo     hi   p_holm
+#> 1  City_S_vs_M  -9.68 1.29 -12.26  -7.10 1.70e-09
+#> 2  City_S_vs_H -18.64 1.29 -21.22 -16.06 1.44e-19
+#> 3  City_M_vs_H  -8.96 1.29 -11.54  -6.38 4.60e-09
+#> 4 Rural_S_vs_M  10.91 1.29   8.33  13.49 6.50e-11
+#> 5 Rural_S_vs_H  20.45 1.29  17.87  23.03 2.96e-21
+#> 6 Rural_M_vs_H   9.54 1.29   6.96  12.12 1.70e-09
+```
+
+In `City`, `Swift` saves **18.64 minutes** over `Harbor` (`95% CI [-21.22, -16.06]`). In `Rural`, `Harbor` saves **20.45 minutes** over `Swift` (`Swift - Harbor = +20.45`, `95% CI [17.87, 23.03]`). The other four contrasts also separate cleanly (`|diff| >= 8.96` min, all Holm `p < 0.001`). Dispatching `Swift` downtown and `Harbor` in rural areas beats every single-courier contract.
+
+=== step === quiz
+## Match Each Base R Tool to Its Job
+
+Connect each function you ran to the exact role it played in computing EMMs and pairwise tests.
+
+::match {"gate":true, "prompt":"Match each base R function to what it produces.", "pairs":[["expand.grid()","Builds one row per factor combination"],["predict()","Computes fitted cell means on the reference grid"],["model.matrix()","Turns grid rows into 0/1 coding weights matching coef()"],["vcov()","Supplies variances and covariances between coefficients"],["p.adjust()","Adjusts pairwise p-values for multiple comparisons"]], "ok":"All five matched cleanly. Together, those five base R calls replicate the full EMM workflow from raw table to adjusted pairwise report.", "no":"Recheck which object each call returns: expand.grid() returns the 6-row grid, model.matrix() returns X, vcov() returns V, predict() returns cell means, and p.adjust() corrects the p-values."}
+::hint Start with the two matrix pieces: X comes from model.matrix(), and V comes from vcov().
+::hint The final step before writing your memo corrects the family of p-values.
+
+=== step === concept
+## A Reporting Template Readers Can Trust
+
+A good EMM summary lets any reader verify what you averaged over and why. Include five pieces whenever you report adjusted means:
+
+- **Raw cell counts:** reveal any route-mix imbalance right up front (`Swift: 4 City / 16 Rural`, `Metro: 10/10`, `Harbor: 16/4`).
+- **Model and weighting rule:** name the model and weights (additive `lm(minutes ~ courier + zone)`, equal 50/50 weights across `City` and `Rural`, or your custom target mix).
+- **Interaction check:** cite `F` and `p` (here Week 1 gives `F(2, 54) = 0.11, p = 0.90`, justifying collapsing, while Week 2 gives `F(2, 54) = 231.4, p < 0.001`, requiring simple means).
+- **Means with uncertainty:** print each EMM with its SE and 95% CI (for Week 1: `Swift` 34.22 min, SE 0.68, 95% CI `[32.85, 35.59]`; `Metro` 39.99 min, SE 0.64, 95% CI `[38.72, 41.26]`; `Harbor` 41.72 min, SE 0.68, 95% CI `[40.35, 43.09]`).
+- **Pairwise contrasts:** report estimated differences, 95% CIs, and adjusted `p`-values (`Swift - Harbor = -7.50 min, 95% CI [-9.56, -5.43], Holm p < 0.001`; `Metro - Harbor = -1.73 min, 95% CI [-3.60, 0.14], Holm p = 0.070`).
+
+In daily R work, the CRAN `emmeans` package automates this exact reference-grid and covariance algebra once you know what you are averaging over.
+
+=== step === quiz
+## Order the EMM Workflow
+
+Arrange these five steps in the order you should run them when comparing groups across a second factor.
+
+::reorder {"gate":true, "prompt":"Drag the workflow steps from first to last.", "ok":"That sequence protects you from both traps: you spot unbalanced counts up front, test for interactions before collapsing, average over an equal-weight grid with full covariance SEs, and adjust pairwise p-values.", "no":"Start by inspecting the raw cell counts and cell means, check the interaction test before choosing whether to collapse, then build the reference grid, compute SEs via vcov(), and finish with adjusted pairwise reporting."}
+- Inspect raw cell counts and cell means to spot imbalance
+- Test the interaction term to decide whether collapsing across the second factor is safe
+- Build an equal-weight reference grid covering every factor combination
+- Compute marginal (or simple) means and exact SEs using the covariance matrix
+- Report pairwise differences with 95% confidence intervals and adjusted p-values
+::hint Always check the interaction before deciding whether collapsed marginal means make sense.
+::hint Reporting adjusted pairwise comparisons comes last, after the EMMs and SEs are computed.
 
 === step === concept
 ## References
-::prose-only a source list carries no runnable example
 
-- [Population Marginal Means in the Linear Model: An Alternative to Least Squares Means](https://doi.org/10.1080/00031305.1980.10483031) - Searle, S.R., Speed, F.M. and Milliken, G.A. (1980), The American Statistician, 34(4), 216 to 221. The paper that named the quantity this lesson builds by hand.
-- [Least-Squares Means: The R Package lsmeans](https://doi.org/10.18637/jss.v069.i01) - Lenth, R.V. (2016), Journal of Statistical Software, 69(1), 1 to 33. The package that became `emmeans`, and the reasoning behind its defaults.
-- [emmeans: Estimated Marginal Means, aka Least-Squares Means](https://cran.r-project.org/package=emmeans) - Lenth, R.V., CRAN package documentation. The function run in steps 7 and 8.
-- [predict.lm documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/predict.lm.html) - R Core Team, the documentation for `predict()` on a fitted `lm` object, used to build the prediction grid.
+::prose-only the sources are text, not a visual
+
+- Searle, S. R., Speed, F. M., & Milliken, G. A. (1980). Population marginal means in the linear model: An alternative to least squares means. *The American Statistician*, 34(4), 216-221. [doi.org/10.1080/00031305.1980.10483031](https://doi.org/10.1080/00031305.1980.10483031)
+- Lenth, R. V. (2016). Least-squares means: The R package lsmeans. *Journal of Statistical Software*, 69(1), 1-33. [jstatsoft.org/v69/i01](https://www.jstatsoft.org/v69/i01)
+- Lenth, R. V. Basics of estimated marginal means (`emmeans` CRAN vignette). [cran.r-project.org/web/packages/emmeans/vignettes/basics.html](https://cran.r-project.org/web/packages/emmeans/vignettes/basics.html)
+- Lenth, R. V. Interaction analysis in `emmeans`. [rvlenth.github.io/emmeans/articles/interactions.html](https://rvlenth.github.io/emmeans/articles/interactions.html)
+- R Core Team. `predict.lm` manual page (base `stats` package). [stat.ethz.ch/R-manual/R-devel/library/stats/html/predict.lm.html](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/predict.lm.html)
 
 === step === complete
-## What a marginal mean is, and why it does not change with the sample
+## You Can Report Adjusted Means Honestly
 
-Here is the whole lesson in one line: a raw group mean blends in whatever mix of some other variable happened to land in that group, and a marginal mean replaces that mix with an equal weighting across the other variable's levels, computed either by hand from a model's full prediction grid or read straight off `emmeans()`.
+You can now spot when unbalanced cell counts reverse a raw group ranking, test for interactions before collapsing across a second factor, and switch to simple marginal means whenever an interaction reverses or strongly shifts the gaps.
 
-- The raw mpg means for 4, 6 and 8 cylinders, 26.66, 19.74 and 15.10, were each distorted by how automatic and manual cars happened to split within that cylinder count.
-- Fitting `mpg ~ factor(cyl) + factor(am)` gave one model that carries both variables at once, instead of letting transmission type hide inside a cylinder average.
-- Averaging that model's six-row prediction grid equally within each cylinder count, rather than by the sample's real car counts, produced the marginal means: 26.08, 19.93 and 16.01.
-- `emmeans()` computes those exact same numbers in one line, and its `pairs()` output gives the gap between any two of them with a p-value adjusted for testing all three pairs at once.
-- Because a marginal mean never looked at the sample's actual mix, it would not move even if next year's data brought in a completely different split of automatic and manual cars. A raw mean would.
-
-Now you have what a report actually wants: a mean for each group that describes the group itself, not the group plus whatever mix of something else happened to be sitting inside it.
+In base R, you can compute equal-weight EMMs, exact covariance-matrix standard errors, and Holm-adjusted pairwise contrasts from a full-rank fitted `lm()` using `expand.grid()`, `predict()`, `model.matrix()`, `vcov()`, and `p.adjust()`.
