@@ -1,11 +1,13 @@
 ---
 title: "Mixed Effects and Longitudinal Models Lesson 6: Modeling Autocorrelation in Longitudinal Data"
-slug: "Correlated-Residuals-Inside-a-Group"
-description: "A random intercept misses residuals that are still correlated over time. Fit an AR(1) correction with nlme and see the standard error it actually raises."
-keywords: "autocorrelation, AR(1) residuals, correlated residuals, mixed effects model, corAR1, nlme, lme, longitudinal data, repeated measures, standard error, lme4, random intercept, serial correlation"
-mathjax: true
-webr: true
+description: "Learn why random-intercept models miss decaying serial correlation in repeated measures, diagnose leftover lag-1 correlation with nlme::ACF(), and fix standard errors with corAR1()."
+catalog_blurb: "Diagnose decaying within-group residual correlation with ACF and fix it using corAR1."
 post_type: "LESSON"
+curriculum_id: "4.90.6"
+webr: true
+mathjax: false
+target_minutes: "11"
+lesson_access: "pro"
 course_id: "res-mixed"
 course_title: "Mixed Effects and Longitudinal Models"
 course_lesson: "6"
@@ -13,279 +15,437 @@ course_total: "7"
 course_landing: "Mixed-Effects-and-Longitudinal-Models-Course.html"
 course_prev: "GEE-or-Mixed-Model-Two-Different-Questions"
 course_next: "What-to-Do-When-Your-Mixed-Model-Will-Not-Converge"
-curriculum_id: "4.90.6"
-lesson_access: "pro"
-catalog_blurb: "See why a random intercept misses correlation over time, and how to correct it."
 ---
 
 === step === cover
 ## Modeling Autocorrelation in Longitudinal Data
 
-Today let's understand how to spot and correct residuals that stay correlated over time after a mixed model's random intercept has done its job.
+<img src="www/lesson-scenes/Correlated-Residuals-Inside-a-Group.webp" alt="Raised garden bed cross-section with three seedlings, showing a rolling amber soil-moisture wave dipping below and rising above a rigid dashed baseline" class="lesson-scene-img">
 
-Twenty patients are enrolled in a 12 week blood pressure trial, with a check-in every week. A random intercept gives each patient a separate starting level. Some patients run high on average and some run low, and the intercept is the number that tells them apart.
+Imagine you track morning soil moisture inside 16 raised garden beds every day for 14 consecutive days, logging 224 readings in total.
 
-Simulate the trial, then print the 12 readings for patient 1 and patient 2.
+You already know rows from the same bed are related, so you fit a random-intercept mixed model giving each bed its own starting level. It reports a steady daily drop with a tight standard error and **p = 0.009**.
+
+Then you look closely at the residuals for one bed and spot a pattern: a drier-than-expected morning is followed by four more dry mornings in a row, and a wet morning is followed by several more wet ones.
+
+If every bed already has its own random intercept, why are neighboring days still drifting together, and what happens to that confident p = 0.009 conclusion once you account for it?
+
+=== step === concept
+## Build the Garden-Bed Dataset
+
+Let's create those 16 garden beds in R so we can inspect them directly. Each bed gets its own baseline level (`b0`), loses 0.16 percentage points of moisture per day, and picks up a random weather shift (`err`) where 72% of yesterday's shift lingers into today plus a fresh daily nudge.
 
 ```r
-# Simulate 20 patients over 12 weekly blood pressure visits
-phi_true <- 0.6
-innovation_sd <- 3
-start_sd <- innovation_sd / sqrt(1 - phi_true^2)
-
-simulate_patients <- function(n_patients, n_weeks) {
-  patient_rows <- list()
-  for (patient_id in 1:n_patients) {
-    random_intercept <- rnorm(1, mean = 0, sd = 5)
-    residual <- numeric(n_weeks)
-    residual[1] <- rnorm(1, mean = 0, sd = start_sd)
-    for (week in 2:n_weeks) {
-      residual[week] <- phi_true * residual[week - 1] + rnorm(1, mean = 0, sd = innovation_sd)
-    }
-    bp <- 140 + random_intercept - 1.2 * (1:n_weeks) + residual
-    patient_rows[[patient_id]] <- data.frame(patient = patient_id, week = 1:n_weeks, bp = bp)
-  }
-  out <- do.call(rbind, patient_rows)
-  out$patient <- factor(out$patient)
-  out
+# Simulate 16 raised beds tracked daily for 14 mornings
+library(nlme); set.seed(17)
+b0 <- rnorm(16, 0, 2.0)
+phi <- 0.72; sd_shock <- 3.0 * sqrt(1 - phi^2)
+moisture <- numeric(224)
+for (i in 1:16) {
+  err <- numeric(14); err[1] <- rnorm(1, 0, 3.0)
+  for (d in 2:14) err[d] <- phi * err[d - 1] + rnorm(1, 0, sd_shock)
+  moisture[((i - 1) * 14 + 1):(i * 14)] <- round(48 - 0.16 * (1:14) + b0[i] + err, 1)
 }
-
-set.seed(42)
-full <- simulate_patients(n_patients = 20, n_weeks = 12)
-
-round(full$bp[full$patient == 1], 1)
-#>  [1] 143.5 144.3 145.0 144.3 141.9 144.8 141.3 145.0 140.5 141.4 144.5 134.8
-round(full$bp[full$patient == 2], 1)
-#>  [1] 136.9 137.8 135.1 125.9 120.5 128.1 127.3 121.9 123.0 127.4 131.6 126.6
+beds <- data.frame(bed = factor(rep(paste0("B", 1:16), each = 14)), day = rep(1:14, 16), moisture)
+head(beds, 6)
+#>   bed day moisture
+#> 1  B1   1     48.3
+#> 2  B1   2     47.8
+#> 3  B1   3     48.3
+#> 4  B1   4     48.7
+#> 5  B1   5     49.0
+#> 6  B1   6     46.4
+dim(beds)
+#> [1] 224   3
 ```
 
-Plot those same two patients to see the shape behind the numbers.
-
-```r
-# Plot the two patients side by side
-library(ggplot2)
-ggplot(full[full$patient %in% c(1, 2), ], aes(week, bp, color = patient)) +
-  geom_point() +
-  geom_line() +
-  labs(x = "Week", y = "Systolic blood pressure")
-```
-
-Both patients drift down over the 12 weeks, which is the treatment working. Patient 2 runs lower overall than patient 1, and a random intercept is built to capture that kind of difference: one number per patient, fitted from the data, that shifts the patient's whole line up or down.
-
-But that one number says nothing about the smaller week to week bounce inside each patient's 12 readings. Is that bounce independent noise, as a plain mixed model assumes? Or does a high week still lean on the week right before it? A random intercept was never built to catch that. Measure the bounce properly instead of guessing at it by eye.
-
-Look at patient 1's readings once more to see that week to week bounce up close.
-
-::widget chart-plotter {"data": [{"x":1,"y":143.5},{"x":2,"y":144.3},{"x":3,"y":145},{"x":4,"y":144.3},{"x":5,"y":141.9},{"x":6,"y":144.8},{"x":7,"y":141.3},{"x":8,"y":145},{"x":9,"y":140.5},{"x":10,"y":141.4},{"x":11,"y":144.5},{"x":12,"y":134.8}], "geoms": ["point", "line"], "x": "Week", "y": "Systolic blood pressure", "code": {}}
-
-Switch between the point view and the line view above. Both show the same twelve readings, and neither one tells you how strongly one week links to the next.
+The `beds` data frame has 224 rows and 3 columns: `bed` (names `B1` through `B16`), `day` (`1` through `14`), and `moisture` (soil moisture in percent). Note that `sd_shock` scales each new daily nudge so the overall spread of `err` stays around 3.0 percentage points instead of growing every day.
 
 === step === concept
-## What a random intercept leaves behind
+## Fit the Random-Intercept Model
 
-Fit the familiar random-intercept model across all 20 patients, 12 readings each, and read off the fixed effects.
-
-```r
-# Fit the familiar random-intercept model across all 20 patients
-library(lme4)
-m_lmer <- lmer(bp ~ week + (1 | patient), data = full)
-
-round(fixef(m_lmer), 3)
-#> (Intercept)        week 
-#>     141.190      -1.211 
-round(sqrt(diag(vcov(m_lmer))), 3)
-#> (Intercept)        week 
-#>       1.142       0.058 
-```
-
-The week slope comes out at -1.211, close to the true weekly drop of -1.2 used to build the data, and its standard error is 0.058. So the fixed part of the model, the part that is the same for every patient, looks right.
-
-Now check the part that is specific to each patient: the residuals left over after you subtract the model's fitted line. If the random intercept had caught everything that ties a patient's readings together over time, that patient's 12 residuals would look like independent noise, with no real link between one week's residual and the next.
-
-Split the residuals by patient. For each patient, correlate every residual with the next week's residual, which statisticians call the lag-1 correlation. Then average that correlation across all 20 patients.
+Suppose we did not know how the data were generated and started with a standard random-intercept mixed model, `lme(moisture ~ day, random = ~ 1 | bed, data = beds)`. Let's check the estimated daily slope, its 95% confidence interval, and how `VarCorr()` splits the variance.
 
 ```r
-# Check whether each patient's own residuals still move together week to week
-full$resid <- residuals(m_lmer)
-lag1_by_patient <- sapply(split(full$resid, full$patient), function(r) cor(r[-length(r)], r[-1]))
-round(mean(lag1_by_patient), 3)
-#> [1] 0.314
+# Fit a random-intercept-only model to the 16 garden beds
+library(nlme); set.seed(17)
+b0 <- rnorm(16, 0, 2.0); moisture <- numeric(224)
+for (i in 1:16) {
+  e <- numeric(14); e[1] <- rnorm(1, 0, 3.0)
+  for (d in 2:14) e[d] <- 0.72 * e[d - 1] + rnorm(1, 0, 3.0 * sqrt(1 - 0.72^2))
+  moisture[((i - 1) * 14 + 1):(i * 14)] <- round(48 - 0.16 * (1:14) + b0[i] + e, 1)
+}
+beds <- data.frame(bed = factor(rep(paste0("B", 1:16), each = 14)), day = rep(1:14, 16), moisture)
+fit_ri <- lme(moisture ~ day, random = ~ 1 | bed, data = beds)
+round(summary(fit_ri)$tTable, 4)
+#>               Value Std.Error  DF t-value p-value
+#> (Intercept) 48.0996    0.7804 207 61.6326  0.0000
+#> day         -0.1214    0.0460 207 -2.6402  0.0089
+round(intervals(fit_ri)$fixed, 3)
+#>              lower   est.  upper
+#> (Intercept) 46.561 48.100 49.638
+#> day         -0.212 -0.121 -0.031
+#> attr(,"label")
+#> [1] "Fixed effects:"
+VarCorr(fit_ri)
+#> bed = pdLogChol(1) 
+#>             Variance StdDev  
+#> (Intercept) 7.293437 2.700636
+#> Residual    7.692836 2.773596
 ```
 
-0.314 is nowhere close to zero. A random intercept is one number per patient, fixed for all 12 of that patient's weeks, so it cannot create or remove a link between neighbouring weeks. Something else is producing that 0.314, and it is still sitting inside the week-to-week readings.
+The model reports a daily moisture drop of **-0.121** percentage points per day with a tight standard error of **0.046** and **p = 0.0089**. Its 95% confidence interval (`-0.212` to `-0.031`) sits completely below zero, making the drying trend look settled.
 
-=== step === widget
-## Watching a confidence interval fail while the fit looks fine
-
-The pattern you just measured, where a residual depends partly on the residual right before it, is called an autoregressive process of order 1, or AR(1) for short. In an AR(1) process, today's residual is a fraction of yesterday's residual, plus a fresh nudge that owes nothing to the past:
-
-\(e_{i,t} = \phi \, e_{i,t-1} + \varepsilon_{i,t}\)
-
-Here \(\phi\) (phi) is a single number between -1 and 1 that sets how strongly a residual leans on the one before it, and \(\varepsilon_{i,t}\) is the fresh nudge. When \(\phi\) is 0, every residual is independent of the last, which is what a plain mixed model assumes. The 0.314 you just measured says that assumption is already shaky.
-
-Drag the severity dial below from none to severe, and read two numbers together: how often a 95% interval still covers the true value (coverage), and how good the fit looks by R-squared.
-
-::widget assumption-dial {"assumption": "autocorrelation"}
-
-The dial does not read the patient data above. It runs a separate 60 point time series, rebuilt fresh at every setting but driven by the same AR(1) process, so it measures the same problem on a scale you can turn up by hand. Drag the dial toward severe, and coverage falls well below the claimed 95%, while R-squared holds steady or even climbs a little. R-squared gives no sign that anything is wrong. Only the coverage does.
-
-=== step === widget
-## Reading the dial at this trial's own strength
-
-Now set the same dial at roughly the strength of this trial, instead of its most extreme setting.
-
-::widget assumption-dial {"assumption": "autocorrelation", "start": 6}
-
-At this setting, the dial's \(\phi\) is 0.92 times six tenths, or roughly 0.55. That is close to the 0.6 used to simulate the patients, and close to the 0.554 you will get when you fit an AR(1) model to their data. Read the coverage number at this setting, and hold onto it. It shows roughly how low the true coverage of a 95% interval has already fallen for a trial shaped like this one, before anyone corrects for it.
+`VarCorr(fit_ri)` also shows the unexplained variance split: `7.29` between beds and `7.69` within beds, so bed differences make up `0.487` (about **0.49**) of the total.
 
 === step === quiz
-## Quick check: fit versus coverage
+## Predict the Next Morning's Residual
 
-When you drag that dial toward severe, R-squared holds steady or rises while coverage falls well below 95%. Which statement reads that correctly?
+Before printing all 14 residuals for bed `B2`, try a quick intuition check. Day 4 in bed `B2` came in at **-5.9** percentage points below the model's prediction.
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- Because R-squared held steady or even rose as the dial moved, the interval's reported coverage must still be trustworthy too. ::no
-- A confidence interval's coverage can fall well below 95% even while R-squared holds steady or rises, because autocorrelation damages the standard error, not the fitted line. ::ok Right. A violated independence assumption attacks the standard error quoted around an estimate. It does not have to touch how well the fitted line matches the data, which is what R-squared measures.
-- Once autocorrelation is present, the fitted slope itself becomes biased, which is why the interval needs fixing. ::no
-- R-squared and interval coverage always move together, so if one looks fine the other does too. ::no No. On the dial, R-squared held steady or even rose while coverage fell well below 95%. A violated independence assumption breaks the standard error quoted around an estimate. It does not have to change R-squared. The two numbers answer different questions, and only coverage tells you whether you can trust the interval.
+::predict {"correct":3, "gate":true, "code":"# Bed B2, Day 4 residual = -5.9 percentage points\n# Day 5 residual = ?", "ok":"Yes. When wet and dry spells linger from morning to morning, a very dry Day 4 usually carries straight into a very dry Day 5.", "no":"Think about soil moisture in real life: if a bed was 5.9 points drier than usual yesterday morning, it rarely jumps back to normal or flips soaking wet overnight."}
+- Near 0 (an unrelated coin flip)
+- Much wetter, around +5
+- Also strongly dry, around -5.7
+::hint Remember how each bed's weather shift carried from one morning to the next.
+::hint A random intercept only subtracts one flat average per bed; it does not remove multi-day wet or dry spells.
 
 === step === concept
-## Fitting the correction with lme() and corAR1()
+## One Bed's Residuals Carry Yesterday Forward
 
-Fit the same mean structure twice on the full trial. The first fit assumes independent residuals. The second lets each patient's residuals follow an AR(1) process in time.
+Let's pull the within-bed residuals using `resid(fit_ri, level = 1)`. Setting `level = 1` subtracts both the overall drying line and each bed's own random intercept, leaving only the morning-by-morning misses.
 
 ```r
-# Fit the same model with and without an AR(1) correlation structure on the residuals
-library(nlme)
-m_lme_indep <- lme(bp ~ week, random = ~1 | patient, data = full)
-m_lme_ar1 <- lme(bp ~ week, random = ~1 | patient, data = full,
-                  correlation = corAR1(form = ~week | patient))
+# Inspect bed B2 residuals and measure lag-1 correlation across all beds
+library(nlme); set.seed(17)
+b0 <- rnorm(16, 0, 2.0); moisture <- numeric(224)
+for (i in 1:16) {
+  e <- numeric(14); e[1] <- rnorm(1, 0, 3.0)
+  for (d in 2:14) e[d] <- 0.72 * e[d - 1] + rnorm(1, 0, 3.0 * sqrt(1 - 0.72^2))
+  moisture[((i - 1) * 14 + 1):(i * 14)] <- round(48 - 0.16 * (1:14) + b0[i] + e, 1)
+}
+beds <- data.frame(bed = factor(rep(paste0("B", 1:16), each = 14)), day = rep(1:14, 16), moisture)
+fit_ri <- lme(moisture ~ day, random = ~ 1 | bed, data = beds)
+res_ri <- resid(fit_ri, level = 1)
+unname(round(res_ri[beds$bed == "B2"], 1))
+#>  [1]  1.8  0.8  0.2 -5.9 -5.7 -3.6 -2.8 -2.4 -0.2  0.0  1.9  2.0  2.3  5.6
+round(cor(res_ri[beds$day < 14], res_ri[beds$day > 1]), 3)
+#> [1] 0.594
+```
 
-round(c(indep = AIC(m_lme_indep), ar1 = AIC(m_lme_ar1)), 1)
-#>  indep    ar1 
-#> 1302.1 1248.2 
-round(coef(m_lme_ar1$modelStruct$corStruct, unconstrained = FALSE), 3)
+Look at the streak in bed `B2`: five dry misses in a row on Days 4 to 8 (`-5.9, -5.7, -3.6, -2.8, -2.4`), followed by four wet misses in a row on Days 11 to 14 (`1.9, 2.0, 2.3, 5.6`).
+
+Because the rows are ordered by `bed` and `day`, pairing `beds$day < 14` with `beds$day > 1` matches yesterday's residual to today's residual strictly inside the same bed. Their correlation is **0.594**. That leftover dependence between nearby time points inside a unit is called **serial autocorrelation**.
+
+=== step === concept
+## Why Random Intercepts Miss Time Decay
+
+Earlier, `VarCorr(fit_ri)` split total unexplained variance (after removing the daily trend) into `7.29` between beds and `7.69` within beds, a share of `0.487` (**0.49**). Because one bed shift affects every morning equally, `fit_ri` implies a **flat** correlation of **0.49** between any two days in the same bed, regardless of spacing.
+
+<img src="www/lesson-diagrams/Correlated-Residuals-Inside-a-Group/ar1-moisture-decay.webp" alt="Raised garden bed cross-section with four seedlings and an amber ribbon curving smoothly down from the left wall onto a flat dashed baseline" data-caption="Unlike a flat bed-wide shift, an amber moisture surge fades smoothly across days until it nearly joins the dashed baseline." class="lesson-intuition-img">
+
+Real moisture forgets gradually instead. Here, **lag k** means a gap of `k` days inside the same bed, and **phi** is the 1-day correlation between adjacent days.
+
+Let's use `phi = 0.75` as a clean round example, close to the `0.72` carryover built into the weather shifts (and higher than the raw `0.594` measured earlier, because subtracting each bed's mean pulls lag 1 downward).
+
+Each extra day multiplies the correlation by `0.75`: lag 1 is `0.75`, lag 2 is `0.56`, lag 3 is `0.42`, and lag 4 is `0.32`. That geometric fade (`phi^k`) is an **AR(1) correlation** (autoregressive of order 1).
+
+=== step === concept
+## Picture the Decay Across Six Days
+
+Put both assumptions side by side across lags 1 to 6: flat `0.49` bars across every lag on the left vs bars dropping from `0.75` at lag 1 to `0.18` at lag 6 on the right.
+
+<img src="www/lesson-diagrams/Correlated-Residuals-Inside-a-Group/random-intercept-vs-ar1.svg" alt="Side-by-side bar charts comparing flat random-intercept correlation of 0.49 across lags 1 to 6 against AR(1) correlation decaying from 0.75 at lag 1 to 0.18 at lag 6" class="lesson-diagram">
+
+Because neighboring days mostly repeat the same weather story, 14 daily readings in one bed hold far less fresh information than 14 independent draws. At `phi = 0.75`, those 14 mornings carry roughly as much independent evidence about a bed's level as fewer than 3 separate snapshots (from a standard effective-sample-size calculation; we skip the formula here).
+
+=== step === quiz
+## Estimate the Lag-3 AR(1) Correlation
+
+If adjacent days (a 1-day gap) have AR(1) residual correlation `phi = 0.75`, what correlation does the AR(1) model predict between two readings taken **3 days apart** (lag 3)?
+
+::slider-guess {"gate":true, "min":0, "max":1, "step":0.01, "start":0.75, "answer":0.42, "tol":0.05, "label":"Predicted correlation at lag 3 (0.75^3)", "unit":"", "ok":"Spot on. Each extra day multiplies the correlation by 0.75, so 0.75 cubed equals 0.42.", "no":"Remember the AR(1) rule: correlation decays as phi^k. Raise 0.75 to the 3rd power rather than subtracting 0.25 or keeping it flat."}
+::hint Lag 1 is 0.75, and lag 2 is 0.75 * 0.75 = 0.56.
+::hint Multiply 0.56 by 0.75 one more time to get lag 3.
+
+=== step === concept
+## Watch Coverage Collapse Under Autocorrelation
+
+Before fixing `fit_ri`, watch what leftover autocorrelation does to confidence intervals even in a single 60-step time series. Drag the severity dial from `phi = 0.00` toward `0.92` and compare the orange line (actual 95% interval coverage) with the dashed blue line (model R-squared).
+
+::widget assumption-dial {"assumption":"autocorrelation","levels":11,"start":0,"seed":17}
+
+Notice the trap: as `phi` climbs, R-squared actually rises and flatters the fit, while the 95% intervals narrow too much and miss the true slope far more than 5% of the time. Leaving lag-1 correlation unmodeled in a mixed model creates that exact same overconfidence.
+
+=== step === quiz
+## Check What Autocorrelation Breaks
+
+Suppose a longitudinal model leaves strong positive lag-1 autocorrelation unmodeled inside each unit. Which statements are true?
+
+::multi-select {"correct":[1,2], "gate":true, "ok":"Correct. Leftover serial correlation shrinks standard errors and causes 95% intervals to miss the true slope more often than 5% of the time.", "no":"Check both effects of repeated news: standard errors shrink too small and intervals under-cover. A random intercept alone cannot remove lag-by-lag decay, and higher R-squared does not prove intervals are honest."}
+- Standard errors for the time trend shrink too small
+- 95% confidence intervals miss the true slope more often than 5% of the time
+- Adding a random intercept automatically removes lag-1 decay
+- A higher R-squared proves the standard errors are trustworthy
+::hint Think about which line crashed and which line drifted up when you dragged the autocorrelation dial.
+::hint Neighboring readings carry overlapping information, so a model that ignores the overlap thinks it has more evidence than it really does.
+
+=== step === concept
+## Diagnose Leftover Correlation with ACF()
+
+Our hand calculation only checked lag 1. In `nlme`, `ACF()` (the **autocorrelation function**) computes the leftover correlation across lags 1, 2, 3, and beyond inside every group automatically.
+
+```r
+# Compute the residual autocorrelation function up to lag 6
+library(nlme); set.seed(17)
+b0 <- rnorm(16, 0, 2.0); moisture <- numeric(224)
+for (i in 1:16) {
+  e <- numeric(14); e[1] <- rnorm(1, 0, 3.0)
+  for (d in 2:14) e[d] <- 0.72 * e[d - 1] + rnorm(1, 0, 3.0 * sqrt(1 - 0.72^2))
+  moisture[((i - 1) * 14 + 1):(i * 14)] <- round(48 - 0.16 * (1:14) + b0[i] + e, 1)
+}
+beds <- data.frame(bed = factor(rep(paste0("B", 1:16), each = 14)), day = rep(1:14, 16), moisture)
+fit_ri <- lme(moisture ~ day, random = ~ 1 | bed, data = beds)
+ACF(fit_ri, maxLag = 6)
+#>   lag         ACF
+#> 1   0  1.00000000
+#> 2   1  0.59569147
+#> 3   2  0.29776772
+#> 4   3  0.01733518
+#> 5   4 -0.17292237
+#> 6   5 -0.31116631
+#> 7   6 -0.39058627
+```
+
+Lag 0 is always `1.000` (every residual correlates perfectly with itself). Look at lag 1: **0.596**, matching our hand calculation of `0.594`, followed by **0.298** at lag 2. With 208 adjacent day pairs across 16 beds, pure noise stays roughly inside plus or minus `0.14` (`1.96 / sqrt(208)`), so lag 1 sits more than four times past the noise limit.
+
+Why do lags 4 to 6 turn negative (`-0.17` to `-0.39`)? Because subtracting each bed's fitted average forces high runs and low runs inside a 14-day window to balance out around zero. You can also run `plot(ACF(fit_ri), alpha = 0.05)` in your own session to see those dashed noise bounds directly.
+
+=== step === concept
+## Add corAR1() Inside lme()
+
+To let residuals correlate more strongly on neighboring days and fade with time gap, pass `correlation = corAR1(form = ~ day | bed)` to `lme()`.
+
+```r
+# Refit the garden-bed model with an AR(1) residual correlation structure
+library(nlme); set.seed(17)
+b0 <- rnorm(16, 0, 2.0); moisture <- numeric(224)
+for (i in 1:16) {
+  e <- numeric(14); e[1] <- rnorm(1, 0, 3.0)
+  for (d in 2:14) e[d] <- 0.72 * e[d - 1] + rnorm(1, 0, 3.0 * sqrt(1 - 0.72^2))
+  moisture[((i - 1) * 14 + 1):(i * 14)] <- round(48 - 0.16 * (1:14) + b0[i] + e, 1)
+}
+beds <- data.frame(bed = factor(rep(paste0("B", 1:16), each = 14)), day = rep(1:14, 16), moisture)
+fit_ar1 <- lme(moisture ~ day, random = ~ 1 | bed, correlation = corAR1(form = ~ day | bed), data = beds)
+round(summary(fit_ar1)$tTable, 4)
+#>               Value Std.Error  DF t-value p-value
+#> (Intercept) 48.1599    0.9293 207 51.8262  0.0000
+#> day         -0.1234    0.0889 207 -1.3883  0.1665
+round(coef(fit_ar1$modelStruct$corStruct, unconstrained = FALSE), 3)
 #>   Phi 
-#> 0.554 
-anova(m_lme_indep, m_lme_ar1)
-#>             Model df      AIC      BIC    logLik   Test  L.Ratio p-value
-#> m_lme_indep     1  4 1302.123 1316.012 -647.0615                        
-#> m_lme_ar1       2  5 1248.194 1265.555 -619.0968 1 vs 2 55.92952  <.0001
+#> 0.749
 ```
 
-The argument `correlation = corAR1(form = ~week | patient)` tells `lme()` to let each patient's residuals follow that AR(1) process. The `week` column sets the order, and the `patient` column marks where one patient's series ends and the next one begins.
+In `summary(fit_ar1)$tTable`, the `day` slope barely moves (`-0.1234`), yet `Std.Error` nearly doubles from `0.0460` to **0.0889** and `p` jumps from `0.0089` to **0.1665** (full 95% intervals follow soon).
 
-The fitted \(\phi\) comes out at 0.554, close to the 0.6 used to build the data. AIC rewards a model for fitting better, but it also charges a penalty for every extra parameter a model spends. Here AIC drops from 1302.1 without the correction to 1248.2 with it, comfortably clearing that penalty. A likelihood-ratio test puts a number on how unlikely a drop that size would be if the simpler, independent-residual model were correct: the L.Ratio is 55.93 on the one extra parameter corAR1() spends, with a p-value under 0.0001. The correlated-residual model is not a cosmetic add-on. The data clearly prefer it.
+In the last line, `fit_ar1$modelStruct$corStruct` stores the fitted correlation object, and `unconstrained = FALSE` returns **Phi = 0.749** on its natural `-1` to `1` scale, near the true `0.72` carryover.
 
-=== step === concept
-## What changes for the treatment effect, and what does not
-
-Pull the week slope and its standard error from both models, with and without the correction.
-
-```r
-# Compare the week slope and its standard error, with and without the correction
-round(summary(m_lme_indep)$tTable["week", c("Value", "Std.Error")], 3)
-#>     Value Std.Error 
-#>    -1.211     0.058 
-round(summary(m_lme_ar1)$tTable["week", c("Value", "Std.Error")], 3)
-#>     Value Std.Error 
-#>    -1.210     0.092 
-se_ratio <- summary(m_lme_ar1)$tTable["week", "Std.Error"] /
-            summary(m_lme_indep)$tTable["week", "Std.Error"]
-round(se_ratio, 2)
-#> [1] 1.57
-```
-
-The slope barely moves: -1.211 without the correction and -1.210 with it, the same number to two decimal places. Correcting for autocorrelation left the estimated treatment effect where it was.
-
-The correction does change the standard error, from 0.058 to 0.092, 1.57 times larger. That 1.57 is not a quirk of this one fit. When neighbouring weeks move together, twelve weekly readings on the same patient are not twelve independent pieces of evidence, because each new reading partly repeats what the week before it already said. A model that assumes independent rows, like the plain random-intercept fit, counts all twelve as fully independent. It then quotes a standard error that is too small for the information it has. The AR(1) correction counts the real, smaller amount of independent information, so its standard error comes out larger. Trust that larger number.
-
-=== step === concept
-## How many visits before this correction is worth it?
-
-Run the same comparison again on the same 20 patients, but with only 3 visits each instead of 12.
-
-```r
-# Repeat the comparison, but with only 3 visits per patient instead of 12
-set.seed(42)
-short <- simulate_patients(n_patients = 20, n_weeks = 3)
-
-m_lme_indep_s <- lme(bp ~ week, random = ~1 | patient, data = short)
-m_lme_ar1_s <- lme(bp ~ week, random = ~1 | patient, data = short,
-                    correlation = corAR1(form = ~week | patient))
-
-round(c(indep = AIC(m_lme_indep_s), ar1 = AIC(m_lme_ar1_s)), 1)
-#> indep   ar1 
-#> 351.3 350.9 
-anova(m_lme_indep_s, m_lme_ar1_s)
-#>               Model df      AIC     BIC    logLik   Test  L.Ratio p-value
-#> m_lme_indep_s     1  4 351.2663 359.508 -171.6331                        
-#> m_lme_ar1_s       2  5 350.8958 361.198 -170.4479 1 vs 2 2.370499  0.1236
-se_ratio_s <- summary(m_lme_ar1_s)$tTable["week", "Std.Error"] /
-              summary(m_lme_indep_s)$tTable["week", "Std.Error"]
-round(se_ratio_s, 2)
-#> [1] 1.22
-```
-
-With only 3 visits per patient, AIC barely moves: 351.3 without the correction and 350.9 with it. The likelihood-ratio test gives a p-value of 0.124, which does not clear the usual 0.05 bar. The standard-error ratio shrinks too, from 1.57 times with 12 visits down to 1.22 times with 3.
-
-The same idea about independent information explains this, running in the other direction. With only 3 readings per patient, the correlation has only 2 gaps between neighbouring weeks to act on, far too few for an AR(1) correction to earn back its extra parameter. With 12 readings per patient, it has 11 such gaps, plenty for the same correlation to add up to something that matters. Both comparisons point to one rule: check for this correction when each subject carries many repeated measurements, and feel safe skipping it when each subject only has a handful.
+In `form = ~ day | bed`, `day` orders readings inside each bed (values must be unique per bed), and `bed` keeps beds separate. Because readings are evenly spaced by 1 day, `corAR1()` is exact; for unequal gaps, `corCAR1()` handles non-integer or continuous spacing.
 
 === step === quiz
-## Quick check: putting it together
+## Complete the corAR1() Formula
 
-A colleague brings two new datasets. The first follows 40 patients through 6 monthly visits each. The second follows 15 patients through 20 weekly visits each. Based on what the 3-visit and 12-visit comparison just showed, which statement applies the rule correctly?
+Fill in the two column names so `corAR1()` orders readings by time and keeps autocorrelation strictly inside each garden bed.
 
-::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
-- Both datasets are different enough from the 3-visit and 12-visit cases that nothing learned here carries over to them. ::no
-- Fit the AR(1) correction by default on every mixed model, no matter how many visits each subject has, since it can only help. ::no
-- The 20-visit study has enough repeated measurements per subject for the correction to likely matter, much as the 12-visit trial did. The 6-visit study sits closer to the 3-visit case, where the correction barely moved anything. ::ok Right. The number of repeated measurements per subject decides whether this correction is worth fitting, not the name of the dataset or its total size.
-- Skip the AR(1) correction on both datasets, since it spends an extra parameter and makes the model harder to explain. ::no No. The correction costs an extra parameter, but you cannot always skip it. The 3-visit comparison showed that a handful of visits per subject rarely carries enough signal for the correction to move the answer. The 12-visit comparison showed that many repeated visits per subject, as in the 20-visit study, carry enough signal for the same correlation to matter. There is no single default: check for the correction when subjects carry many repeated measurements, and feel safe skipping it when they only have a few.
+::fill-blank {"gate":true, "prompt":"To model day-to-day correlation separately inside each garden bed, write correlation = corAR1(form = ~ ___ | ___).", "blanks":["day","bed"], "bank":["day","bed","moisture","1"], "ok":"Exactly right. The time column (day) sits left of the bar, and the grouping unit (bed) sits right of the bar.", "no":"Put the time-order column before the vertical bar and the grouping ID after it, just like reading time within unit."}
+::hint Read the formula ~ time | id aloud: time goes on the left, group ID goes on the right.
+::hint Avoid putting 1 on the left if rows could ever be shuffled; name the explicit time column instead.
+
+=== step === concept
+## Compare Standard Errors and Intervals
+
+Now let's print the 95% confidence intervals for `fit_ar1` with `intervals(fit_ar1)` and compare the two models side by side.
+
+```r
+# Extract 95% confidence intervals for the slope and Phi
+library(nlme); set.seed(17)
+b0 <- rnorm(16, 0, 2.0); moisture <- numeric(224)
+for (i in 1:16) {
+  e <- numeric(14); e[1] <- rnorm(1, 0, 3.0)
+  for (d in 2:14) e[d] <- 0.72 * e[d - 1] + rnorm(1, 0, 3.0 * sqrt(1 - 0.72^2))
+  moisture[((i - 1) * 14 + 1):(i * 14)] <- round(48 - 0.16 * (1:14) + b0[i] + e, 1)
+}
+beds <- data.frame(bed = factor(rep(paste0("B", 1:16), each = 14)), day = rep(1:14, 16), moisture)
+fit_ar1 <- lme(moisture ~ day, random = ~ 1 | bed, correlation = corAR1(form = ~ day | bed), data = beds)
+iv <- intervals(fit_ar1)
+round(iv$fixed, 3)
+#>              lower   est.  upper
+#> (Intercept) 46.328 48.160 49.992
+#> day         -0.299 -0.123  0.052
+#> attr(,"label")
+#> [1] "Fixed effects:"
+round(iv$corStruct, 3)
+#>     lower  est. upper
+#> Phi 0.582 0.749 0.855
+#> attr(,"label")
+#> [1] "Correlation structure:"
+```
+
+| Quantity for `day` | Random intercept only | Random intercept + AR(1) |
+|---|---|---|
+| Slope estimate | `-0.121` | `-0.123` |
+| Standard error | `0.046` | `0.089` (1.93x wider) |
+| p-value | `0.0089` | `0.1665` |
+| 95% confidence interval | `[-0.212, -0.031]` | `[-0.299, 0.052]` |
+
+The estimated drying slope barely budged (`-0.121` vs `-0.123`). What changed is honesty about uncertainty: the standard error nearly doubled, the 95% interval now crosses zero, and the earlier confident p-value (`0.0089`) turns into `0.1665`. Meanwhile, the 95% interval for `Phi` (`0.582` to `0.855`) cleanly captures the true `0.72` carryover.
+
+=== step === concept
+## Verify Leftover Correlation Is Gone
+
+After adding `corAR1()`, watch out for a common `nlme` surprise. Calling `ACF(fit_ar1)` checks plain Pearson residuals, which still reflect the fitted `0.749` carryover instead of dividing it out, so lag 1 (`0.737`) looks even larger than `fit_ri`'s `0.596`.
+
+Pass `resType = "normalized"` to inspect the **normalized residuals**, which remove the fitted correlation structure first so you can see what is left over.
+
+```r
+# Compare default Pearson ACF vs normalized ACF after fitting AR(1)
+library(nlme); set.seed(17)
+b0 <- rnorm(16, 0, 2.0); moisture <- numeric(224)
+for (i in 1:16) {
+  e <- numeric(14); e[1] <- rnorm(1, 0, 3.0)
+  for (d in 2:14) e[d] <- 0.72 * e[d - 1] + rnorm(1, 0, 3.0 * sqrt(1 - 0.72^2))
+  moisture[((i - 1) * 14 + 1):(i * 14)] <- round(48 - 0.16 * (1:14) + b0[i] + e, 1)
+}
+beds <- data.frame(bed = factor(rep(paste0("B", 1:16), each = 14)), day = rep(1:14, 16), moisture)
+fit_ar1 <- lme(moisture ~ day, random = ~ 1 | bed, correlation = corAR1(form = ~ day | bed), data = beds)
+ACF(fit_ar1, maxLag = 6)
+#>   lag        ACF
+#> 1   0 1.00000000
+#> 2   1 0.73679791
+#> 3   2 0.54784558
+#> 4   3 0.37580245
+#> 5   4 0.24552541
+#> 6   5 0.12936578
+#> 7   6 0.04511295
+ACF(fit_ar1, maxLag = 6, resType = "normalized")
+#>   lag         ACF
+#> 1   0  1.00000000
+#> 2   1 -0.01909918
+#> 3   2  0.03095242
+#> 4   3 -0.05394158
+#> 5   4 -0.02080464
+#> 6   5 -0.07048171
+#> 7   6 -0.11267057
+```
+
+<img src="www/lesson-diagrams/Correlated-Residuals-Inside-a-Group/acf-before-after.svg" alt="Side-by-side residual ACF lollipop plots before and after adding corAR1. Before shows lag 1 at +0.60 and lag 2 at +0.30 well outside the 95% noise band. After normalized residuals all stay inside the band between -0.11 and +0.03" class="lesson-diagram">
+
+Once we ask for `resType = "normalized"`, lag 1 collapses from `+0.60` in `fit_ri` down to **-0.02**, and all six lags stay comfortably inside the dashed 95% noise band.
+
+=== step === quiz
+## Match Each Diagnostic Piece
+
+Connect each R tool or parameter to the exact job it performs in this workflow.
+
+::match {"gate":true, "prompt":"Match each term on the left to what it tells or does on the right.", "pairs":[["ACF(fit_ri)","Spots the leftover lag-1 spike before the fix"],["Phi = 0.749","Estimates correlation between adjacent days"],["resType = \"normalized\"","Removes fitted AR(1) correlation when checking residuals"],["corAR1(form = ~ day | bed)","Models decaying within-bed residual correlation"]],"ok":"Every piece is paired correctly.","no":"Separate diagnosis (ACF before), the correlation structure (corAR1), its estimated lag-1 parameter (Phi), and post-fit checking (normalized residuals)."}
+::hint Phi is a single number describing how strongly Day t correlates with Day t - 1.
+::hint Remember which argument removes the fitted AR(1) correlation before ACF() measures leftover spikes.
+
+=== step === concept
+## Confirm the Upgrade with anova()
+
+Finally, compare `fit_ri` and `fit_ar1` formally with `anova(fit_ri, fit_ar1)`. Under REML (restricted maximum likelihood, `lme()`'s default fitting method), comparing two models is valid as long as their fixed-effects formula stays identical (`moisture ~ day`), and here only the residual correlation structure changes.
+
+```r
+# Compare the random-intercept model against the AR(1) model with anova()
+library(nlme); set.seed(17)
+b0 <- rnorm(16, 0, 2.0); moisture <- numeric(224)
+for (i in 1:16) {
+  e <- numeric(14); e[1] <- rnorm(1, 0, 3.0)
+  for (d in 2:14) e[d] <- 0.72 * e[d - 1] + rnorm(1, 0, 3.0 * sqrt(1 - 0.72^2))
+  moisture[((i - 1) * 14 + 1):(i * 14)] <- round(48 - 0.16 * (1:14) + b0[i] + e, 1)
+}
+beds <- data.frame(bed = factor(rep(paste0("B", 1:16), each = 14)), day = rep(1:14, 16), moisture)
+fit_ri <- lme(moisture ~ day, random = ~ 1 | bed, data = beds)
+fit_ar1 <- lme(moisture ~ day, random = ~ 1 | bed, correlation = corAR1(form = ~ day | bed), data = beds)
+anova(fit_ri, fit_ar1)
+#>         Model df      AIC      BIC    logLik   Test  L.Ratio p-value
+#> fit_ri      1  4 1144.440 1158.051 -568.2200                        
+#> fit_ar1     2  5 1030.008 1047.022 -510.0042 1 vs 2 116.4317  <.0001
+```
+
+Adding just 1 extra parameter (`Phi`, moving `df` from `4` to `5`) slashes AIC (lower is better) by **114.4** points (from `1144.44` to `1030.01`). The likelihood-ratio statistic is `116.43` with `p < .0001`, confirming that the data carry overwhelming evidence of decaying day-to-day correlation inside the beds.
+
+=== step === quiz
+## Put the Autocorrelation Workflow in Order
+
+Arrange the four steps in the order you should follow when analyzing repeated measures taken closely together in time.
+
+::reorder {"gate":true, "prompt":"Drag or move the steps from first (top) to last (bottom).", "ok":"Clean workflow: fit the baseline model, diagnose leftover correlation, add corAR1 and compare with anova, then verify normalized residuals and read the honest standard errors.", "no":"Start with the random-intercept baseline and diagnose its residuals before adding corAR1(). Verify the normalized residuals only after fitting the AR(1) model."}
+- Fit a random-intercept model with lme()
+- Inspect residuals with ACF(fit_ri) to look for a lag-1 spike
+- Refit with correlation = corAR1(form = ~ time | id) and compare via anova()
+- Re-check ACF(fit_ar1, resType = "normalized") and read the updated standard errors
+::hint You need a baseline fit before you can inspect residuals or run anova().
+::hint Normalized residuals only exist after fitting the AR(1) correlation structure.
 
 === step === tryit
-## Your turn: add the correction yourself
+## Try It: Add AR(1) to Greenhouse Trays
 
-`full` still holds all 20 patients' 12 weekly readings. Add the AR(1) correlation structure to this plain `lme()` call the same way as before, then compare the week slope's standard error to the 0.058 a plain fit gives.
+A grower logged morning humidity (%) across 12 greenhouse trays for 12 consecutive days (`trays`, columns `tray`, `day`, `humidity`). The starter code already fits `g1`, a random-intercept model where `ACF(g1, maxLag = 5)` shows a lag-1 spike of `0.37` and `day` has `SE = 0.055` (`p = 0.0028`).
+
+Fill in the two `____` blanks so `g2` models day-to-day AR(1) correlation inside each tray (using `day` as the explicit time covariate inside `corAR1()`), and `ACF()` checks the **normalized** residuals of `g2`.
 
 ```r
-# Add the AR(1) correction to this model, then compare its standard error
-m_lme_corrected <- lme(bp ~ week, random = ~1 | patient, data = full,
-                        ____)
-
-round(summary(m_lme_corrected)$tTable["week", c("Value", "Std.Error")], 3)
+# Fit g2 with AR(1) inside each tray and check normalized residuals
+library(nlme); set.seed(125)
+b0 <- rnorm(12, 0, 2.0); humidity <- numeric(144)
+for (i in 1:12) {
+  e <- numeric(12); e[1] <- rnorm(1, 0, 2.8)
+  for (d in 2:12) e[d] <- 0.68 * e[d - 1] + rnorm(1, 0, 2.8 * sqrt(1 - 0.68^2))
+  humidity[((i - 1) * 12 + 1):(i * 12)] <- round(66 - 0.22 * (1:12) + b0[i] + e, 1)
+}
+trays <- data.frame(tray = factor(rep(paste0("T", 1:12), each = 12)), day = rep(1:12, 12), humidity)
+g1 <- lme(humidity ~ day, random = ~ 1 | tray, data = trays)
+g2 <- lme(humidity ~ day, random = ~ 1 | tray, correlation = ____, data = trays)
+ACF(g2, maxLag = 5, resType = ____)
+anova(g1, g2)
+round(summary(g2)$tTable["day", ], 4)
+round(coef(g2$modelStruct$corStruct, unconstrained = FALSE), 3)
 ```
-::check {"regex": "corAR1[(]form *= *~week *[|] *patient[)]", "gate": true, "difficulty": "beginner", "ok": "Right. The standard error should now be about 0.092, close to 0.058 times 1.57, the ratio you computed from the two full-trial fits.", "no": "The correlation argument goes inside the same lme() call, right after data: correlation = corAR1(form = ~week | patient)."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*g2[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*g2[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*g2[ \\t]*(?:<-|=)[ \\t]*(?:nlme::)?lme[ \\t]*[(]\\s*(?!(?:[^();]|[(][^();]*[)])*\\b(fixed|random|data|correlation|method|na\\.action|control|weights)\\s*=(?:[^();]|[(][^();]*[)])*,\\s*\\1\\s*=)(?:(?:(?:fixed\\s*=\\s*)?humidity\\s*~\\s*day|(?:random\\s*=\\s*)?~\\s*1\\s*\\|\\s*tray|(?:data\\s*=\\s*)?trays|(?:method|na\\.action|control|weights)\\s*=\\s*(?:(?:\"(?:REML|ML)\"|'(?:REML|ML)')|[A-Za-z.][\\w.]*(?:[(][^();]*[)])?))\\s*,\\s*)*correlation\\s*=\\s*(?:nlme::)?corAR1[ \\t]*[(]\\s*(?![^();]*\\b(value|form|fixed)\\s*=[^();]*,\\s*\\2\\s*=)(?:(?:value\\s*=\\s*)?-?(?:0(?:\\.\\d+)?|\\.\\d+)\\s*,\\s*)?(?:form\\s*=\\s*)?~\\s*day\\s*\\|\\s*tray(?:\\s*,\\s*(?:value\\s*=\\s*-?(?:0(?:\\.\\d+)?|\\.\\d+)|fixed\\s*=\\s*(?:FALSE|F)))*\\s*[)](?:\\s*,\\s*(?:(?:fixed\\s*=\\s*)?humidity\\s*~\\s*day|(?:random\\s*=\\s*)?~\\s*1\\s*\\|\\s*tray|(?:data\\s*=\\s*)?trays|(?:method|na\\.action|control|weights)\\s*=\\s*(?:(?:\"(?:REML|ML)\"|'(?:REML|ML)')|[A-Za-z.][\\w.]*(?:[(][^();]*[)])?)))*\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*g2[ \\t]*(?:<-|=)[ \\t]*(?:nlme::)?lme[ \\t]*[(](?:[^();]|[(][^();]*[)])*humidity\\s*~\\s*day(?:[^();]|[(][^();]*[)])*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*g2[ \\t]*(?:<-|=)[ \\t]*(?:nlme::)?lme[ \\t]*[(](?:[^();]|[(][^();]*[)])*~\\s*1\\s*\\|\\s*tray(?:[^();]|[(][^();]*[)])*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*g2[ \\t]*(?:<-|=)[ \\t]*(?:nlme::)?lme[ \\t]*[(](?:[^();]|[(][^();]*[)])*data\\s*=\\s*trays(?:[^();]|[(][^();]*[)])*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:base::)?print[ \\t]*[(]\\s*(?:nlme::)?ACF[ \\t]*[(]\\s*(?![^();]*\\b(maxLag|resType|alpha)\\s*=[^();]*,\\s*\\3\\s*=)g2\\s*,\\s*(?:(?:maxLag\\s*=\\s*)?[1-9]\\d*L?\\s*,\\s*)?(?:resType\\s*=\\s*)?(?:\"normalized\"|'normalized')(?:\\s*,\\s*(?:maxLag\\s*=\\s*[1-9]\\d*L?|alpha\\s*=\\s*-?(?:0(?:\\.\\d+)?|\\.\\d+)))*\\s*[)]\\s*[)]|(?:graphics::)?plot[ \\t]*[(]\\s*(?:nlme::)?ACF[ \\t]*[(]\\s*(?![^();]*\\b(maxLag|resType|alpha)\\s*=[^();]*,\\s*\\4\\s*=)g2\\s*,\\s*(?:(?:maxLag\\s*=\\s*)?[1-9]\\d*L?\\s*,\\s*)?(?:resType\\s*=\\s*)?(?:\"normalized\"|'normalized')(?:\\s*,\\s*(?:maxLag\\s*=\\s*[1-9]\\d*L?|alpha\\s*=\\s*-?(?:0(?:\\.\\d+)?|\\.\\d+)))*\\s*[)](?:\\s*,\\s*alpha\\s*=\\s*(?:0(?:\\.\\d+)?|\\.\\d+|1(?:\\.0+)?))?\\s*[)]|(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)[ \\t]*)?(?:nlme::)?ACF[ \\t]*[(]\\s*(?![^();]*\\b(maxLag|resType|alpha)\\s*=[^();]*,\\s*\\5\\s*=)g2\\s*,\\s*(?:(?:maxLag\\s*=\\s*)?[1-9]\\d*L?\\s*,\\s*)?(?:resType\\s*=\\s*)?(?:\"normalized\"|'normalized')(?:\\s*,\\s*(?:maxLag\\s*=\\s*[1-9]\\d*L?|alpha\\s*=\\s*-?(?:0(?:\\.\\d+)?|\\.\\d+)))*\\s*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work! Phi is estimated at 0.585, the standard error for day widens from 0.055 to 0.090, anova improves AIC by 32.5 points (p below 0.0001), and the normalized lag-1 ACF drops inside the noise band.", "no":"Check both blanks: pass corAR1(form = ~ day | tray) with time on the left and group on the right, and pass the quoted string \"normalized\" to resType inside ACF(g2, ...)."}
+::hint For the first blank, pass the AR(1) constructor with form = ~ day | tray.
+::hint For the second blank, pass the string "normalized" (including quotes) so ACF() removes the fitted AR(1) correlation.
 ::solution
 ```r
-# Add the AR(1) correction to this model, then compare its standard error
-m_lme_corrected <- lme(bp ~ week, random = ~1 | patient, data = full,
-                        correlation = corAR1(form = ~week | patient))
-
-round(summary(m_lme_corrected)$tTable["week", c("Value", "Std.Error")], 3)
-#>     Value Std.Error 
-#>    -1.210     0.092 
+# Fit g2 with AR(1) inside each tray and check normalized residuals
+library(nlme); set.seed(125)
+b0 <- rnorm(12, 0, 2.0); humidity <- numeric(144)
+for (i in 1:12) {
+  e <- numeric(12); e[1] <- rnorm(1, 0, 2.8)
+  for (d in 2:12) e[d] <- 0.68 * e[d - 1] + rnorm(1, 0, 2.8 * sqrt(1 - 0.68^2))
+  humidity[((i - 1) * 12 + 1):(i * 12)] <- round(66 - 0.22 * (1:12) + b0[i] + e, 1)
+}
+trays <- data.frame(tray = factor(rep(paste0("T", 1:12), each = 12)), day = rep(1:12, 12), humidity)
+g1 <- lme(humidity ~ day, random = ~ 1 | tray, data = trays)
+g2 <- lme(humidity ~ day, random = ~ 1 | tray, correlation = corAR1(form = ~ day | tray), data = trays)
+ACF(g2, maxLag = 5, resType = "normalized")
+anova(g1, g2)
+round(summary(g2)$tTable["day", ], 4)
+round(coef(g2$modelStruct$corStruct, unconstrained = FALSE), 3)
 ```
 
 === step === concept
 ## References
+::prose-only the sources are text, not a visual
 
-::prose-only a list of citations carries no visualizable concept
-
-- [Mixed-Effects Models in S and S-PLUS](https://doi.org/10.1007/b98882) - Pinheiro, J.C. and Bates, D.M. (2000), Springer. The book behind nlme's lme() and its correlation structures, including corAR1(), fitted in this lesson.
-- [Fitting Linear Mixed-Effects Models Using lme4](https://doi.org/10.18637/jss.v067.i01) - Bates, D., Machler, M., Bolker, B. and Walker, S. (2015), Journal of Statistical Software, 67(1). The paper behind lmer(), fitted first in this lesson before the correction is added.
-- Diggle, P.J., Heagerty, P., Liang, K.Y. and Zeger, S.L. (2002). Analysis of Longitudinal Data, 2nd edition. Oxford University Press. Covers serial correlation among repeated measurements on the same subject, the exact pattern this lesson corrects for.
-- [Random-effects models for longitudinal data](https://doi.org/10.2307/2529876) - Laird, N.M. and Ware, J.H. (1982), Biometrics, 38(4), 963-974. A founding paper on mixed models for repeated measures, the setting this lesson's correction extends.
-- [Linear Mixed Models for Longitudinal Data](https://doi.org/10.1007/b98969) - Verbeke, G. and Molenberghs, G. (2000), Springer. A full treatment of residual covariance structures for mixed models, including the autoregressive structure fitted in this lesson.
+- Pinheiro, J., & Bates, D. (2000). *Mixed-Effects Models in S and S-PLUS*. Springer (package home: [CRAN nlme](https://cran.r-project.org/web/packages/nlme/index.html)).
+- R `nlme` manual: [corAR1() specification](https://stat.ethz.ch/R-manual/R-devel/library/nlme/html/corAR1.html).
+- R `nlme` manual: [ACF.lme() residual diagnostics](https://stat.ethz.ch/R-manual/R-devel/library/nlme/html/ACF.lme.html).
+- R `nlme` manual: [lme() model fitting](https://stat.ethz.ch/R-manual/R-devel/library/nlme/html/lme.html).
 
 === step === complete
-## What the autoregressive correction changed, and what it did not
+## Autocorrelation Modeled
 
-You started with twenty patients, twelve weekly readings each, and a random intercept that does one job: telling one patient's line apart from another's.
-
-That random intercept left a real signal behind: a mean lag-1 residual correlation of 0.314 across all 20 patients, far from the zero a plain mixed model assumes. You then fitted an AR(1) correction with corAR1(), which estimated phi at 0.554, close to the 0.6 used to build the data. The correction earned its place: AIC dropped from 1302.1 to 1248.2, and the likelihood-ratio test leaves little room for doubt.
-
-The week slope barely moved, from -1.211 to -1.210. Its standard error became honest, rising from 0.058 to 0.092, 1.57 times larger, because 12 correlated weekly readings never carried as much information as 12 independent ones.
-
-With only 3 visits per patient, the case for the correction weakened. AIC barely moved, the likelihood-ratio test did not clear its usual bar, and the standard-error ratio shrank to 1.22. So let the number of repeated measurements per subject guide you, not whether a model has a time variable in it: check for this correction with many repeated visits per subject, and feel safe skipping it with only a few.
-
-Next, you will work out what to do when a mixed model like this one refuses to converge.
+You can now spot when a random-intercept model leaves decaying serial autocorrelation behind, diagnose it with `ACF()`, and fix it using `correlation = corAR1(form = ~ time | id)` inside `nlme::lme()`. You also saw why reading `Phi`, comparing fits with `anova()`, and checking `ACF(..., resType = "normalized")` restores honest standard errors before trusting a p-value.
