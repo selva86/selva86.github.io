@@ -1,352 +1,500 @@
 ---
 title: "Causal Inference from Data Lesson 8: Mediation and Sensitivity Analysis"
-catalog_blurb: "How strong a hidden confounder must be to erase a mediated effect."
-description: "A win-back email's effect on spend splits into direct and indirect paths, then a check prices how strong a hidden confounder must be to erase the indirect one."
-keywords: "mediation analysis, direct effect, indirect effect, mediator, confounder, sensitivity analysis, unmeasured confounding, causal inference, regression, R"
+description: "Split a total treatment effect into direct and indirect pathways with a base-R bootstrap interval, then measure hidden-confounder tipping points."
+catalog_blurb: "Split direct and indirect effects, then measure hidden-confounder tipping points."
 post_type: "LESSON"
 curriculum_id: "4.130.8"
 webr: true
-mathjax: false
+mathjax: true
 lesson_access: "pro"
 course_id: "res-causal"
 course_title: "Causal Inference from Data"
 course_lesson: "8"
 course_total: "8"
 course_landing: "Causal-Inference-from-Data-Course.html"
-course_next: ""
 course_prev: "Regression-Discontinuity-and-Synthetic-Control"
+course_next: ""
+target_minutes: "13"
 ---
 
 === step === cover
 ## Mediation and Sensitivity Analysis
+<img src="www/lesson-scenes/Mediation-and-How-Wrong-You-Can-Afford-to-Be.webp" alt="A forked running track splits from a starting line into a level emerald direct lane and a dipping tan detour lane through an amber cone pulled downward by a hanging charcoal weight before rejoining at a flat stopwatch dial." class="lesson-scene-img">
 
-Today let's understand mediation: what it means to split an effect into the part that runs straight through and the part that runs by a detour, and just as important, how to tell when that split can no longer be trusted.
+You coach 300 novice 5K runners in a 6-week trial. Half are randomly assigned to paced Saturday group runs, while half train solo. At the finish line, group runners shaved about 51 seconds more off their 5K time on average.
 
-Brightleaf, an online retailer, sends a win-back email to 200 customers and sends nothing to another 200. For each of the 400, Brightleaf records two things: whether that customer opened the Brightleaf app within a week, and how much they spent over the next month.
+Before funding more live coaches, you notice group runners also logged extra weekly miles. If extra mileage drove the whole win, a low-cost reminder app could replace Saturday coaches. If live pacing itself did the work, you need coaches on the track.
 
-Here are eight of those 400 customers.
+There is one catch: you never measured each runner's natural energy or recovery, which could raise both weekly miles and 5K speed at once.
 
-::widget styled-table {"cols": ["customer","email","opened_app","spend_30d"], "rows": [["A","no","no",50],["B","no","no",50],["C","no","yes",68],["D","no","yes",68],["E","yes","yes",72],["F","yes","yes",72],["G","yes","no",54],["H","yes","yes",72]], "formats": {"spend_30d": "dollar"}, "title": "Eight of the 400 Brightleaf customers", "note": "Opening the app and getting the email both line up with higher spend. Which one is actually doing the work?"}
-
-Look at customers E, F and H against customer G. All four got the email, but three of them opened the app and spent $72, while G did not open the app and spent only $54.
-
-So some of the email's effect on spend looks like it runs through the app, not straight from the email itself.
-
-That is the question this lesson answers. Did the email change spend on its own, or did it only change spend by getting people to open the app? And once you have split the answer into those two pieces, how wrong can that split afford to be before it stops meaning anything?
+How do you split a total effect into its direct and indirect parts, and measure how much unseen influence it takes to erase the claim?
 
 === step === concept
-## A total effect, split into two paths
+## Start With One Tiny Split
+::prose-only a short four-number example before any diagram or model
 
-Brightleaf's email can reach a customer's spend in two different ways.
+Picture one runner who switches from solo training to the paced Saturday group. Suppose that switch adds **3 extra miles** per week, and each extra mile shaves **6 seconds** off a 5K time. Meanwhile, live pacing itself shaves **32 seconds** directly.
 
-The first is direct. The email itself, its subject line, its discount code, whatever is in it, can change what a customer spends, with nothing to do with the app at all.
+Multiply the detour through weekly miles first: 3 times 6 equals **18 seconds**. Add the direct shortcut of 32 seconds, and the runner improves by **50 seconds** overall.
 
-The second runs through a detour. The email can get a customer to open the app, and opening the app can itself raise spend. The email's effect on spend, in that case, only exists because the email first changed something else, app-opening, which then changed spend.
-
-Statisticians give that in-between variable a name. A **mediator** is a variable that the treatment changes, and which itself goes on to change the outcome. Here, opening the app is the mediator: the email changes whether a customer opens the app, and opening the app changes how much they spend.
-
-That gives three quantities, and mediation analysis is mostly about keeping these three straight.
-
-- The **total effect** is email's full effect on spend, both paths combined, direct and through the app together.
-- The **direct effect** is the part of that total that skips the app entirely, the email acting straight on spend.
-- The **indirect effect** is the part that only exists because the email changed app-opening first, which then changed spend.
-
-And the relationship between them is just addition: the total effect equals the direct effect plus the indirect effect. Nothing about that is an assumption yet, it is just how the two paths add up to the whole. The real assumptions come later in this lesson, once a number is attached to each of the three.
+Those three pieces have standard names. The **total effect** (`c` = 50) splits into the **direct effect** (`c'` = 32) and the **indirect effect** (`a * b` = 18), where `a = 3` tracks how treatment moves the middle variable and `b = 6` tracks how that middle variable moves the outcome.
 
 === step === concept
-## Estimating the direct and indirect effect by hand
+## Two Roads From Group Runs to 5K Speed
+<img src="www/lesson-diagrams/Mediation-and-How-Wrong-You-Can-Afford-to-Be/mediation-dag.svg" alt="Causal diagram showing randomized group runs X pointing directly to 5K gain Y with direct effect c prime equals 32 seconds, and indirectly through weekly miles M with a equals 3 miles and b equals 6 seconds per mile (a times b equals 18 seconds, total c equals 50 seconds), while an unmeasured dashed node U for energy points into both M and Y." class="lesson-diagram">
 
-Now let's put real numbers on all three effects, using Brightleaf's actual 400 customers.
+The middle variable, weekly miles (`M`), is called a **mediator** because it carries part of the treatment's push from group runs (`X`) to 5K improvement (`Y`). In a linear model, the two roads add up exactly: `c = c' + a * b`.
 
-The code below builds that dataset. 200 customers get no email, 200 get the win-back email. Each customer's chance of opening the app rises with the email, and each customer's spend rises with both the email and with opening the app.
+Look at the labels on the arrows: `a = 3` extra miles, `b = 6` seconds per mile, and direct effect `c' = 32` seconds match our four-number example before we estimate those arrows from data.
 
-```r
-# Simulate Brightleaf's 400 customers and fit the three regressions mediation needs
-set.seed(26)
-n <- 400
-email <- rep(0:1, each = 200)                      # 200 customers get nothing, 200 get the win-back email
-opened_app <- rbinom(n, 1, 0.35 + 0.20 * email)     # the mediator: did they open the app within a week
-spend_30d <- 50 + 4 * email + 18 * opened_app       # the outcome: dollars spent over the next month
-
-fit_mediator <- lm(opened_app ~ email)               # a: email's effect on opening the app
-fit_outcome  <- lm(spend_30d ~ email + opened_app)   # b and c': app's effect on spend, email's direct effect
-fit_total    <- lm(spend_30d ~ email)                # c: email's total effect on spend, ignoring the app
-
-a <- unname(coef(fit_mediator)["email"])
-b <- unname(coef(fit_outcome)["opened_app"])
-c_direct <- unname(coef(fit_outcome)["email"])
-c_total  <- unname(coef(fit_total)["email"])
-
-round(c(a = a, b = b, direct_effect = c_direct, total_effect = c_total,
-        indirect_as_product = a * b, indirect_as_difference = c_total - c_direct), 2)
-#>                      a                      b          direct_effect 
-#>                    0.2                   18.0                    4.0 
-#>           total_effect    indirect_as_product indirect_as_difference 
-#>                    7.6                    3.6                    3.6 
-```
-
-Three fits, each answering one question.
-
-`fit_mediator` regresses opened_app on email alone. Its coefficient, `a`, is 0.20: getting the email raises the chance of opening the app by 20 percentage points.
-
-`fit_outcome` regresses spend_30d on both email and opened_app together. Its two coefficients are `b`, 18, the app's effect on spend holding email fixed, and `c_direct`, 4.00, email's effect on spend holding the app fixed. That 4.00 is the direct effect: what email does to spend with the app's own contribution subtracted out.
-
-`fit_total` regresses spend_30d on email alone, with no mention of the app. Its coefficient, `c_total`, 7.6, is the total effect, direct and indirect lumped together, exactly what a naive analysis would report if it never thought to ask about the app.
-
-Now here is the part worth sitting with. There are two completely different ways to arrive at the indirect effect, and they land on the same number.
-
-The first is the **product method**: multiply `a` by `b`, 0.20 times 18, 3.60. That reads as "the email moves app-opening by 0.20, and each point of app-opening is worth $18, so the chain is worth $3.60."
-
-The second is the **difference method**: subtract the direct effect from the total effect, 7.6 minus 4.00, 3.60. That reads as "whatever part of the total effect the direct effect does not already explain must be the part running through the app."
-
-Both give 3.60. That agreement is not a coincidence of this dataset, it is how the algebra of a linear model has to work out, and it is the standard check that a mediation analysis was set up correctly: if the product method and the difference method disagree, something in the three fits is wrong.
-
-So Brightleaf's email raises spend by $7.60 in total. $4.00 of that is the email acting on its own. The other $3.60 only exists because the email got more people into the app.
-
-=== step === widget
-## Telling a mediator from a confounder
-
-Before trusting that split, it helps to see why a mediator is not the only way a third variable can sit in a causal story, and why the other ways change what you are supposed to do with it.
-
-The widget below draws three nodes, X, Y and Z, and lets you switch the arrows between them into three patterns.
-
-::widget causal-dag {}
-
-Map it onto Brightleaf: X is email, Y is spend, and Z is whichever role you pick for the third variable.
-
-- **Mediator** is app-opening, the variable from this lesson. Email causes app-opening, app-opening causes spend. Control for it and the indirect effect, the $3.60 you just computed, vanishes, because you have blocked the very path that produced it.
-- **Confounder** stands for a trait a company might use to decide who gets an email in the first place, something like a customer's baseline spending habit, if Brightleaf had emailed only customers who already looked like bigger spenders instead of flipping a coin. A trait like that would drive both who gets the email and how much they spend, and leaving it out would bias the estimate of email's effect. Control for it and the bias goes away.
-- **Collider** stands for something like a support-ticket flag, a variable that email and spend might both push on independently, with no causal arrow between email and spend running through it. Control for a collider and you invent a connection between email and spend that is not really there.
-
-Three variables, three completely different instructions: control for a confounder, never for a collider, and for a mediator, controlling for it is how you get the direct effect instead of the total effect. Brightleaf's app-opening sits in the third category. The question this lesson still has to answer is whether anything else, a confounder sitting unmeasured between app-opening and spend, is quietly doing damage to the split you just computed.
-
-=== step === widget
-## Watching the mediator path open and close
-
-The next widget makes the mediator path itself something you can turn on and off, and watch a real estimate move as you do it.
-
-::widget dag-editor {"scenario": "confounding"}
-
-This scenario's diagram carries a treatment node, an adherence node, and an outcome node, plus a baseline-severity node that stays switched on throughout as a confounder of treatment and outcome. That backdrop confounding is this widget's own generic scenario, not a claim about Brightleaf, whose email really was randomized. What matters for this step is the mediator path: map adherence to app-opening and outcome to spend, and watch what that path does to the number on screen.
-
-By default the adherence path is off, so the diagram only shows the confounding story. Click the ghosted arrow from treatment to adherence, then the one from adherence to outcome, to switch the mediator path on. Watch "what the model reports" climb as you do: with that path open and nothing adjusted for, the plotted number is the total effect, direct and indirect added together, the same shape as the $7.60 you computed by hand.
-
-Now click the adherence node itself to adjust for it. The plotted estimate drops back down, because adjusting for a mediator blocks the very path running through it, leaving only the direct effect, the same shape as the $4.00 from before.
-
-That is the identical up-and-down you already saw in Brightleaf's own numbers, total above direct, mediator path open above mediator path closed. The widget's own units are standardized, not Brightleaf's dollars, so do not expect its numbers to equal 7.6 or 4.0. What carries over is the direction: opening the mediator path adds to the estimate, and adjusting for the mediator takes it back out.
+Notice the dashed box `U` at the top right for unmeasured energy. Even when `X` is randomly assigned, `M` is not, so we will return shortly to how `U` threatens the `M -> Y` arrow.
 
 === step === quiz
-## Quick check: reading the direct and indirect effect
-
-In the widget above, you turn on the adherence path (treatment to adherence to outcome) and leave everything unadjusted. Then you click the adherence node to adjust for it. What happens to the plotted estimate, and why?
-
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- It drops, because adjusting for the mediator blocks the treatment-to-adherence-to-outcome path, leaving only the direct effect of treatment on the outcome. ::ok Right. With the mediator path open, the unadjusted estimate is the total effect, direct and indirect together. Adjusting for the mediator closes that path, so what is left on screen is the direct effect, the part that skips the mediator entirely.
-- It rises, because adjusting for a mediator opens a new path between treatment and outcome. ::no
-- Nothing changes, because the adherence node is a confounder here, and confounders cannot be adjusted for. ::no
-- It drops because the adherence node is a collider, and adjusting for a collider blocks the path it sits on. ::no Not quite. Adjusting for a mediator CLOSES the path running through it, so the plotted estimate drops to just the direct effect, the part of treatment's effect on the outcome that skips the mediator. The total effect is what you see before you adjust for anything; the direct effect is what is left after you block the mediator path by adjusting for it.
+## Quick Check: Indirect vs Direct
+::fill-blank {"gate":true, "prompt":"In mediation, the treatment shifts the ___ by slope a, and that middle variable shifts the outcome by slope b, giving an ___ effect of a times b.", "blanks":["mediator","indirect"], "bank":["mediator","indirect","direct","confounder"], "ok":"Right. The mediator sits on the path between treatment and outcome, and multiplying a by b gives the indirect effect flowing through it.", "no":"Look at the middle variable between X and Y, then recall the name for the pathway that travels through that variable rather than straight from X to Y."}
+::hint The first blank names the variable M that sits between treatment X and outcome Y.
+::hint The second blank names the routed effect (a times b), the opposite of the direct shortcut c'.
 
 === step === concept
-## Why randomizing the email doesn't rule out a hidden confounder
+## Meet the 300-Runner Trial in R
 
-Brightleaf's email was handed out by a coin flip, 200 customers to the email and 200 to nothing. That is why `a`, email's effect on opening the app, can be trusted: nothing else about a customer decided whether they got the email.
-
-But opening the app was never randomized by anyone. Each customer decided that for themselves. And whatever drove that decision could also, on its own, drive how much they spend, with nothing to do with email at all.
-
-Call that hidden trait `U`, how engaged a customer already was with Brightleaf before the win-back email was ever sent. A more engaged customer opens the app more, email or no email.
-
-Now suppose that same engagement, apart from anything the app does, also changes how much the customer spends over the next month. If so, `b`, the coefficient that is supposed to be the app's own effect on spend, is no longer purely the app's effect. Part of it is `U` leaking through, because `fit_outcome` never saw `U` and has no way to tell U's pull apart from the app's.
-
-This is the same kind of problem as leaving a variable out of a regression when that variable is correlated with something the regression did include, except here the missing piece sits between the mediator and the outcome, not between the treatment and the outcome. That is exactly why randomizing the email can never fix it. Randomizing email only guarantees that email itself is unrelated to anything else. It makes no promise at all about what drives app-opening.
-
-The assumption mediation needs, and that randomizing the email never supplies, has a name: **no unmeasured confounding of the mediator and the outcome**. It says there is nothing out there, measured or not, that affects both whether a customer opens the app and how much they spend, apart from the app's own effect. Brightleaf's design cannot test that assumption, because `U` is, by definition, not in the data.
-
-Here is what that assumption's failure actually does to the numbers. The code below adds `U` to the simulation at a stated strength, independent of email by construction, and then fits the exact same two models as before, `opened_app ~ email` and `spend_30d ~ email + opened_app`, without ever showing those models `U`.
+Next we build the 300-runner dataset inline so every block runs on its own. `rep(c(0, 1), each = n / 2)` creates 150 solo runners (`0`) and 150 group runners (`1`), `rnorm()` adds realistic runner-to-runner spread, and `tapply()` computes group averages for each arm.
 
 ```r
-# Add a hidden variable U that drives both app-opening and spend, then fit the model as if U were invisible
+# Build the 300-runner trial dataset and compare group averages
 set.seed(31)
-n <- 400
-email <- rep(0:1, each = 200)
-U <- rnorm(n)                                               # the hidden trait: unrelated to email by construction
-p_open <- pmin(pmax(0.35 + 0.20 * email + 0.10 * U, 0.02), 0.98)
-opened_app <- rbinom(n, 1, p_open)
-spend_30d <- 50 + 4 * email + 18 * opened_app - 20 * U
+n <- 300
+group <- rep(c(0, 1), each = n / 2)
+miles <- round(12 + 3.5 * group + rnorm(n, 0, 2.1), 1)
+gain_sec <- round(6 + 34 * group + 5.8 * miles + rnorm(n, 0, 30), 1)
+runners <- data.frame(group = group, miles = miles, gain_sec = gain_sec)
 
-fit_mediator <- lm(opened_app ~ email)               # fit WITHOUT U, exactly like before
-fit_outcome  <- lm(spend_30d ~ email + opened_app)   # fit WITHOUT U, exactly like before
-
-a_hat <- unname(coef(fit_mediator)["email"])
-b_hat <- unname(coef(fit_outcome)["opened_app"])
-
-round(c(true_indirect = 0.20 * 18, naive_estimate = a_hat * b_hat), 2)
-#>  true_indirect naive_estimate 
-#>           3.60           1.05 
+runners[c(1, 2, 151, 152), ]
+round(tapply(runners$gain_sec, runners$group, mean), 2)
+round(tapply(runners$miles, runners$group, mean), 2)
+#>     group miles gain_sec
+#> 1       0  12.1     83.5
+#> 2       0  11.6    100.3
+#> 151     1  12.9    153.3
+#> 152     1  13.8     82.2
+#>      0      1
+#>  79.67 130.25
+#>     0     1
+#> 12.08 15.44
 ```
 
-The true indirect effect is still 3.60, because the equations that generated this data still multiply a 0.20 effect on app-opening by an $18 effect on spend. `U` rides along beside those two numbers, it does not change them.
-
-But the fit above never gets to see `U`. All it has is email and opened_app, and from that alone, it estimates the indirect effect at about 1.05, less than a third of the true $3.60.
-
-Look at where the damage lands. `a_hat` barely moves, 0.175 against a true 0.20, because email really is independent of `U`. `b_hat` is where the problem shows up: it drops from a true 18 all the way to about 6.03, because once `U` is left out of the fit, some of U's own pull on spend gets mistaken for the app's pull on spend.
-
-Email stayed perfectly randomized. The mediator never was.
+The slice prints two solo runners (rows 1 and 2) and two group runners (rows 151 and 152), showing weekly `miles` and `gain_sec` (seconds shaved off a 5K time). Average 5K gain jumps from `79.67` seconds solo to `130.25` seconds in the group arm, a `50.58`-second total lead. Weekly mileage jumps from `12.08` to `15.44` miles, a `3.36`-mile lead.
 
 === step === concept
-## How strong a hidden confounder would have to be
+## Three OLS Fits Give Every Path
 
-You do not know whether a confounder like `U` actually exists at Brightleaf, and the data cannot tell you. What you can ask instead is a different, answerable question: how strong would such a confounder have to be before it erased the $3.60 finding entirely?
-
-That is what a sensitivity analysis does. It does not claim the confounder is real. It prices the confounder's strength against the finding, so that you, or a reviewer, can judge whether a confounder that strong is plausible.
-
-The code below repeats the exact fit from the last step at a range of strengths, by multiplying `U`'s two fixed coefficients, 0.10 on app-opening and negative 20 on spend, by a strength value running from 0 up to 2.
+Ordinary least squares (`lm()`) estimates all three pieces cleanly when the relationships are linear. `fit_total` measures the overall gap `c`, `fit_m` measures path `a`, and `fit_y` holds each predictor fixed while estimating the other (`c'` holds `miles` fixed; `b` holds `group` fixed). `unname()` strips the variable label from `coef()` so the output vector reads cleanly.
 
 ```r
-# Sweep the hidden variable's strength and watch the estimated indirect effect move
-run_once <- function(strength, seed = 31) {
-  set.seed(seed)
-  n <- 400
-  email <- rep(0:1, each = 200)
-  U <- rnorm(n)
-  p_open <- pmin(pmax(0.35 + 0.20 * email + strength * 0.10 * U, 0.02), 0.98)
-  opened_app <- rbinom(n, 1, p_open)
-  spend_30d <- 50 + 4 * email + 18 * opened_app - strength * 20 * U
-  a_hat <- unname(coef(lm(opened_app ~ email))["email"])
-  b_hat <- unname(coef(lm(spend_30d ~ email + opened_app))["opened_app"])
-  round(a_hat * b_hat, 2)
-}
+# Fit total, mediator, and outcome regressions to split the effect
+set.seed(31); n <- 300; group <- rep(c(0, 1), each = n / 2)
+miles <- round(12 + 3.5 * group + rnorm(n, 0, 2.1), 1)
+gain_sec <- round(6 + 34 * group + 5.8 * miles + rnorm(n, 0, 30), 1)
+runners <- data.frame(group = group, miles = miles, gain_sec = gain_sec)
 
-strength <- seq(0, 2, by = 0.25)
-estimate <- sapply(strength, run_once)
+fit_total <- lm(gain_sec ~ group, data = runners)
+fit_m <- lm(miles ~ group, data = runners)
+fit_y <- lm(gain_sec ~ group + miles, data = runners)
 
-plot(strength, estimate, type = "b", pch = 16,
-     xlab = "confounder strength", ylab = "estimated indirect effect ($)",
-     main = "Where the estimate crosses zero")
-abline(h = 0, lty = 2, col = "firebrick")
-
-data.frame(strength, estimate)
-#>   strength estimate
-#> 1     0.00     4.32
-#> 2     0.25     3.45
-#> 3     0.50     3.34
-#> 4     0.75     1.80
-#> 5     1.00     1.05
-#> 6     1.25     0.29
-#> 7     1.50    -1.33
-#> 8     1.75    -2.51
-#> 9     2.00    -4.03
+c_tot <- unname(coef(fit_total)["group"])
+a <- unname(coef(fit_m)["group"]); c_dir <- unname(coef(fit_y)["group"])
+b <- unname(coef(fit_y)["miles"]); indirect <- a * b
+round(c(total = c_tot, direct = c_dir, a = a, b = b,
+        indirect = indirect, share_pct = 100 * indirect / c_tot), 2)
+#>     total    direct         a         b  indirect share_pct
+#>     50.58     30.59      3.36      5.95     20.00     39.53
 ```
 
-Read the strength column top to bottom. At strength 0, this is a fresh batch of 400 customers with no hidden variable doing anything at all, and even then the estimate reads 4.32, not a clean 3.60. That gap is ordinary sampling noise, the same wobble any new sample of 400 people carries, nothing to do with confounding yet. The number to watch is not any single row, it is the direction: as strength climbs, the estimate heads steadily down, and somewhere between strength 1.25 and strength 1.50 it crosses zero.
+`total` is `50.58` seconds faster overall, matching the raw group-mean gap. Group runners logged `a = 3.36` extra weekly miles, and each extra mile predicts `b = 5.95` more seconds shaved off, giving an `indirect` effect of `20.00` seconds (`39.53%` of the total). Direct coaching accounts for `30.59` seconds (`30.59 + 20.00` differs from `50.58` by `0.01` solely from rounding).
 
-Let's pin that crossing down more precisely.
-
-```r
-# Zoom in on the window where the sweep crossed zero
-strength_fine <- seq(1.25, 1.45, by = 0.05)
-estimate_fine <- sapply(strength_fine, run_once)
-data.frame(strength = strength_fine, estimate = estimate_fine)
-#>   strength estimate
-#> 1     1.25     0.29
-#> 2     1.30     0.10
-#> 3     1.35    -0.12
-#> 4     1.40    -0.59
-#> 5     1.45    -0.86
-```
-
-At strength 1.30 the estimate is still just barely positive, 0.10. At strength 1.35 it has already gone negative, to -0.12. So the indirect effect crosses zero at roughly strength 1.3 on this scale.
-
-[KEY INSIGHT]
-That strength, roughly 1.3, is the number that belongs in the report, not the $3.60 by itself. $3.60 only means what it looks like it means if a confounder that strong is implausible for a company like Brightleaf; if one that strong is easy to imagine, for instance anything that separately marks a customer as more engaged and more likely to spend, the finding is fragile instead.
-
-The sweep does not settle which of those is true. It only lets you ask the question with a number attached, instead of taking $3.60 on faith.
-
-=== step === concept
-## Beyond mediation: any unrandomized link carries the same risk
-
-Nothing about this risk is specific to mediation. It shows up anywhere an effect estimate depends on a link between two variables, and that link was not itself created by randomizing one of them.
-
-Brightleaf randomized email. That is why `a`, email's effect on app-opening, never needed a sensitivity check: randomization did the work of ruling out a hidden confounder of email and app-opening. But app-opening's link to spend was never randomized by anyone, which is exactly why that link, and only that link, is the one a hidden confounder could still be quietly distorting.
-
-The same sweep from the last step, raise a hidden variable's strength until an estimate reaches zero, and read off the strength at which that happens, applies to any estimate built on an unrandomized link, whatever method produced it. The question is always the same one: is a confounder strong enough to erase this finding plausible, or not? Mediation just happens to be the design where that unrandomized link, and the assumption riding on it, is the easiest one to point to directly.
+In everyday work, the `mediation` package automates this decomposition across many model types, though understanding the three regressions underneath keeps you honest.
 
 === step === quiz
-## Closing check: judging a mediated effect, not just computing it
+## Predict the Indirect Effect
+::slider-guess {"gate":true, "min":0, "max":25, "step":0.5, "start":18, "answer":10, "tol":0.5, "label":"A second running club finds a = 2.5 extra weekly miles and b = 4.0 seconds shaved per mile. What is the indirect effect (a * b) in seconds?", "unit":" sec", "ok":"Spot on. Multiplying 2.5 extra miles by 4.0 seconds per mile gives an indirect effect of 10.0 seconds.", "no":"Multiply the two legs along the mediated path: a (extra miles) times b (seconds shaved per extra mile)."}
+::hint Multiply a by b: 2.5 times 4.0.
+::hint Half of 4.0 is 2.0, so 2.5 times 4.0 equals 8.0 plus 2.0.
 
-Brightleaf's $3.60 indirect effect crosses zero once a hidden confounder reaches roughly strength 1.3 on the scale used in the sweep. What does that tell you?
+=== step === concept
+## Check Uncertainty With a Bootstrap CI
 
-::quiz {"correct": 3, "gate": true, "difficulty": "advanced"}
-- The effect is probably safe, because $3.60 itself is already a small number. ::no
-- Nothing is wrong, since the no-unmeasured-confounding assumption was already stated at the start of the analysis. ::no
-- Whether Brightleaf's finding should be trusted now depends on whether a confounder that strong is plausible for this company, not on the $3.60 number alone. ::ok Right. The sweep does not tell you whether such a confounder exists, only how strong one would have to be to erase the finding. A strength of 1.3 might be an everyday-sized hidden variable for a retailer, in which case $3.60 is fragile, or it might be an implausibly large one, in which case the estimate holds up. That judgment is what the sensitivity number is for.
-- The estimate is wrong, because any sensitivity number other than zero means the mediation analysis has failed. ::no Not quite. The dollar size of the indirect effect, and the fact that the no-unmeasured-confounding assumption was stated, do not by themselves say anything about how fragile the estimate is. What matters is the strength at which the sweep crosses zero, about 1.3 here, weighed against how strong a real hidden confounder could plausibly be at a company like Brightleaf. That is a judgment call about the data, not something the sweep decides automatically, and a nonzero sensitivity number is normal, not a sign the analysis failed.
+Because `a * b` multiplies two noisy slope estimates, you cannot just add their standard errors. A **bootstrap** resamples `n` rows with replacement 500 times, refits `fit_m` and `fit_y` on each draw, and tracks how much `a * b` shifts from sample to sample.
+
+Here `numeric(B)` reserves an empty vector of length 500, `seq_len(B)` loops from 1 to 500, `sample.int()` draws row indices with replacement, and `quantile()` pulls the middle 95% range.
+
+```r
+# Compute a 95% bootstrap confidence interval for the indirect effect
+set.seed(31); n <- 300; group <- rep(c(0, 1), each = n / 2)
+miles <- round(12 + 3.5 * group + rnorm(n, 0, 2.1), 1)
+gain_sec <- round(6 + 34 * group + 5.8 * miles + rnorm(n, 0, 30), 1)
+runners <- data.frame(group = group, miles = miles, gain_sec = gain_sec)
+
+B <- 500; boot_ind <- numeric(B)
+for (i in seq_len(B)) {
+  d <- runners[sample.int(n, size = n, replace = TRUE), ]
+  a_i <- coef(lm(miles ~ group, data = d))["group"]
+  b_i <- coef(lm(gain_sec ~ group + miles, data = d))["miles"]
+  boot_ind[i] <- a_i * b_i
+}
+round(c(boot_mean = mean(boot_ind), boot_sd = sd(boot_ind),
+        ci_low = unname(quantile(boot_ind, 0.025)),
+        ci_high = unname(quantile(boot_ind, 0.975))), 2)
+#> boot_mean   boot_sd    ci_low   ci_high
+#>     20.13      3.33     13.66     26.97
+```
+
+Across 500 resamples, the indirect effect averages `20.13` seconds with a standard deviation of `3.33` seconds. The 95% bootstrap interval runs from `13.66` to `26.97` seconds, clearing zero by more than 13 seconds.
+
+That interval rules out pure sampling luck, assuming our regression has no hidden confounders. In a moment, you will see why that assumption is much shakier than it looks.
 
 === step === tryit
-## Your turn: split an effect and test how fragile it is
+## Try It: Split a Walking-Group Trial
 
-Palmwood Fitness runs a small trial. 100 members, 50 get a text reminder before their trial week, 50 get nothing. For each member, Palmwood records whether they attended a class that week, the mediator, and how many minutes they exercised over the next month, the outcome.
+A clinic ran a walking-group trial (`n_c = 200`). `group` (`0` control, `1` walking group) is randomized, `k_steps` is daily steps in thousands, and `bp_drop` is systolic blood-pressure drop in mmHg.
 
-The code below builds that dataset.
+Replace both `____` blanks so `fit_mc` regresses `k_steps` on `group`, and `indirect_c` multiplies `a_c` by `b_c`.
 
 ```r
-# Palmwood Fitness: 100 members, half get a text reminder before their trial week
-set.seed(52)
-n <- 100
-remind <- rep(0:1, each = 50)
-attended <- rbinom(n, 1, 0.30 + 0.25 * remind)      # mediator: attended a class that week
-minutes <- 60 + 10 * remind + 40 * attended          # outcome: minutes exercised that month
+# Complete the mediator model and indirect effect for the walking trial
+set.seed(15)
+n_c <- 200
+group_c <- rep(c(0, 1), each = n_c / 2)
+k_steps <- round(4.0 + 1.8 * group_c + rnorm(n_c, 0, 1.1), 2)
+bp_drop <- round(2.0 + 4.5 * group_c + 2.5 * k_steps + rnorm(n_c, 0, 4.0), 1)
+clinic <- data.frame(group = group_c, k_steps = k_steps, bp_drop = bp_drop)
 
-# Your turn: fit the mediator model (attended explained by remind) and the outcome
-# model (minutes explained by remind and attended). Name them fit_mediator and
-# fit_outcome, the same two-model pattern from earlier in this lesson.
-# Two lines. Press Check when you have them.
+fit_mc <- lm(k_steps ~ ____, data = clinic)
+fit_yc <- lm(bp_drop ~ group + k_steps, data = clinic)
+a_c <- unname(coef(fit_mc)["group"])
+b_c <- unname(coef(fit_yc)["k_steps"])
+indirect_c <- ____
+round(c(a = a_c, b = b_c, indirect = indirect_c), 2)
 ```
-::check {"regex": "lm\\s*[(]\\s*attended\\s*~\\s*remind\\s*[)][\\s\\S]*lm\\s*[(]\\s*minutes\\s*~\\s*remind\\s*[+]\\s*attended\\s*[)]", "gate": true, "difficulty": "intermediate", "ok": "Right. fit_mediator gives a = 0.14, the reminder lifts the chance of attending by 14 points. fit_outcome gives b = 40 and a direct effect of 10, so the indirect effect is 0.14 times 40, 5.6, and the total effect is 10 plus 5.6, 15.6.", "no": "Fit two models, the same pattern as the Brightleaf example earlier in this lesson: attended explained by remind alone (gives a), and minutes explained by remind plus attended (gives b and the direct effect). Name them fit_mediator and fit_outcome."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(fit_mc|indirect_c)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:indirect_c[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\ba_c\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*a_c[ \\t]*(?:<-|=)(?![=])|indirect_c[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bb_c\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*b_c[ \\t]*(?:<-|=)(?![=])|a_c[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bfit_mc\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit_mc[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_mc[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?lm[ \\t]*[(][ \\t]*(?:(?:formula[ \\t]*=[ \\t]*)?k_steps[ \\t]*~[ \\t]*group[ \\t]*,[ \\t]*(?:data[ \\t]*=[ \\t]*)?clinic|(?:data[ \\t]*=[ \\t]*)?clinic[ \\t]*,[ \\t]*(?:formula[ \\t]*=[ \\t]*)?k_steps[ \\t]*~[ \\t]*group)[ \\t]*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*indirect_c[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:a_c\\s*\\*\\s*b_c|b_c\\s*\\*\\s*a_c))\\s*[)]|(?:(?:a_c\\s*\\*\\s*b_c|b_c\\s*\\*\\s*a_c)))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work. Walking groups raised daily steps by 1.56 thousand, each thousand steps predicted a 2.71 mmHg drop, and the indirect effect is 4.24 mmHg.", "no":"Check both blanks: fit_mc should predict k_steps from group inside clinic, and indirect_c should multiply a_c by b_c."}
+::hint In fit_mc, put the treatment column name (group) on the right side of the tilde.
+::hint Multiply a_c times b_c to compute indirect_c.
 ::solution
 ```r
-# Fit the mediator model and the outcome model, then split the effect
-fit_mediator <- lm(attended ~ remind)
-fit_outcome  <- lm(minutes ~ remind + attended)
+# Complete the mediator model and indirect effect for the walking trial
+set.seed(15)
+n_c <- 200
+group_c <- rep(c(0, 1), each = n_c / 2)
+k_steps <- round(4.0 + 1.8 * group_c + rnorm(n_c, 0, 1.1), 2)
+bp_drop <- round(2.0 + 4.5 * group_c + 2.5 * k_steps + rnorm(n_c, 0, 4.0), 1)
+clinic <- data.frame(group = group_c, k_steps = k_steps, bp_drop = bp_drop)
 
-a <- unname(coef(fit_mediator)["remind"])
-b <- unname(coef(fit_outcome)["attended"])
-c_direct <- unname(coef(fit_outcome)["remind"])
-
-round(c(indirect = a * b, direct = c_direct, total = c_direct + a * b), 2)
-#> indirect   direct    total 
-#>      5.6     10.0     15.6 
+fit_mc <- lm(k_steps ~ group, data = clinic)
+fit_yc <- lm(bp_drop ~ group + k_steps, data = clinic)
+a_c <- unname(coef(fit_mc)["group"])
+b_c <- unname(coef(fit_yc)["k_steps"])
+indirect_c <- a_c * b_c
+round(c(a = a_c, b = b_c, indirect = indirect_c), 2)
 ```
 
-So the reminder's total effect on minutes exercised is 15.6, split into a direct effect of 10 and an indirect effect of 5.6 running through attendance.
+=== step === concept
+## Why Randomizing X Still Leaves M Exposed
+::prose-only a focused explanation of mediator-outcome confounding
 
-Now for the fragility check. A colleague ran the same strength sweep from earlier in this lesson on Palmwood's own data, and reports this grid:
+Back in our 5K trial, randomizing `group` (`X`) cuts every backdoor path into treatment. That keeps the **total effect** (`c`) of 50.58 seconds and the **first leg** (`a`) of 3.36 extra miles completely honest.
 
-| strength | estimated indirect effect |
-|---|---|
-| 0.0 | 7.20 |
-| 0.5 | 6.39 |
-| 1.0 | 2.71 |
-| 1.5 | -5.53 |
+Nobody randomized **weekly miles** (`M`), though. Runners chose how far to train each week after assignment, so an unmeasured trait like natural energy or recovery (`U`) can push *both* `M` up (`U -> M`) and `gain_sec` up (`U -> Y`).
 
-The colleague argues that a hidden confounder of attendance and minutes exercised, something like how motivated a member already was before the reminder, could plausibly reach strength 1.0 at a gym like Palmwood's. Does that already overturn the finding?
+When `U` drives both `M` and `Y` upward, OLS mistakes energetic runners for mileage gains. It **overstates** `b` (and `a * b`) while **understating** `c'`, because the fixed total effect `c` stays equal to `c' + a * b`. That vulnerability is called **mediator-outcome confounding**.
 
-Read the strength 1.0 row: 2.71. Still positive, nowhere near zero. So no, a confounder at strength 1.0 would shrink the indirect effect, from 7.20 down to about a third of that, but it would not erase it. The grid's own numbers say the finding only breaks between strength 1.0 and strength 1.5, where the estimate actually crosses zero.
+=== step === widget
+## Explore Path Blocking in a Causal Graph
+
+Before we measure how much an unmeasured confounder `U` could hurt us, practice opening and closing a measured backdoor path `Z` on a separate clinical-trial graph (`Z` = baseline severity, `X` = treatment, `M` = adherence, `Y` = outcome).
+
+Turn on both dashed arrows (`X -> M` and `M -> Y`), then click `Z` so the estimate matches the total effect (`0.520`). Click `M` last to block the indirect path and isolate the direct effect (`0.300`).
+
+::widget dag-editor {"scenario":"confounding","scenarios":["confounding"]}
+
+In the sandbox above, `Z` is measured so you can click it to close the backdoor. In our 5K trial, energy (`U`) is unmeasured, so you cannot click it closed.
+
+=== step === quiz
+## Quick Check: What Randomization Protects
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. Randomizing X protects the total effect c (and path a), not the M-to-Y leg, so an unmeasured U pushing both M and Y upward inflates the indirect effect.", "no":"Think about which variable the coin flip actually assigned (X, never M), and remember that a bootstrap CI only measures sampling noise, not missing confounders."}
+- Randomizing X protects the total effect (c) from hidden confounders.
+- Randomizing X also protects the M-to-Y slope (b) from hidden confounders.
+- Unmeasured energy U driving both M and Y upward inflates the estimated indirect effect.
+- A narrow bootstrap CI proves there is zero hidden confounding.
+::hint Ask yourself whether runners were randomly assigned to their weekly mileage M.
+::hint Bootstrap resampling mimics drawing a new sample from the same biased world; it cannot reveal an unmeasured column.
+
+=== step === concept
+## Observed Residuals Always Hide the Problem
+
+If `U` links the unexplained parts of `M` and `Y`, you might hope to check `cor(resid(fit_m), resid(fit_y))` in R. Here `resid()` pulls each model's prediction errors, and `cor()` measures their correlation.
+
+```r
+# Check the correlation between the two OLS residual vectors
+set.seed(31)
+n <- 300
+group <- rep(c(0, 1), each = n / 2)
+miles <- round(12 + 3.5 * group + rnorm(n, 0, 2.1), 1)
+gain_sec <- round(6 + 34 * group + 5.8 * miles + rnorm(n, 0, 30), 1)
+runners <- data.frame(group = group, miles = miles, gain_sec = gain_sec)
+
+fit_m <- lm(miles ~ group, data = runners)
+fit_y <- lm(gain_sec ~ group + miles, data = runners)
+round(cor(resid(fit_m), resid(fit_y)), 10)
+#> [1] 0
+```
+
+It prints an exact `0`. That happens mathematically every single time: `resid(fit_m)` is just `miles` minus its `group` mean, and OLS forces `fit_y`'s residuals to be uncorrelated with both `group` and `miles`.
+
+Here `e_M` and `e_Y` are the *true* unobserved world errors in the mediator and outcome equations, which still contain hidden factors like `U` (unlike OLS's forced-uncorrelated `resid()` vectors). So observed residuals can never tell you the **true unobserved error correlation**, written `rho = cor(e_M, e_Y)`, which runs from `-1` to `+1`; instead, you treat `rho` as a "what-if" knob.
+
+=== step === concept
+## Watch a Hidden Confounder Invent b
+
+Before writing any sensitivity formula, watch what happens in a simulated world of `100,000` runners where **weekly miles have zero real effect** (`b_true = 0`), and unmeasured `energy` drives both `miles` and `gain_sec`. Here `rbinom(n_sim, 1, 0.5)` flips a fair coin for group assignment.
+
+```r
+# Simulate zero true effect of miles plus an unmeasured energy confounder
+set.seed(9)
+n_sim <- 100000
+energy <- rnorm(n_sim)
+grp_sim <- rbinom(n_sim, 1, 0.5)
+em_true <- 1.5 * energy + rnorm(n_sim, 0, 2.0)
+ey_true <- 12.0 * energy + rnorm(n_sim, 0, 24.0)
+miles_sim <- 12 + 3.5 * grp_sim + em_true
+gain_sim <- 6 + 34 * grp_sim + 0 * miles_sim + ey_true
+
+fm_sim <- lm(miles_sim ~ grp_sim)
+fy_sim <- lm(gain_sim ~ grp_sim + miles_sim)
+round(c(b_true = 0,
+        b_ols = unname(coef(fy_sim)["miles_sim"]),
+        true_rho = cor(em_true, ey_true),
+        ols_resid_cor = cor(resid(fm_sim), resid(fy_sim))), 3)
+#>        b_true         b_ols      true_rho ols_resid_cor
+#>         0.000         2.966         0.277         0.000
+```
+
+Even though `b_true` is `0.000`, OLS invents a slope of `2.966` seconds per extra mile because the true errors share a hidden correlation of `true_rho = 0.277`. Yet `ols_resid_cor` still prints `0.000`, hiding the bias completely.
+
+=== step === quiz
+## Predict the Shifted Direct Effect
+::predict {"correct":2, "gate":true, "code":"c_tot <- 50.58; indirect_adj <- 10.00; round(c_tot - indirect_adj, 2)", "ok":"Right. Because total effect c stays fixed at 50.58 when X is randomized, shrinking the indirect effect from 20.00 to 10.00 shifts 10.00 seconds into the direct effect (40.58).", "no":"Remember the identity c = c' + indirect: if the total stays 50.58 and the indirect piece drops to 10.00, subtract indirect from total."}
+- 20.58
+- 40.58
+- 50.58
+::hint Total effect equals direct plus indirect, so direct equals c_tot minus indirect_adj.
+::hint Subtract 10.00 from 50.58.
+
+=== step === concept
+## Sweep rho With One Closed-Form Formula
+::prose-only this formula sets up the sensitivity curve on the next slide
+
+Instead of guessing whether hidden confounding exists, **sensitivity analysis** asks: "how large must `rho` be before my indirect effect disappears?" For linear models with no treatment-by-mediator interaction, Imai, Keele, and Yamamoto (2010) give an exact formula using only your two fitted OLS models:
+
+$$b(\rho) = \hat{b} - \frac{\rho}{\sqrt{1 - \rho^2}} \cdot \frac{\hat{\sigma}_Y}{\hat{\sigma}_M}, \qquad \text{ACME}(\rho) = \hat{a} \cdot b(\rho)$$
+
+Here **ACME** (Average Causal Mediation Effect) is the standard name for the indirect effect `a * b`. `sigma_m` and `sigma_y` are the residual standard deviations from `fit_m` and `fit_y` (accessible via `summary(fit)$sigma`), which scale how much unexplained spread lives in `miles` and `gain_sec` (so the ratio `sigma_y / sigma_m` converts a unitless correlation into outcome-per-mediator units, seconds per mile).
+
+Notice the subtraction sign: when `rho` is positive (like unmeasured energy lifting both `M` and `Y`), the adjusted slope `b(rho)` shrinks below the naive estimate `b_hat`.
+
+=== step === concept
+## The Sensitivity Curve and Tipping Point
+<img src="www/lesson-diagrams/Mediation-and-How-Wrong-You-Can-Afford-to-Be/sensitivity-curve.svg" alt="Line plot of the indirect effect ACME against assumed unobserved error correlation rho from minus 0.50 to plus 0.55. The curve passes through the naive estimate of 20.00 seconds at rho equals 0, drops steadily, crosses zero at the tipping point rho star equals 0.374, and enters a shaded negative zone beyond 0.374." class="lesson-diagram">
+
+Read the curve across three landmarks from left to right. At `rho = 0` (the green dot), zero hidden confounding reproduces the naive estimate of `20.00` seconds. Moving right as positive `rho` grows, the curve slopes downward because a hidden factor lifting both `M` and `Y` eats into the claimed mileage effect.
+
+The orange dot marks the **tipping point** `rho* = 0.374`, where the curve crosses zero into the shaded negative zone. Beyond `rho*`, the indirect effect flips negative.
+
+=== step === concept
+## Sweeping rho in Base R
+
+Evaluate the linear sensitivity formula across seven values of `rho` at once using a vectorized `rho_grid` vector (`-0.4` to `0.5`) to inspect how `b_adj`, `acme`, and the remaining direct effect shift together.
+
+```r
+# Sweep unobserved error correlation rho using the linear sensitivity formula
+set.seed(31); n <- 300; group <- rep(c(0, 1), each = n / 2)
+miles <- round(12 + 3.5 * group + rnorm(n, 0, 2.1), 1)
+gain_sec <- round(6 + 34 * group + 5.8 * miles + rnorm(n, 0, 30), 1)
+runners <- data.frame(group = group, miles = miles, gain_sec = gain_sec)
+
+fit_m <- lm(miles ~ group, data = runners)
+fit_y <- lm(gain_sec ~ group + miles, data = runners)
+c_tot <- unname(coef(lm(gain_sec ~ group, data = runners))["group"])
+a <- unname(coef(fit_m)["group"]); b <- unname(coef(fit_y)["miles"])
+sm <- summary(fit_m)$sigma; sy <- summary(fit_y)$sigma
+
+rho_grid <- c(-0.4, -0.2, 0, 0.2, 0.3, 0.4, 0.5)
+b_adj <- b - (rho_grid / sqrt(1 - rho_grid^2)) * (sy / sm)
+acme_adj <- a * b_adj
+round(data.frame(rho = rho_grid, b_adj = b_adj,
+                 acme = acme_adj, direct_adj = c_tot - acme_adj), 2)
+#>    rho b_adj  acme direct_adj
+#> 1 -0.4 12.39 41.63       8.95
+#> 2 -0.2  8.96 30.12      20.47
+#> 3  0.0  5.95 20.00      30.59
+#> 4  0.2  2.94  9.88      40.71
+#> 5  0.3  1.31  4.41      46.18
+#> 6  0.4 -0.49 -1.64      52.22
+#> 7  0.5 -2.57 -8.62      59.21
+```
+
+Row 3 (`rho = 0.0`) reproduces the naive split: `b_adj = 5.95`, `acme = 20.00`, and `direct_adj = 30.59`.
+
+At `rho = 0.2`, over half the indirect effect vanishes (`9.88` seconds left). By `rho = 0.4`, `acme` flips negative (`-1.64`) and `direct_adj` hits `52.22` (above the `50.58` total because direct coaching would offset a negative mileage effect).
+
+Rows 1 and 2 (`-0.4` and `-0.2`) show the mirror case. If a hidden factor pushed miles and 5K gain in opposite directions (`rho` below `0`), the true indirect effect would actually exceed `20.00` seconds.
+
+=== step === quiz
+## Quick Check: Match Each Term to Its Role
+::match {"gate":true, "prompt":"Match each sensitivity-analysis symbol or term to what it tells you.", "pairs":[["rho = 0","Assumes zero hidden mediator-outcome confounding"],["rho* (tipping point)","Error correlation that drives ACME exactly to zero"],["sigma_y / sigma_m","Ratio of unexplained outcome spread to mediator spread"],["ACME","Standard name for the indirect effect through M"]], "ok":"Every term lined up cleanly. Reading rho = 0 as the naive baseline and rho_star as the zero-crossing point anchors any sensitivity curve.", "no":"Look at the units and meaning of each piece: one is the baseline assumption, one is where the curve crosses zero, one scales the slope shift, and one renames a times b."}
+::hint Start with the baseline row: rho = 0 reproduces your naive OLS regression.
+::hint The star in rho* always marks the exact crossing where the indirect effect hits zero.
+
+=== step === concept
+## Solve for the Exact Tipping Point rho*
+
+Rather than eyeballing where `acme` crosses zero between `0.3` and `0.4`, set `b(rho) = 0` and rearrange: `rho / sqrt(1 - rho^2) = b * sigma_m / sigma_y`. Calling that right-hand side `r0` and squaring both sides (`rho^2 = r0^2 * (1 - rho^2)`) gives the exact **tipping point** `rho* = r0 / sqrt(1 + r0^2)`.
+
+```r
+# Solve for the exact tipping point rho* where ACME hits zero
+set.seed(31); n <- 300; group <- rep(c(0, 1), each = n / 2)
+miles <- round(12 + 3.5 * group + rnorm(n, 0, 2.1), 1)
+gain_sec <- round(6 + 34 * group + 5.8 * miles + rnorm(n, 0, 30), 1)
+runners <- data.frame(group = group, miles = miles, gain_sec = gain_sec)
+
+fit_m <- lm(miles ~ group, data = runners)
+fit_y <- lm(gain_sec ~ group + miles, data = runners)
+a <- unname(coef(fit_m)["group"]); b <- unname(coef(fit_y)["miles"])
+sm <- summary(fit_m)$sigma; sy <- summary(fit_y)$sigma
+
+r0 <- b * sm / sy
+rho_star <- r0 / sqrt(1 + r0^2)
+acme_star <- a * (b - (rho_star / sqrt(1 - rho_star^2)) * (sy / sm))
+round(c(sigma_m = sm, sigma_y = sy, r0 = r0,
+        rho_star = rho_star, acme_at_star = acme_star), 4)
+#>      sigma_m      sigma_y           r0     rho_star acme_at_star
+#>       2.0643      30.4614       0.4034       0.3741       0.0000
+```
+
+`r0` equals `0.4034`, `rho_star` equals `0.3741`, and plugging `rho_star` back into the formula returns `acme_at_star = 0.0000` exactly.
+
+Notice a surprising fact: as long as `a` is not zero, `a` cancels out when solving for zero, so `rho*` depends only on `b`, `sigma_m`, and `sigma_y`. In practice, the correlation where the 95% confidence *band* touches zero is always closer to zero than this point-estimate `rho*` (which `mediation::medsens()` plots automatically).
+
+=== step === concept
+## Fragile vs Robust: Judging rho*
+
+A tipping point is only meaningful when compared across real studies and plausible hidden factors. Look at three trials side by side:
+
+| Trial | `b` (slope) | `sigma_m` | `sigma_y` | `rho*` | Assessment |
+|---|---:|---:|---:|---:|---|
+| App reminder | 1.80 | 2.20 | 24.00 | 0.163 | Fragile: mild confounding erases it |
+| 5K group runs | 5.953 | 2.064 | 30.461 | 0.374 | Moderate: plausible energy link matters |
+| Supervised rehab | 9.00 | 2.40 | 22.00 | 0.701 | Robust: requires a huge hidden force |
+
+There is no universal pass/fail threshold for `rho*`. You compare `rho*` against the strongest unmeasured factor your domain experts can imagine: in the 5K trial, `0.374` is large enough that a tiny quirk will not sink it, yet small enough that unmeasured recovery or sleep could seriously dent the mileage claim.
+
+=== step === tryit
+## Try It: Find a Trial Tipping Point
+
+A separate sleep-coaching study finds `b <- 3.6` outcome points per extra hour of sleep, with residual SDs `sm <- 2.5` and `sy <- 25.0`.
+
+Replace both `____` blanks to compute `r0` and the tipping point `rho_star`.
+
+```r
+# Solve for r0 and the tipping point rho_star in the sleep-coaching study
+b <- 3.6
+sm <- 2.5
+sy <- 25.0
+
+r0 <- ____
+rho_star <- ____
+round(c(r0 = r0, rho_star = rho_star), 3)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(r0|rho_star)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:rho_star[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\br0\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*r0[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*r0[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*(?:(?:[(][ \\t]*(?:(?:b[ \\t]*\\*[ \\t]*sm|sm[ \\t]*\\*[ \\t]*b))[ \\t]*[)]|(?:(?:b[ \\t]*\\*[ \\t]*sm|sm[ \\t]*\\*[ \\t]*b)))[ \\t]*/[ \\t]*sy|b[ \\t]*\\*[ \\t]*(?:[(][ \\t]*(?:sm[ \\t]*/[ \\t]*sy)[ \\t]*[)]|(?:sm[ \\t]*/[ \\t]*sy))|sm[ \\t]*\\*[ \\t]*(?:[(][ \\t]*(?:b[ \\t]*/[ \\t]*sy)[ \\t]*[)]|(?:b[ \\t]*/[ \\t]*sy))|(?:[(][ \\t]*(?:b[ \\t]*/[ \\t]*sy)[ \\t]*[)]|(?:b[ \\t]*/[ \\t]*sy))[ \\t]*\\*[ \\t]*sm|(?:[(][ \\t]*(?:sm[ \\t]*/[ \\t]*sy)[ \\t]*[)]|(?:sm[ \\t]*/[ \\t]*sy))[ \\t]*\\*[ \\t]*b)[ \\t]*[)]|(?:(?:[(][ \\t]*(?:(?:b[ \\t]*\\*[ \\t]*sm|sm[ \\t]*\\*[ \\t]*b))[ \\t]*[)]|(?:(?:b[ \\t]*\\*[ \\t]*sm|sm[ \\t]*\\*[ \\t]*b)))[ \\t]*/[ \\t]*sy|b[ \\t]*\\*[ \\t]*(?:[(][ \\t]*(?:sm[ \\t]*/[ \\t]*sy)[ \\t]*[)]|(?:sm[ \\t]*/[ \\t]*sy))|sm[ \\t]*\\*[ \\t]*(?:[(][ \\t]*(?:b[ \\t]*/[ \\t]*sy)[ \\t]*[)]|(?:b[ \\t]*/[ \\t]*sy))|(?:[(][ \\t]*(?:b[ \\t]*/[ \\t]*sy)[ \\t]*[)]|(?:b[ \\t]*/[ \\t]*sy))[ \\t]*\\*[ \\t]*sm|(?:[(][ \\t]*(?:sm[ \\t]*/[ \\t]*sy)[ \\t]*[)]|(?:sm[ \\t]*/[ \\t]*sy))[ \\t]*\\*[ \\t]*b))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*rho_star[ \\t]*(?:<-|=)[ \\t]*(?:[(][ \\t]*(?:r0[ \\t]*/[ \\t]*(?:sqrt[ \\t]*[(][ \\t]*(?:[(][ \\t]*(?:(?:1[ \\t]*\\+[ \\t]*(?:[(][ \\t]*(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0))[ \\t]*[)]|(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0)))|(?:[(][ \\t]*(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0))[ \\t]*[)]|(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0)))[ \\t]*\\+[ \\t]*1))[ \\t]*[)]|(?:(?:1[ \\t]*\\+[ \\t]*(?:[(][ \\t]*(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0))[ \\t]*[)]|(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0)))|(?:[(][ \\t]*(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0))[ \\t]*[)]|(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0)))[ \\t]*\\+[ \\t]*1)))[ \\t]*[)]|[(][ \\t]*(?:[(][ \\t]*(?:(?:1[ \\t]*\\+[ \\t]*(?:[(][ \\t]*(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0))[ \\t]*[)]|(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0)))|(?:[(][ \\t]*(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0))[ \\t]*[)]|(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0)))[ \\t]*\\+[ \\t]*1))[ \\t]*[)]|(?:(?:1[ \\t]*\\+[ \\t]*(?:[(][ \\t]*(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0))[ \\t]*[)]|(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0)))|(?:[(][ \\t]*(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0))[ \\t]*[)]|(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0)))[ \\t]*\\+[ \\t]*1)))[ \\t]*[)][ \\t]*\\^[ \\t]*(?:0?\\.5|[(][ \\t]*1[ \\t]*/[ \\t]*2[ \\t]*[)])))[ \\t]*[)]|(?:r0[ \\t]*/[ \\t]*(?:sqrt[ \\t]*[(][ \\t]*(?:[(][ \\t]*(?:(?:1[ \\t]*\\+[ \\t]*(?:[(][ \\t]*(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0))[ \\t]*[)]|(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0)))|(?:[(][ \\t]*(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0))[ \\t]*[)]|(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0)))[ \\t]*\\+[ \\t]*1))[ \\t]*[)]|(?:(?:1[ \\t]*\\+[ \\t]*(?:[(][ \\t]*(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0))[ \\t]*[)]|(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0)))|(?:[(][ \\t]*(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0))[ \\t]*[)]|(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0)))[ \\t]*\\+[ \\t]*1)))[ \\t]*[)]|[(][ \\t]*(?:[(][ \\t]*(?:(?:1[ \\t]*\\+[ \\t]*(?:[(][ \\t]*(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0))[ \\t]*[)]|(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0)))|(?:[(][ \\t]*(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0))[ \\t]*[)]|(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0)))[ \\t]*\\+[ \\t]*1))[ \\t]*[)]|(?:(?:1[ \\t]*\\+[ \\t]*(?:[(][ \\t]*(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0))[ \\t]*[)]|(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0)))|(?:[(][ \\t]*(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0))[ \\t]*[)]|(?:r0[ \\t]*(?:\\^[ \\t]*2|\\*[ \\t]*r0)))[ \\t]*\\+[ \\t]*1)))[ \\t]*[)][ \\t]*\\^[ \\t]*(?:0?\\.5|[(][ \\t]*1[ \\t]*/[ \\t]*2[ \\t]*[)]))))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$","gate":true,"ok":"Spot on. With r0 = 0.36, the sleep-coaching claim tips to zero at rho_star = 0.339.","no":"Check both formulas: r0 multiplies b by sm and divides by sy, and rho_star divides r0 by sqrt(1 + r0^2) with a plus sign."}
+::hint Remember sm sits in the numerator with b, and sy goes in the denominator.
+::hint In rho_star, divide r0 by the square root of 1 plus r0 squared.
+::solution
+```r
+# Solve for r0 and the tipping point rho_star in the sleep-coaching study
+b <- 3.6
+sm <- 2.5
+sy <- 25.0
+
+r0 <- b * sm / sy
+rho_star <- r0 / sqrt(1 + r0^2)
+round(c(r0 = r0, rho_star = rho_star), 3)
+```
+
+=== step === concept
+## Translate Bias Into a Real Confounder
+
+Back in our 5K trial, within the same group arm, suppose 1 extra weekly mile means `0.25` SD higher energy, and each SD shaves `24` seconds off a 5K (holding `group` and `miles` fixed). Multiplying gives `0.25 * 24 = 6.0` fake seconds per mile, erasing the `5.95` slope.
+
+**Omitted-variable sensitivity** writes that bias as `bias = gamma * delta`: `gamma` is the regression slope of `U` predicted by `miles` (holding `group` fixed), and `delta` is seconds shaved per SD of `U` (holding `group` and `miles` fixed). Units cancel cleanly: `(SD / mile) * (sec / SD) = sec / mile`.
+
+```r
+# Compute confounder strength pairs (gamma, delta) that erase b = 5.95
+set.seed(31)
+n <- 300
+group <- rep(c(0, 1), each = n / 2)
+miles <- round(12 + 3.5 * group + rnorm(n, 0, 2.1), 1)
+gain_sec <- round(6 + 34 * group + 5.8 * miles + rnorm(n, 0, 30), 1)
+runners <- data.frame(group = group, miles = miles, gain_sec = gain_sec)
+
+b <- unname(coef(lm(gain_sec ~ group + miles, data = runners))["miles"])
+gammas <- c(0.20, 0.25, 0.35, 0.40)
+round(data.frame(gamma_sd_per_mile = gammas,
+                 delta_sec_per_sd = b / gammas), 2)
+#>   gamma_sd_per_mile delta_sec_per_sd
+#> 1              0.20            29.76
+#> 2              0.25            23.81
+#> 3              0.35            17.01
+#> 4              0.40            14.88
+```
+
+With SD(`U`) = 1, `|gamma|` must stay between `rho* / sigma_m = 0.1812` (`0.3741 / 2.0643`; smaller values force `U` above 100% of unexplained variance in `gain_sec`) and `1 / sigma_m = 0.4844` (larger values force `U` and `miles` to correlate past 1).
+
+At `gamma = 0.25`, energy needs `23.81` seconds per SD to erase `b`; at `0.40`, just `14.88`. For full contour plots, `sensemakr` automates these checks.
+
+=== step === quiz
+## Quick Check: Order the Workflow
+::reorder {"gate":true, "prompt":"Put the four steps of a linear mediation and sensitivity analysis in order.", "ok":"Exact order. You fit the three paths, quantify sampling uncertainty, sweep hidden correlation rho to find rho_star, and then judge plausibility in your real domain.", "no":"Start by fitting the regressions to split total, direct, and indirect effects; quantify sampling uncertainty before sweeping hidden-confounder sensitivity and interpreting it."}
+- Fit total (Y ~ X), mediator (M ~ X), and outcome (Y ~ X + M) models.
+- Compute the indirect effect (a * b) and a bootstrap confidence interval.
+- Sweep error correlation rho to map ACME(rho) and solve for rho*.
+- Judge whether a hidden confounder that strong is plausible in context.
+::hint You need the regression slopes a, b, and residual SDs before you can run a sensitivity sweep.
+::hint Interpreting plausibility comes last, after you know the exact tipping point rho_star.
+
+=== step === quiz
+## Quick Check: Read a Tipping Point
+
+In a randomized trial, the indirect effect's 95% bootstrap confidence interval excludes zero, and sensitivity analysis finds a tipping point of rho* = 0.14. Which conclusion is justified?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Exactly right. A rho_star of 0.14 warns you that even a modest unmeasured factor could explain away the entire indirect pathway, even though the randomized total effect stays valid.", "no":"Remember two facts: bootstrap CIs ignore hidden confounding, and randomizing X still keeps the total effect honest even when the mediated pathway is fragile."}
+- The mediator definitely causes the outcome because the bootstrap CI excluded zero.
+- The mediation claim is fragile: even a weak unmeasured confounder could erase the indirect effect.
+- The total effect of the randomized treatment must also be invalid.
+::hint Ask whether 0.14 is small or large compared to typical omitted-variable correlations in real studies.
+::hint Randomizing X protects the total effect c even when the M-to-Y leg is exposed.
 
 === step === concept
 ## References
 ::prose-only the sources are text, not a visual
 
-- [The moderator-mediator variable distinction in social psychological research](https://doi.org/10.1037/0022-3514.51.6.1173) - Baron, R.M., Kenny, D.A. (1986), Journal of Personality and Social Psychology, 51(6), 1173-1182. The paper that first set out the product-and-difference logic behind splitting a total effect into direct and indirect parts.
-- [A general approach to causal mediation analysis](https://doi.org/10.1037/a0020761) - Imai, K., Keele, L., Tingley, D. (2010), Psychological Methods, 15(4), 309-334. The modern causal-inference treatment of mediation, stating the no-unmeasured-confounding assumption precisely.
-- [Identification, inference, and sensitivity analysis for causal mediation effects](https://doi.org/10.1214/10-STS321) - Imai, K., Keele, L., Yamamoto, T. (2010), Statistical Science, 25(1), 51-71. The sensitivity-analysis method behind the strength sweep used in this lesson.
-- [Explanation in Causal Inference: Methods for Mediation and Interaction](https://www.oup.com/academic/product/explanation-in-causal-inference-9780199325870) - VanderWeele, T.J. (2015), Oxford University Press. A full treatment of mediation's assumptions and how they can fail.
-- [Making sense of sensitivity: extending omitted variable bias](https://doi.org/10.1111/rssb.12348) - Cinelli, C., Hazlett, C. (2020), Journal of the Royal Statistical Society, Series B, 82(1), 39-67. The general framework for pricing how strong an unmeasured confounder would have to be to overturn a finding, generalized in this lesson's closing step.
+- Imai, K., Keele, L., & Yamamoto, T. (2010). [Identification, Inference and Sensitivity Analysis for Causal Mediation Effects](https://projecteuclid.org/journals/statistical-science/volume-25/issue-1/Identification-Inference-and-Sensitivity-Analysis-for-Causal-Mediation-Effects/10.1214/10-STS321.full), *Statistical Science*, 25(1), 51-71.
+- Tingley, D., Yamamoto, T., Hirose, K., Keele, L., & Imai, K. (2014). [mediation: R Package for Causal Mediation Analysis (CRAN)](https://CRAN.R-project.org/package=mediation).
+- Cinelli, C., & Hazlett, C. (2020). [Making Sense of Sensitivity: Extending Omitted Variable Bias](https://doi.org/10.1111/rssb.12348), *Journal of the Royal Statistical Society: Series B*, 82(1), 39-67.
+- Cinelli, C., Ferwerda, J., & Hazlett, C. (2024). [sensemakr: Sensitivity Analysis Tools for OLS (CRAN)](https://CRAN.R-project.org/package=sensemakr).
 
 === step === complete
-## The split, and the number that defends it
+## Lesson Complete
 
-You can now split any total effect that runs partly through a mediator into a direct effect and an indirect effect, two ways, and check that both ways agree. Brightleaf's email raised spend by $7.60 in total: $4.00 straight from the email, $3.60 because the email got people into the app.
+You decomposed a total causal effect (`c`) into its direct (`c'`) and indirect (`a * b`) pathways with three base-R regressions and a bootstrap confidence interval. You also saw why randomizing treatment `X` still leaves the `M -> Y` leg exposed to unmeasured confounding `U`.
 
-You can name the assumption that split rests on: no unmeasured confounder of the mediator and the outcome, an assumption randomizing the treatment never supplies, because the treatment was never the thing left unrandomized.
-
-And you can report a sensitivity number instead of a bare point estimate: not "the indirect effect is $3.60," but "the indirect effect is $3.60, and a hidden confounder would need to reach roughly strength 1.3 on this scale before that number disappears." That second sentence is the one a reviewer can actually argue with, which is exactly what makes it the more honest one to publish.
+You then ran a closed-form sensitivity sweep across `rho` to find the exact tipping point `rho*` (`0.374` in the 5K trial). Finally, you translated that risk into concrete omitted-variable pairs (`gamma * delta`) to judge whether a causal claim is fragile or robust.

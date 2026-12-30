@@ -1,299 +1,643 @@
 ---
 title: "Causal Inference from Data Lesson 7: Regression Discontinuity and Synthetic Control"
-catalog_blurb: "How a cutoff's jump and a weighted donor blend both estimate effects without randomizing."
-description: "A $10 credit at $50 of spend and a store that switches to self-checkout: two designs that estimate a causal effect without ever randomizing treatment."
-keywords: "regression discontinuity, synthetic control, running variable, bandwidth, local linear regression, McCrary test, manipulation check, donor weights, counterfactual, causal inference, R"
+description: "Estimate causal jumps at sharp cutoffs with local linear regression and build synthetic controls from weighted donor units in base R."
+catalog_blurb: "Estimate causal jumps at cutoffs and build synthetic controls in R."
 post_type: "LESSON"
 curriculum_id: "4.130.7"
 webr: true
-mathjax: false
+mathjax: true
 lesson_access: "pro"
 course_id: "res-causal"
 course_title: "Causal Inference from Data"
 course_lesson: "7"
 course_total: "8"
 course_landing: "Causal-Inference-from-Data-Course.html"
-course_next: "Mediation-and-How-Wrong-You-Can-Afford-to-Be"
 course_prev: "Instrumental-Variables-When-You-Cannot-Randomize"
+course_next: "Mediation-and-How-Wrong-You-Can-Afford-to-Be"
+target_minutes: "16"
 ---
 
 === step === cover
 ## Regression Discontinuity and Synthetic Control
+<img src="www/lesson-scenes/Regression-Discontinuity-and-Synthetic-Control.svg" alt="Cross-section of one house split down the center by a dashed cutoff line at score 70: the uninsulated left attic leaks wavy amber heat ribbons upward while the emerald-green insulated right attic seals heat inside." class="lesson-scene-img">
 
-Today let's understand two designs that estimate a causal effect without randomizing anyone into a treatment group.
+Clearwater gave free attic insulation to every house scoring 70 or higher on a winter heat-loss inspection. Homes below 70 received nothing.
 
-Rosewood Market, a small grocery chain, gives a $10 welcome credit to any shopper whose first-visit spend is $50 or more. Rosewood never flipped a coin to decide who got the credit. It handed it out by a rule. And yet Rosewood can still work out what that credit is worth, because the rule itself builds the comparison: a shopper who spent $49 and a shopper who spent $51 are alike in almost every way, except that one of them got the credit and the other did not.
+The following winter, insulated homes paid an average winter heating bill of \$208.70 a month, while uninsulated homes paid \$182.46. On paper, free insulation looks like it added \$26.24 to the bill.
 
-Across town, Rosewood's Elm Street store switched its checkout lanes to self-checkout. There is only one Elm Street, so there is no twin store sitting untouched for comparison. But Rosewood runs four other stores, each on its own trend of weekly sales, and a careful blend of those four tracks Elm Street's sales closely enough, before the switch, to stand in for what Elm Street would have sold without it.
+Only the draftiest homes qualified, so comparing everyone mixes up the insulation with how leaky those houses already were.
 
-Both situations share the same shape. Something other than a coin flip decided who was treated, and the data itself, a cutoff rule in one case and a panel of untreated stores in the other, supplies the comparison a randomized experiment would otherwise have given you.
-
-Here is what each design builds and what it ultimately hands you.
-
-::widget styled-table {"cols":["Design","What creates the comparison","What you read off"],"rows":[["Regression discontinuity","A cutoff on a running variable","The jump at the cutoff"],["Synthetic control","A weighted blend of untreated units","The post-policy gap"]],"title":"Two designs, two different comparisons","note":"Both recover a causal effect without randomizing who gets treated."}
-
-The left column is what each design needs before you can use it at all. The right column is the one number the whole lesson is building toward, twice over.
+When nothing was assigned at random, how do you isolate the real effect of a rule that triggers at a hard cutoff?
 
 === step === concept
-## A cutoff that assigns the credit: the running variable
+## Why Comparing All Homes Fails
 
-Let's start with Rosewood's credit, since it is the simpler of the two designs.
+Look at four real houses from Clearwater's inspection records before worrying about any formula.
 
-The variable that decides who crosses into treatment is called the **running variable**. Here it is first-visit spend. The point where treatment switches on is the **cutoff**, which for Rosewood is $50. Spend $50 or more on your first visit and you get the $10 credit automatically; spend less and you do not. Nobody applies for it and nobody is refused it. The rule alone decides, which makes this a **sharp** design: there are no exceptions on either side of the cutoff.
+| Home heat-loss score | Got insulation? | Monthly heating bill |
+|---:|:---:|---:|
+| 55.09 | No | \$191.18 |
+| 69.00 | No | \$201.86 |
+| 71.01 | Yes | \$183.18 |
+| 85.00 | Yes | \$203.38 |
 
-That rule is also what makes the comparison fair right at the boundary. A shopper who spent $49 and a shopper who spent $51 shop at the same stores, in the same week, with first-visit habits that are nearly identical. The only real difference between them is the credit. Compare a $10 shopper against a $90 shopper instead, and the gap is no longer just the credit. Those two differ in income, in how often they shop, in what they buy, in nearly everything that first-visit spend tends to track.
+The first and last homes sit 30 points apart in leakiness, so the insulated home paid \$12.20 *more* despite its new attic insulation.
 
-So let's build the data and see that comparison for real. Rosewood tracks 400 shoppers, each with their first-visit spend and whether they crossed the $50 line, and then their spend on a second visit. The second-visit spend is built from three pieces: a base amount, a small rise that tracks how much a shopper spent the first time, and a flat $6 bump for shoppers who got the credit, plus ordinary noise. That $6 is the real effect the jump at the cutoff needs to recover, underneath whatever the naive comparison says.
+Now compare the two middle homes, scoring 69.00 and 71.01. They are nearly identical in leakiness, yet the insulated home paid \$18.68 *less*.
 
-```r
-# Simulate 400 shoppers and compare second-visit spend with and without the $10 credit
-set.seed(11)
-n <- 400
-first_visit_spend <- round(runif(n, 0, 100), 2)
-grant <- as.integer(first_visit_spend >= 50)
-second_visit_spend <- round(10 + 0.15 * first_visit_spend + 6 * grant + rnorm(n, 0, 6), 2)
-shops <- data.frame(first_visit_spend, grant, second_visit_spend)
+- The continuous score that decides eligibility is the **running variable**.
+- The hard rule at 70 is the **cutoff**.
+- When treatment switches cleanly from 0 to 1 at that cutoff, the design is a **sharp regression discontinuity** (sharp RDD).
 
-naive_diff <- mean(shops$second_visit_spend[shops$grant == 1]) -
-              mean(shops$second_visit_spend[shops$grant == 0])
-round(naive_diff, 2)
-#> [1] 12.4
-```
+=== step === quiz
+## Predict the Naive Gap
 
-The naive comparison, just the average second-visit spend of credited shoppers minus everyone else, comes out to 12.4. That is more than double the true $6 effect built into the data. The reason is the 0.15 slope: credited shoppers spent $50 or more on their first visit by definition, so on average they already spent a lot more than non-credited shoppers did. That extra first-visit spend carries forward into a higher second-visit spend on its own, with nothing to do with the credit. The naive gap bundles that trend together with the real $6 effect, and the trend is doing most of the work.
+Assuming the 600 Clearwater homes are already loaded in `homes`, the line below compares average bills across all treated and untreated homes.
+
+::predict {"correct":3, "gate":true, "code":"mean(homes$bill[homes$treat == 1]) - mean(homes$bill[homes$treat == 0])", "ok":"Spot on. Homes at 70 to 90 are much draftier than homes at 50 to 70, so the naive gap lands around plus 26.24 dollars instead of minus 18.", "no":"Think about who lives above 70. Those houses started out much leakier than houses below 70, so their bills stay higher even after free insulation."}
+- Negative, near minus \$18
+- Close to \$0
+- Strongly positive (far above \$0)
+::hint Remember the overall averages: insulated homes averaged \$208.70 and uninsulated homes averaged \$182.46.
+::hint Subtracting untreated from treated gives 208.70 minus 182.46, or plus 26.24, so the sign is positive.
 
 === step === concept
-## The jump at the cutoff is the effect
+## Seeing the Jump at the Cutoff
 
-The fix is to stop comparing everyone and compare only the shoppers close to $50 on each side.
+Instead of comparing the whole street at once, we look only inside a narrow window around score 70 and fit a separate straight line on each side.
 
-Fit one straight line through the shoppers just below the cutoff, and a second straight line through the shoppers just above it. Each line is a local description of how second-visit spend relates to first-visit spend on its own side. Then read both lines at exactly $50, the cutoff itself, using `predict()`. The gap between what the right-hand line predicts there and what the left-hand line predicts there is the jump, and that jump is the regression discontinuity estimate of the credit's effect.
+<img src="www/lesson-diagrams/Regression-Discontinuity-and-Synthetic-Control/rdd-cutoff-bandwidth.svg" alt="Scatter plot of Clearwater monthly winter heating bills against heat-loss score from 50 to 90. Inside the shaded bandwidth of 8 around cutoff 70, local linear fits drop by 20.6 dollars, compared with steeper dashed bandwidth 20 lines pulled away by curvature." class="lesson-diagram">
 
-"Close to $50" has to mean something specific, so pick a window: $15 on each side. That window is called the **bandwidth**. Shoppers between $35 and $50 fit the left line; shoppers between $50 and $65 fit the right line.
+- The distance kept on each side of the cutoff is the **bandwidth**, written `h`. In the plot, `h = 8` keeps only scores from 62 to 78.
+- Fitting one straight line below 70 and one above 70 inside that window is **local linear regression**.
+- The vertical step between those two lines right at 70 (shown as `-20.6`) estimates the causal drop from insulation.
+
+The faint dashed lines (`h = 20`) use every house from 50 to 90. Because the underlying curve bends sharply away from 70, those wide lines tilt too steeply and exaggerate the drop.
+
+=== step === concept
+## Why Centering at the Cutoff Matters
+
+To make R print that vertical jump at score 70 in one coefficient, we first shift 0 to the cutoff.
+
+In ordinary regression, the coefficient on `treat` measures the gap between the treated and untreated lines when the predictor equals **0**. Here, `score = 0` is 50 points below the lowest-scoring house in the data.
+
+Subtracting the cutoff creates a **centered running variable**: `c_score = score - 70`.
+
+| Original `score` | Centered `c_score` | Side of cutoff |
+|---:|---:|---|
+| 68 | -2 | Below (control) |
+| 70 | 0 | Right on the cutoff |
+| 72 | +2 | Above (treated) |
+
+When you fit `lm(bill ~ treat * c_score)`, the interaction lets the left and right slopes differ on each side of the cutoff. Because `c_score = 0` sits right at score 70, the `treat` coefficient *is* the vertical jump at the cutoff.
+
+=== step === concept
+## Fitting the Sharp RDD Jump in R
+
+Let us simulate the 600 Clearwater homes and fit the centered model inside `h = 8`. Here `0.004 * c_score^3` creates the bending curve from the plot, `as.integer()` turns `TRUE`/`FALSE` into `1`/`0`, and `abs()` drops minus signs so we measure distance from 0.
 
 ```r
-# Fit a line on each side of the $50 cutoff and read the jump at the cutoff
-h <- 15
-left  <- lm(second_visit_spend ~ first_visit_spend, data = shops,
-            subset = first_visit_spend <  50 & first_visit_spend >= 50 - h)
-right <- lm(second_visit_spend ~ first_visit_spend, data = shops,
-            subset = first_visit_spend >= 50 & first_visit_spend <= 50 + h)
+# Fit sharp RDD at cutoff 70 with bandwidth h = 8
+set.seed(107)
+n <- 600
+score <- round(runif(n, 50, 90), 2)
+c_score <- score - 70
+treat <- as.integer(score >= 70)
+bill <- round(204 + 1.4 * c_score + 0.004 * c_score^3 - 18 * treat + rnorm(n, 0, 8), 2)
+homes <- data.frame(score = score, c_score = c_score, treat = treat, bill = bill)
 
-pred_left  <- predict(left,  newdata = data.frame(first_visit_spend = 50))
-pred_right <- predict(right, newdata = data.frame(first_visit_spend = 50))
-jump <- pred_right - pred_left
-
-round(c(true = 6, rdd = unname(jump), naive = naive_diff), 2)
-#>  true   rdd naive 
-#>  6.00  6.66 12.40 
+band <- homes[abs(homes$c_score) <= 8, ]
+fit <- lm(bill ~ treat * c_score, data = band)
+round(coef(summary(fit))["treat", ], 2)
+#>   Estimate Std. Error    t value   Pr(>|t|) 
+#>     -20.64       2.02     -10.23       0.00 
 ```
 
-With a $15 bandwidth, 63 shoppers fall into the left fit and 62 into the right fit. The jump between the two lines, read at the cutoff, comes out to 6.66, close to the true $6. Set that against the naive 12.40, and almost all of the bias is gone.
+- `Estimate` is `-20.64`: insulated homes save about \$20.64 a month at score 70, close to the true \$18 savings.
+- `Std. Error` is `2.02`, giving a `t value` of `-10.23` and a `Pr(>|t|)` rounded to `0.00`.
 
-[KEY INSIGHT] The naive comparison bundles the $6 credit effect together with the trend that already existed in spend. Fitting a line on each side and reading the gap right at the cutoff cancels that trend out, because both lines are describing the same local slope in spend, just on opposite sides of $50.
+=== step === quiz
+## Read the Jump Yourself
+
+Suppose the uninsulated line inside `h = 8` reaches **\$204.29** at score 70, and the insulated line starts at **\$183.66** at score 70.
+
+::slider-guess {"gate":true, "min":-35, "max":5, "step":0.5, "start":-5, "answer":-20.6, "tol":1.0, "label":"Estimated sharp RDD jump (dollars per month):", "unit":"$", "ok":"Exactly right. Treated minus control at the cutoff is 183.66 minus 204.29, about minus 20.6 dollars a month.", "no":"Subtract the uninsulated height (204.29) from the insulated height (183.66). Because insulated bills dropped, the jump is negative."}
+::hint Always compute treated minus control at the cutoff, not control minus treated.
+::hint 183.66 minus 204.29 is a little below minus 20.
+
+=== step === concept
+## Cross-Checking With Two Separate Lines
+
+You just computed that jump by hand. Let us verify both endpoints in R with separate `lm()` fits below and above 70, and compare with an uncentered fit. Here `unname()` removes an extra label from a printed number.
+
+```r
+# Verify the left/right intercepts at score 70 and see the uncentered trap
+set.seed(107)
+n <- 600
+score <- round(runif(n, 50, 90), 2)
+c_score <- score - 70
+treat <- as.integer(score >= 70)
+bill <- round(204 + 1.4 * c_score + 0.004 * c_score^3 - 18 * treat + rnorm(n, 0, 8), 2)
+homes <- data.frame(score = score, c_score = c_score, treat = treat, bill = bill)
+
+left <- lm(bill ~ c_score, data = homes[homes$c_score < 0 & homes$c_score >= -8, ])
+right <- lm(bill ~ c_score, data = homes[homes$c_score >= 0 & homes$c_score <= 8, ])
+round(c(left_70 = unname(coef(left)[1]), right_70 = unname(coef(right)[1])), 2)
+#>  left_70 right_70 
+#>   204.29   183.66 
+fit_uncentered <- lm(bill ~ treat * score, data = homes[abs(homes$c_score) <= 8, ])
+round(unname(coef(fit_uncentered)["treat"]), 2)
+#> [1] -74.72
+```
+
+- `coef(left)[1]` is the line's height where `c_score = 0` (score 70): `204.29` uninsulated versus `183.66` insulated. Their difference is `183.66 - 204.29 = -20.63` (one penny off from rounding).
+- That sharp RDD jump reverses the sign of the naive `+\$26.24` gap (`\$208.70 - \$182.46`).
+- Skipping centering prints a nonsensical `treat` coefficient of `-74.72` because it measures the gap all the way back at `score = 0`.
+
+=== step === concept
+## The Bandwidth Trade-Off
+
+Choosing `h` is the central balancing act in sharp RDD. Too narrow leaves few homes and noisy estimates; too wide pulls in curved parts of the data and biases the jump.
+
+The loop below fits the same centered model across four bandwidths. Here `NA_integer_` and `NA_real_` reserve empty whole-number and decimal columns before the loop fills them, `seq_along(hs)` counts `1, 2, 3, 4`, and `nrow()` counts homes inside each window.
+
+```r
+# Compare sharp RDD estimates across four bandwidths
+set.seed(107); n <- 600
+score <- round(runif(n, 50, 90), 2); c_score <- score - 70; treat <- as.integer(score >= 70)
+bill <- round(204 + 1.4 * c_score + 0.004 * c_score^3 - 18 * treat + rnorm(n, 0, 8), 2)
+homes <- data.frame(score = score, c_score = c_score, treat = treat, bill = bill)
+hs <- c(4, 8, 14, 20)
+out <- data.frame(h = hs, n = NA_integer_, jump = NA_real_, se = NA_real_)
+for (i in seq_along(hs)) {
+  sub <- homes[abs(homes$c_score) <= hs[i], ]
+  row_s <- coef(summary(lm(bill ~ treat * c_score, data = sub)))["treat", ]
+  out[i, 2:4] <- c(nrow(sub), round(row_s[1:2], 2))
+}
+print(out, row.names = FALSE)
+#>   h   n   jump   se
+#>   4 108 -23.12 2.97
+#>   8 239 -20.64 2.02
+#>  14 413 -24.62 1.54
+#>  20 600 -33.50 1.44
+```
+
+- At `h = 4`, only `108` homes stay inside the band, so the estimate (`-23.12`) wobbles with a large `se` of `2.97`.
+- At `h = 8`, `239` homes tighten `se` to `2.02` while staying close to the true `-18` drop (`-20.64`).
+- At `h = 14` (`413` homes) and `h = 20` (all `600` homes), `se` shrinks to `1.44`, yet the estimate plunges to `-33.50`, nearly double the true effect because the true curve bends away from the straight lines.
+
+In applied work, packages such as `rdrobust` pick data-driven bandwidths and compute bias-corrected intervals automatically, while every step we ran here uses pure base R.
 
 === step === widget
-## How the bandwidth choice changes the answer
+## Explore Bandwidth Sensitivity Live
 
-Rosewood's $15 bandwidth was a choice, not a law, and a different choice would have given a different jump.
+This interactive sandbox runs a **separate built-in simulation** (running variable from -1 to 1, cutoff at 0, true jump of 4) so you can watch the local lines rotate as you change the bandwidth.
 
-The widget below runs the same idea on its own simulated data: 500 shoppers crossing a cutoff at 0 instead of $50, with a true jump of 4 instead of $6. Toggle between a narrow, medium and wide bandwidth and watch the two fitted lines, and the printed jump, move.
+Click `Narrow (0.3)`, `Medium (0.6)`, and `Wide (1.0)` to watch how the two fitted lines tilt and how the estimated jump shifts relative to the true jump of 4; pressing Run evaluates a fixed R draw at bandwidth `0.5` (`rdd = 3.79`, `naive = 6.09`).
 
 ::widget rdd-cutoff {}
 
-A narrow bandwidth keeps only the shoppers nearest the cutoff, the ones most alike on everything except treatment, so the estimate is less biased. But fewer shoppers also means the fitted line wobbles more from one sample to the next, so the estimate is noisier. A wide bandwidth does the opposite: more shoppers steady the line, but if spend and second-visit spend do not relate in a perfectly straight way further from the cutoff, the extra points pull the estimate away from the truth.
+=== step === quiz
+## Pick the Better Bandwidth
 
-That is the bandwidth's trade-off, bias against variance, and it is the central practical judgment call in a regression discontinuity design. Rosewood's own $15 choice sits in the middle of that trade-off: wide enough to give each local line sixty-odd shoppers to fit, narrow enough that none of those shoppers are far enough from $50 for the relationship to have started curving.
+In Clearwater's bandwidth table, `h = 8` gave `-20.64` (standard error `2.02`) and `h = 20` gave `-33.50` (smallest standard error `1.44`), while true savings were -\$18. Why should you still trust `h = 8` over `h = 20`?
 
-=== step === concept
-## Can shoppers manipulate their way across the cutoff?
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Low variance does not help if the line is aimed at the wrong spot; curvature far from 70 pushed the h = 20 jump all the way to minus 33.50.", "no":"Standard error only measures random noise around the fitted line, not whether the straight line itself is bent away from the true curve."}
+- Because `h = 20` has too few homes to estimate a slope
+- Because a smaller standard error cannot protect against curvature bias far from 70
+- Because `h = 8` always produces a statistically significant p-value
+::hint Compare both jumps against the true insulation savings of minus \$18 a month.
+::hint Look at what happens when you fit a straight line across a bending curve spanning 20 points on each side.
 
-The jump at the cutoff is only a fair comparison if shoppers end up just below or just above $50 for reasons that have nothing to do with the credit itself.
+=== step === tryit
+## Your Turn: Estimate the Jump at h = 10
 
-Imagine a shopper notices the $50 threshold and adds a dollar of filler to their basket on purpose, just to cross it. That shopper is no longer like an honest $51 spender. They wanted the credit badly enough to act on it, which is exactly the kind of difference the cutoff design is supposed to rule out. If enough shoppers do this, the comparison right at the cutoff stops being fair, because the shoppers who land just above $50 are no longer a random slice of "roughly $50 spenders," they are a slice that specifically wanted in.
-
-The check for this looks at how many shoppers land in narrow bins on each side of the cutoff. If nobody is manipulating their spend, the counts just below and just above $50 should be close to even, since there is no reason for real shopping behavior to pile up on one side of an arbitrary dollar amount.
+Check bandwidth sensitivity at `h = 10` on the Clearwater homes. Filter `homes` into `band` keeping only rows where `abs(homes$c_score) <= 10`, fit `lm(bill ~ treat * c_score, data = band)`, and extract the `"treat"` coefficient into `jump_10` using `coef(fit)`.
 
 ```r
-# Count shoppers in $5-wide bins around the $50 cutoff
-bins <- c(35, 40, 45, 50, 55, 60, 65)
-table(cut(shops$first_visit_spend, bins, right = FALSE))
+# Keep homes within 10 points of score 70, fit the local model, and extract the jump
+set.seed(107)
+n <- 600
+score <- round(runif(n, 50, 90), 2)
+c_score <- score - 70
+treat <- as.integer(score >= 70)
+bill <- round(204 + 1.4 * c_score + 0.004 * c_score^3 - 18 * treat + rnorm(n, 0, 8), 2)
+homes <- data.frame(score = score, c_score = c_score, treat = treat, bill = bill)
+
+band <- ____
+fit <- lm(bill ~ treat * c_score, data = band)
+jump_10 <- ____
+round(jump_10, 2)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(band|fit|jump_10)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:fit[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bband\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*band[ \\t]*(?:<-|=)(?![=])|jump_10[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bfit\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*band[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:homes\\x5B[ \\t]*(?:abs[ \\t]*[(][ \\t]*(?:homes\\$c_score|homes\\$score[ \\t]*-[ \\t]*70(?:\\.0+)?)[ \\t]*[)][ \\t]*<=[ \\t]*10(?:\\.0+)?|10(?:\\.0+)?[ \\t]*>=[ \\t]*abs[ \\t]*[(][ \\t]*(?:homes\\$c_score|homes\\$score[ \\t]*-[ \\t]*70(?:\\.0+)?)[ \\t]*[)]|homes\\$c_score[ \\t]*>=[ \\t]*-10(?:\\.0+)?[ \\t]*&[ \\t]*homes\\$c_score[ \\t]*<=[ \\t]*10(?:\\.0+)?|homes\\$c_score[ \\t]*<=[ \\t]*10(?:\\.0+)?[ \\t]*&[ \\t]*homes\\$c_score[ \\t]*>=[ \\t]*-10(?:\\.0+)?)[ \\t]*,[ \\t]*\\x5D|(?:base::)?subset[ \\t]*[(][ \\t]*homes[ \\t]*,[ \\t]*(?:abs[ \\t]*[(][ \\t]*(?:(?:homes\\$)?c_score|(?:homes\\$)?score[ \\t]*-[ \\t]*70(?:\\.0+)?)[ \\t]*[)][ \\t]*<=[ \\t]*10(?:\\.0+)?|10(?:\\.0+)?[ \\t]*>=[ \\t]*abs[ \\t]*[(][ \\t]*(?:(?:homes\\$)?c_score|(?:homes\\$)?score[ \\t]*-[ \\t]*70(?:\\.0+)?)[ \\t]*[)]|(?:homes\\$)?c_score[ \\t]*>=[ \\t]*-10(?:\\.0+)?[ \\t]*&[ \\t]*(?:homes\\$)?c_score[ \\t]*<=[ \\t]*10(?:\\.0+)?|(?:homes\\$)?c_score[ \\t]*<=[ \\t]*10(?:\\.0+)?[ \\t]*&[ \\t]*(?:homes\\$)?c_score[ \\t]*>=[ \\t]*-10(?:\\.0+)?)[ \\t]*[)]))\\s*[)]|(?:(?:homes\\x5B[ \\t]*(?:abs[ \\t]*[(][ \\t]*(?:homes\\$c_score|homes\\$score[ \\t]*-[ \\t]*70(?:\\.0+)?)[ \\t]*[)][ \\t]*<=[ \\t]*10(?:\\.0+)?|10(?:\\.0+)?[ \\t]*>=[ \\t]*abs[ \\t]*[(][ \\t]*(?:homes\\$c_score|homes\\$score[ \\t]*-[ \\t]*70(?:\\.0+)?)[ \\t]*[)]|homes\\$c_score[ \\t]*>=[ \\t]*-10(?:\\.0+)?[ \\t]*&[ \\t]*homes\\$c_score[ \\t]*<=[ \\t]*10(?:\\.0+)?|homes\\$c_score[ \\t]*<=[ \\t]*10(?:\\.0+)?[ \\t]*&[ \\t]*homes\\$c_score[ \\t]*>=[ \\t]*-10(?:\\.0+)?)[ \\t]*,[ \\t]*\\x5D|(?:base::)?subset[ \\t]*[(][ \\t]*homes[ \\t]*,[ \\t]*(?:abs[ \\t]*[(][ \\t]*(?:(?:homes\\$)?c_score|(?:homes\\$)?score[ \\t]*-[ \\t]*70(?:\\.0+)?)[ \\t]*[)][ \\t]*<=[ \\t]*10(?:\\.0+)?|10(?:\\.0+)?[ \\t]*>=[ \\t]*abs[ \\t]*[(][ \\t]*(?:(?:homes\\$)?c_score|(?:homes\\$)?score[ \\t]*-[ \\t]*70(?:\\.0+)?)[ \\t]*[)]|(?:homes\\$)?c_score[ \\t]*>=[ \\t]*-10(?:\\.0+)?[ \\t]*&[ \\t]*(?:homes\\$)?c_score[ \\t]*<=[ \\t]*10(?:\\.0+)?|(?:homes\\$)?c_score[ \\t]*<=[ \\t]*10(?:\\.0+)?[ \\t]*&[ \\t]*(?:homes\\$)?c_score[ \\t]*>=[ \\t]*-10(?:\\.0+)?)[ \\t]*[)])))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?lm[ \\t]*[(][ \\t]*bill[ \\t]*~[ \\t]*(?:treat[ \\t]*\\*[ \\t]*c_score|c_score[ \\t]*\\*[ \\t]*treat)[ \\t]*,[ \\t]*data[ \\t]*=[ \\t]*band[ \\t]*[)])\\s*[)]|(?:(?:stats::)?lm[ \\t]*[(][ \\t]*bill[ \\t]*~[ \\t]*(?:treat[ \\t]*\\*[ \\t]*c_score|c_score[ \\t]*\\*[ \\t]*treat)[ \\t]*,[ \\t]*data[ \\t]*=[ \\t]*band[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*jump_10[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:(?:(?:stats::)?coef(?:ficients)?[ \\t]*[(][ \\t]*fit[ \\t]*[)]|fit\\$coefficients)[ \\t]*(?:\\x5B\\x5B[ \\t]*(?:\"treat\"|'treat')[ \\t]*\\x5D\\x5D|\\x5B[ \\t]*(?:\"treat\"|'treat')[ \\t]*\\x5D)|(?:(?:stats::)?coef(?:ficients)?[ \\t]*[(][ \\t]*(?:base::)?summary[ \\t]*[(][ \\t]*fit[ \\t]*[)][ \\t]*[)]|(?:base::)?summary[ \\t]*[(][ \\t]*fit[ \\t]*[)]\\$coefficients)[ \\t]*\\x5B[ \\t]*(?:\"treat\"|'treat')[ \\t]*,[ \\t]*(?:\"Estimate\"|'Estimate')[ \\t]*\\x5D)[ \\t]*[)]|(?:(?:(?:stats::)?coef(?:ficients)?[ \\t]*[(][ \\t]*fit[ \\t]*[)]|fit\\$coefficients)[ \\t]*(?:\\x5B\\x5B[ \\t]*(?:\"treat\"|'treat')[ \\t]*\\x5D\\x5D|\\x5B[ \\t]*(?:\"treat\"|'treat')[ \\t]*\\x5D)|(?:(?:stats::)?coef(?:ficients)?[ \\t]*[(][ \\t]*(?:base::)?summary[ \\t]*[(][ \\t]*fit[ \\t]*[)][ \\t]*[)]|(?:base::)?summary[ \\t]*[(][ \\t]*fit[ \\t]*[)]\\$coefficients)[ \\t]*\\x5B[ \\t]*(?:\"treat\"|'treat')[ \\t]*,[ \\t]*(?:\"Estimate\"|'Estimate')[ \\t]*\\x5D)))\\s*[)]|(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:(?:(?:stats::)?coef(?:ficients)?[ \\t]*[(][ \\t]*fit[ \\t]*[)]|fit\\$coefficients)[ \\t]*(?:\\x5B\\x5B[ \\t]*(?:\"treat\"|'treat')[ \\t]*\\x5D\\x5D|\\x5B[ \\t]*(?:\"treat\"|'treat')[ \\t]*\\x5D)|(?:(?:stats::)?coef(?:ficients)?[ \\t]*[(][ \\t]*(?:base::)?summary[ \\t]*[(][ \\t]*fit[ \\t]*[)][ \\t]*[)]|(?:base::)?summary[ \\t]*[(][ \\t]*fit[ \\t]*[)]\\$coefficients)[ \\t]*\\x5B[ \\t]*(?:\"treat\"|'treat')[ \\t]*,[ \\t]*(?:\"Estimate\"|'Estimate')[ \\t]*\\x5D)[ \\t]*[)]|(?:(?:(?:stats::)?coef(?:ficients)?[ \\t]*[(][ \\t]*fit[ \\t]*[)]|fit\\$coefficients)[ \\t]*(?:\\x5B\\x5B[ \\t]*(?:\"treat\"|'treat')[ \\t]*\\x5D\\x5D|\\x5B[ \\t]*(?:\"treat\"|'treat')[ \\t]*\\x5D)|(?:(?:stats::)?coef(?:ficients)?[ \\t]*[(][ \\t]*(?:base::)?summary[ \\t]*[(][ \\t]*fit[ \\t]*[)][ \\t]*[)]|(?:base::)?summary[ \\t]*[(][ \\t]*fit[ \\t]*[)]\\$coefficients)[ \\t]*\\x5B[ \\t]*(?:\"treat\"|'treat')[ \\t]*,[ \\t]*(?:\"Estimate\"|'Estimate')[ \\t]*\\x5D))))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work. Inside h = 10 (291 homes), the sharp RDD jump is minus 21.94 dollars a month, sitting right between minus 20.64 at h = 8 and minus 24.62 at h = 14.", "no":"Make sure band keeps rows with abs(homes$c_score) within 10 (both sides of zero), leave the fit line unchanged, and pull the element named treat out of coef(fit)."}
+::hint Filter both sides around 0 with abs(homes$c_score) less than or equal to 10, keeping the comma before the closing bracket.
+::hint Pull a named coefficient out of a fitted lm object with coef(fit) indexed by "treat" using paired brackets.
+::solution
+```r
+# Keep homes within 10 points of score 70, fit the local model, and extract the jump
+set.seed(107)
+n <- 600
+score <- round(runif(n, 50, 90), 2)
+c_score <- score - 70
+treat <- as.integer(score >= 70)
+bill <- round(204 + 1.4 * c_score + 0.004 * c_score^3 - 18 * treat + rnorm(n, 0, 8), 2)
+homes <- data.frame(score = score, c_score = c_score, treat = treat, bill = bill)
+
+band <- homes[abs(homes$c_score) <= 10, ]
+fit <- lm(bill ~ treat * c_score, data = band)
+jump_10 <- coef(fit)["treat"]
+round(jump_10, 2)
+#>  treat 
+#> -21.94 
+```
+
+=== step === concept
+## Checking for Sorting Around the Cutoff
+
+Even a well-chosen bandwidth breaks if people **game the cutoff**. Suppose kind inspectors nudge borderline 68.5 homes up to 70.6 so neighbors qualify for free insulation. Suddenly, homes just above 70 differ in who owns them or how proactive they are.
+
+<img src="www/lesson-diagrams/Regression-Discontinuity-and-Synthetic-Control/rdd-sorting-bins.svg" alt="Grouped bar chart of home counts in 2-point heat-loss score bins around cutoff 70. Honest scores read 26, 34, 24, and 23 homes across 66 to 74. Gamed scores read 26, 16, 42, and 23, showing a dip below 70 and a pile-up right above 70." class="lesson-diagram">
+
+To check for **bunching**, we slice `score` into 2-point bins with `cut()` (`right = FALSE` means `[68,70)` includes 68 and stops just below 70) and count each bin with `table()`. With 600 homes spread evenly across 20 two-point bins from 50 to 90, the random baseline is about **30 homes per bin**.
+
+```r
+# Count homes in 2-point bins near 70: honest vs gamed scores
+set.seed(107)
+n <- 600
+score <- round(runif(n, 50, 90), 2)
+breaks <- seq(62, 78, by = 2)
+print(table(cut(score, breaks = breaks, right = FALSE)))
 #> 
-#> [35,40) [40,45) [45,50) [50,55) [55,60) [60,65) 
-#>      19      20      24      22      18      22 
-```
+#> [62,64) [64,66) [66,68) [68,70) [70,72) [72,74) [74,76) [76,78) 
+#>      29      35      26      34      24      23      27      41 
 
-Rosewood's real data splits 24 against 22 in the two bins nearest the cutoff, close to even. Now look at what happens when some shoppers near $48 to $50 deliberately add a bit of filler to cross the line.
-
-```r
-# Simulate shoppers near $48-50 adding a bit of filler to cross the cutoff on purpose
-set.seed(11)
-manipulated_spend <- shops$first_visit_spend
-near_cutoff <- which(manipulated_spend >= 48 & manipulated_spend < 50)
-crossing    <- near_cutoff[runif(length(near_cutoff)) < 0.85]
-manipulated_spend[crossing] <- manipulated_spend[crossing] + runif(length(crossing), 1.2, 3.5)
-
-table(cut(manipulated_spend, bins, right = FALSE))
+set.seed(108)
+nudge <- score >= 68 & score < 70 & runif(n) < 0.55
+score_gamed <- score
+score_gamed[nudge] <- round(score_gamed[nudge] + 2.1, 2)
+print(table(cut(score_gamed, breaks = breaks, right = FALSE)))
 #> 
-#> [35,40) [40,45) [45,50) [50,55) [55,60) [60,65) 
-#>      19      20      15      31      18      22 
+#> [62,64) [64,66) [66,68) [68,70) [70,72) [72,74) [74,76) [76,78) 
+#>      29      35      26      16      42      23      27      41 
 ```
 
-Ten of the thirteen shoppers who started out just under $50 crossed over on purpose, and the bin just below the cutoff drops from 24 to 15 while the bin just above jumps from 22 to 31. That spike is the signature of manipulation: a dip right below the cutoff and a pile-up right above it. Rosewood's own bin counts look nothing like that, which is what licenses treating the 6.66 jump as the credit's real effect rather than something shoppers engineered. A formal version of this bin-count comparison is called the McCrary test, after the paper that proposed it.
+- In the honest scores, counts near 70 fluctuate around the ~30 baseline (`34` in `[68,70)` and `24` in `[70,72)`). Even `[76,78) = 41` is ordinary random noise away from the cutoff.
+- In the gamed scores, 18 nudged homes leave a sharp hole below 70 (`16` in `[68,70)`) and an immediate pile-up above 70 (`42` in `[70,72)`).
+
+In production analyses, formal density tests in packages such as `rddensity` assign a test statistic to that pile-up, so you never have to eyeball bin counts alone.
+
+=== step === quiz
+## Spot a Broken RDD Design
+
+Select every warning sign that undermines a sharp RDD estimate.
+
+::multi-select {"correct":[1,2,4], "gate":true, "ok":"Correct. Bunching past the cutoff, wide-band curvature bias, and forgetting to center all distort the jump, while smooth bin counts are what you want to see.", "no":"Look closely at which items break comparability near the cutoff or pull the jump away from 70. Smooth counts across bins are reassuring, not a warning sign."}
+- Bin counts plunge just below 70 and spike right above 70
+- A wide bandwidth forces straight lines over a visibly bending curve
+- Bin counts stay roughly even across both sides of 70
+- You read the `treat` coefficient from `lm(bill ~ treat * score)` without centering at 70
+::hint Three choices break the sharp RDD estimate; one choice is the healthy sign you hope to find.
+::hint Remember what happened to the `treat` coefficient before we subtracted 70 from `score`.
 
 === step === concept
-## One store, no clean twin: the synthetic control setup
+## Enter Synthetic Control: When Only One Unit Is Treated
 
-So that covers how to estimate and check a cutoff design. Now for a setting with no cutoff at all.
+One year later, Clearwater rolls out a citywide off-peak smart-meter rate in 2022. Now there is **no cutoff across homes**: the entire city switched at once, and five neighboring cities (`Alder`, `Birch`, `Cedar`, `Elm`, `Fern`) kept the old flat rate.
 
-Rosewood's Elm Street store switched its checkout lanes to self-checkout in week 21 of a 30-week sales panel. There is exactly one Elm Street, so there is nobody to compare it against directly the way the credit example compared a $49 shopper to a $51 shopper. Rosewood runs four other stores that never switched, but each one sits on its own trend: one is busier and growing faster, another is smaller and flatter, and none of them tracks Elm Street's own sales closely enough on its own to serve as a stand-in.
+Look at the average winter monthly electricity bills during the pre-policy years (2010 to 2021):
 
-The idea behind **synthetic control** is to stop looking for one good twin and instead build one, by blending the four donor stores together.
+| City | Role | 2010-2021 average bill |
+|---|---|---:|
+| Clearwater | Treated in 2022 | \$182.2 |
+| Alder | Untreated donor | \$177.2 |
+| Birch | Untreated donor | \$184.5 |
+| Cedar | Untreated donor | \$190.6 |
 
-```r
-# Simulate 30 weeks of sales for Elm Street and 4 donor stores
-set.seed(21)
-weeks <- 1:30
-donor_A <- round(220 + 1.0 * weeks + rnorm(30, 0, 5), 1)
-donor_B <- round(160 + 0.4 * weeks + rnorm(30, 0, 5), 1)
-donor_C <- round(300 + 1.6 * weeks + rnorm(30, 0, 5), 1)
-donor_D <- round(120 + 0.3 * weeks + rnorm(30, 0, 5), 1)
+No single neighbor matches Clearwater's bill level, and each grows at a slightly different pace (`Elm` sits way up at \$212.6, while `Fern` sits way down at \$150.2).
 
-donors     <- cbind(donor_A, donor_B, donor_C, donor_D)
-elm_base   <- as.numeric(donors %*% c(0.5, 0.3, 0.2, 0))
-elm_street <- round(elm_base + rnorm(30, 0, 4), 1)
-elm_street[21:30] <- round(elm_street[21:30] + 15, 1)
-
-store_panel <- data.frame(week = weeks, elm_street, donor_A, donor_B, donor_C, donor_D)
-head(store_panel, 5)
-#>   week elm_street donor_A donor_B donor_C donor_D
-#> 1    1      216.4   225.0   151.2   299.3   119.0
-#> 2    2      219.2   224.6   158.8   307.8   123.6
-#> 3    3      223.4   231.7   161.3   294.3   122.5
-#> 4    4      219.7   217.6   166.2   298.0   121.5
-#> 5    5      232.3   236.0   170.2   316.8   127.1
-```
-
-Elm Street's sales sit somewhere between the four donors, closer to some than others, with 15 extra units a week built in from week 21 onward as the true effect of the switch. No single donor store's own column is a close match for Elm Street's. Blending the four donor stores into one series that does track it, before the switch ever happens, takes the right weight on each one.
+Instead of picking one flawed comparison city, a **synthetic control** builds a custom twin as a **weighted blend of untreated donor units** whose weights are non-negative and sum to 1. Keeping weights between 0 and 1 stops the model from inventing extreme blends like three times Alder minus two times Fern.
 
 === step === concept
-## Building the donor blend: weights that sum to one
+## Scoring a 2-Donor Blend
 
-A blend only makes sense if the weights on the four donors are sensible: none of them negative, since a store cannot contribute "negative sales," and they should add up to one, so the blend stays on the same scale as a single store's sales rather than drifting off to some arbitrary size.
+Look at just the first three pre-policy years (2010 to 2012) using two neighbors, `Alder` and `Birch`:
 
-A neat trick enforces both of those at once. Instead of searching over weights directly, search over four unconstrained numbers, theta, and turn them into weights with `exp(theta) / sum(exp(theta))`. Exponentiating makes every value positive no matter what theta is, and dividing by the total forces the four weights to sum to exactly one. This is called a **softmax**, and it means `optim()` can search freely over theta without ever needing to know about the nonnegative-and-sums-to-one constraint at all.
+| Year | Clearwater | Alder | Birch | 50/50 blend | 70/30 blend |
+|---:|---:|---:|---:|---:|---:|
+| 2010 | 168.5 | 161.3 | 175.9 | 168.60 | 165.68 |
+| 2011 | 172.4 | 164.4 | 180.3 | 172.35 | 169.17 |
+| 2012 | 168.4 | 164.4 | 173.0 | 168.70 | 166.98 |
 
-The loss `optim()` minimizes is the summed squared gap between Elm Street and the weighted donor blend, using only the 20 pre-switch weeks. Pre-switch is the only period where a good blend is even checkable, since Elm Street had not changed yet.
+Each cell multiplies donor bills by their weights and adds them up. For 2010, the `70/30` blend is `0.70 * 161.3 + 0.30 * 175.9 = 165.68`.
+
+Now square each year's miss and sum across all three years. The `50/50` blend has a total squared error of **0.10**, while the `70/30` blend has a total squared error of **20.40**. Clearly, `50/50` makes the far closer twin.
+
+=== step === concept
+## Keeping Weights Valid With Softmax
+
+When R's optimizer searches for the lowest squared error, we do not want it crashing into hard walls at `0` and `1`. Instead, `optim()` searches over unconstrained numbers called `theta`, and the **softmax formula** turns them into valid donor weights: `exp(theta) / sum(exp(theta))`.
+
+Because `exp(theta)` is always strictly positive, every weight stays above zero (approaching `0` arbitrarily closely without equaling exact `0`). Dividing by `sum(exp(theta))` forces the weights to sum to `1`.
+
+Here is a **3-donor illustration** (rounded to 3 decimal places; exact weights always sum to `1`):
+
+- `theta = c(0, 0, 0)` gives `0.333, 0.333, 0.333` (equal weights; `0.999` after rounding).
+- `theta = c(2, 0, 0)` gives `0.787, 0.107, 0.107` (mostly donor 1; `1.001` after rounding).
+- `theta = c(2, -1, 0)` gives `0.844, 0.042, 0.114` (sums to `1.000`).
+
+=== step === quiz
+## Complete the Blend Rules
+
+Fill in the blanks to lock in the three rules that keep a synthetic control honest.
+
+::fill-blank {"gate":true, "prompt":"Every donor weight must be ___, the weights must sum to ___, and we choose them using only ___ years.", "blanks":["non-negative","one","pre-policy"], "bank":["non-negative","negative","one","zero","pre-policy","post-policy"], "ok":"Spot on. Non-negative weights summing to one stay inside the range of real donors, and fitting only on pre-policy years prevents the policy effect from leaking into the weights.", "no":"Think about preventing wild extrapolation and keeping post-policy outcomes out of the weight search."}
+::hint What sign stops a blend from subtracting one city to extrapolate outside the data?
+::hint Can we peek at 2022 to 2025 when choosing Clearwater's twin?
+
+=== step === concept
+## Setting Up the Cities and Loss Function
+
+Matrix multiplication (`%*%`) multiplies each donor column by its weight and sums across columns. For two quick years `Alder = c(160, 170)` and `Birch = c(180, 190)`, `cbind(Alder, Birch) %*% c(0.6, 0.4)` returns `c(168, 178)`.
+
+Below we build the 16-year city matrix with `cbind()` (stacking columns side by side). Clearwater's simulated recipe is **50% Alder + 30% Birch + 20% Cedar**, followed by a `-14` dollar drop in 2022 to 2025. Here `as.numeric()` turns the 1-column matrix from `%*%` into a plain vector.
 
 ```r
-# Find donor weights that make the blend track Elm Street before week 21
-pre <- 1:20
-loss <- function(theta) {
-  w    <- exp(theta) / sum(exp(theta))                 # softmax: weights are nonnegative and sum to 1
-  pred <- as.numeric(as.matrix(store_panel[pre, c("donor_A", "donor_B", "donor_C", "donor_D")]) %*% w)
-  sum((store_panel$elm_street[pre] - pred)^2)           # summed squared pre-period gap
+# Simulate Clearwater and 5 donor cities, then define the pre-policy loss
+set.seed(204)
+years <- 2010:2025
+pre <- 1:12
+post <- 13:16
+t_idx <- seq_along(years)
+common <- 165 + 2.2 * t_idx + c(0, 6, -4, 3, -2, 8, -3, 2, 7, -5, 4, -1, 5, -2, 6, 1)
+donors <- cbind(
+  Alder = common - 6 + 0.5 * t_idx + rnorm(16, 0, 1.8),
+  Birch = common + 8 - 0.6 * t_idx + rnorm(16, 0, 1.8),
+  Cedar = common + 2 + 1.2 * t_idx + rnorm(16, 0, 1.8),
+  Elm = common + 22 + 1.6 * t_idx + rnorm(16, 0, 1.8),
+  Fern = common - 20 - 1.5 * t_idx + rnorm(16, 0, 1.8)
+)
+clearwater <- as.numeric(donors %*% c(0.50, 0.30, 0.20, 0, 0)) + rnorm(16, 0, 0.9)
+clearwater[post] <- clearwater[post] - 14
+loss_fn <- function(th) {
+  w <- exp(th) / sum(exp(th))
+  sum((clearwater[pre] - donors[pre, ] %*% w)^2)
 }
-
-set.seed(21)
-fit   <- optim(rep(0, 4), loss)
-w_hat <- exp(fit$par) / sum(exp(fit$par))
-round(w_hat, 2)
-#> [1] 0.70 0.19 0.12 0.00
+round(loss_fn(rep(0, 5)), 2)
+#> [1] 21.01
 ```
 
-The recovered weights lean heavily on `donor_A`, take a smaller share from `donor_B` and `donor_C`, and land on exactly zero for `donor_D`. That last donor's own trend, flat and slow, is the one that looks least like Elm Street's, so `optim()` gives it nothing. Now build the full blended series from those weights, for all 30 weeks, and compare it with Elm Street both before and after the switch.
+- Notice `loss_fn` slices `[pre]` only (`2010` to `2021`), so the post-policy drop (`-14` in `2022` to `2025`) never touches the weights.
+- Starting at five equal weights (`theta = rep(0, 5)`), the total pre-policy squared error is `21.01`.
+
+=== step === concept
+## Solving for Donor Weights in Base R
+
+Now we hand `loss_fn` to `optim()` starting from `rep(0, 5)`. Here `method = "BFGS"` selects a smooth gradient-based optimizer, `control = list(maxit = 2000)` gives it up to 2,000 steps to converge, and `setNames()` attaches the city names to the resulting weights.
+
+After `optim()` finishes, we take the winning unconstrained `theta` values from `opt$par`, which softmax converts into valid donor weights.
 
 ```r
-# Build the synthetic twin from the weights, then compare it with Elm Street
-synthetic <- as.numeric(as.matrix(store_panel[, c("donor_A", "donor_B", "donor_C", "donor_D")]) %*% w_hat)
-pre_gap   <- mean(store_panel$elm_street[1:20]  - synthetic[1:20])
-effect    <- mean(store_panel$elm_street[21:30] - synthetic[21:30])
-round(c(true = 15, effect = effect, pre_gap = pre_gap), 2)
-#>    true  effect pre_gap 
-#>   15.00   14.38    0.06 
+# Minimize pre-policy squared error with optim() and recover donor weights
+set.seed(204)
+years <- 2010:2025
+pre <- 1:12
+post <- 13:16
+t_idx <- seq_along(years)
+common <- 165 + 2.2 * t_idx + c(0, 6, -4, 3, -2, 8, -3, 2, 7, -5, 4, -1, 5, -2, 6, 1)
+donors <- cbind(
+  Alder = common - 6 + 0.5 * t_idx + rnorm(16, 0, 1.8),
+  Birch = common + 8 - 0.6 * t_idx + rnorm(16, 0, 1.8),
+  Cedar = common + 2 + 1.2 * t_idx + rnorm(16, 0, 1.8),
+  Elm = common + 22 + 1.6 * t_idx + rnorm(16, 0, 1.8),
+  Fern = common - 20 - 1.5 * t_idx + rnorm(16, 0, 1.8)
+)
+clearwater <- as.numeric(donors %*% c(0.50, 0.30, 0.20, 0, 0)) + rnorm(16, 0, 0.9)
+clearwater[post] <- clearwater[post] - 14
+loss_fn <- function(th) {
+  w <- exp(th) / sum(exp(th))
+  sum((clearwater[pre] - donors[pre, ] %*% w)^2)
+}
+opt <- optim(rep(0, 5), loss_fn, method = "BFGS", control = list(maxit = 2000))
+w_hat <- setNames(exp(opt$par) / sum(exp(opt$par)), colnames(donors))
+round(w_hat, 3)
+#> Alder Birch Cedar   Elm  Fern 
+#> 0.413 0.193 0.216 0.088 0.090 
 ```
 
-Before the switch, the gap between Elm Street and its synthetic blend averages 0.06 units a week, essentially nothing. After the switch, that same gap jumps to 14.38 units a week, close to the true 15 built into the data. The pre-period number is what makes the post-period number worth believing.
+- Optimization cuts the total pre-policy squared error from `21.01` down to `7.04`.
+- Compared with Clearwater's true `50/30/20` recipe, `Alder` (`0.413`), `Birch` (`0.193`), and `Cedar` (`0.216`) capture `0.822` of the rounded weight.
+- `Elm` (`0.088`) and `Fern` (`0.090`) pick up small offsetting noise weights because they sit above and below Clearwater. All five weights stay positive and sum to `1.000`.
+
+For full studies that also match city demographics alongside past outcomes, practitioners often reach for the `Synth` package; here we stay in pure base R so every line is visible.
+
+=== step === concept
+## Measuring the Pre-Fit and Post-Policy Gap
+
+Now apply `w_hat` across all 16 years to trace **synthetic Clearwater**, then check two numbers: the **pre-policy RMSE** (root mean squared error: square the pre-policy gaps, average them, take the square root) and the **post-policy average gap**.
+
+<img src="www/lesson-diagrams/Regression-Discontinuity-and-Synthetic-Control/synth-control-trajectory.svg" alt="Clearwater monthly winter electricity bills from 2010 to 2025 plotted against its dashed synthetic twin and five pale donor cities. Pre-policy lines overlap closely through 2021, then Clearwater drops 14.90 dollars below the synthetic twin after the 2022 policy." class="lesson-diagram">
+
+```r
+# Compute synthetic Clearwater, pre-policy RMSE, and post-policy gaps
+set.seed(204); years <- 2010:2025; pre <- 1:12; post <- 13:16; t_idx <- seq_along(years)
+common <- 165 + 2.2 * t_idx + c(0, 6, -4, 3, -2, 8, -3, 2, 7, -5, 4, -1, 5, -2, 6, 1)
+donors <- cbind(Alder = common - 6 + 0.5 * t_idx + rnorm(16, 0, 1.8),
+  Birch = common + 8 - 0.6 * t_idx + rnorm(16, 0, 1.8),
+  Cedar = common + 2 + 1.2 * t_idx + rnorm(16, 0, 1.8),
+  Elm = common + 22 + 1.6 * t_idx + rnorm(16, 0, 1.8),
+  Fern = common - 20 - 1.5 * t_idx + rnorm(16, 0, 1.8))
+clearwater <- as.numeric(donors %*% c(0.50, 0.30, 0.20, 0, 0)) + rnorm(16, 0, 0.9); clearwater[post] <- clearwater[post] - 14
+loss_fn <- function(th) { w <- exp(th) / sum(exp(th)); sum((clearwater[pre] - donors[pre, ] %*% w)^2) }
+opt <- optim(rep(0, 5), loss_fn, method = "BFGS", control = list(maxit = 2000))
+w_hat <- exp(opt$par) / sum(exp(opt$par))
+synth <- as.numeric(donors %*% w_hat); gap <- clearwater - synth
+round(c(pre_rmse = sqrt(mean(gap[pre]^2)), post_avg = mean(gap[post])), 2)
+#> pre_rmse post_avg 
+#>     0.77   -14.90 
+round(setNames(gap[post], years[post]), 2)
+#>   2022   2023   2024   2025 
+#> -14.92 -15.63 -14.34 -14.72 
+```
+
+- `pre_rmse` is `0.77`: across 12 pre-policy years, the synthetic twin tracks Clearwater to less than a dollar per month on average.
+- `post_avg` is `-14.90`: once the smart-meter rate starts in 2022, Clearwater drops nearly \$15 a month below its twin (very close to the true `-14` effect).
+- Each individual post-policy year (`2022`: `-14.92`, `2023`: `-15.63`, `2024`: `-14.34`, `2025`: `-14.72`) stays consistently negative instead of bouncing around zero.
+
+=== step === quiz
+## Order the Synthetic Control Workflow
+
+Put these four synthetic control steps in the order you should run them.
+
+::reorder {"gate":true, "prompt":"Arrange from first step to last step:", "ok":"Exactly right. Pick untreated donors first, fit weights on pre-policy years only, confirm a tight pre-policy fit, and only then read the post-policy gap.", "no":"Remember: never peek at post-policy years when fitting weights, and always verify the pre-policy fit before trusting the post-policy gap."}
+- Collect untreated donor units that never adopted the policy
+- Fit non-negative weights summing to one on pre-policy years only
+- Check that the synthetic twin tracks the treated unit closely before the policy
+- Read the post-policy gap across the post-policy years
+::hint Fitting weights comes before checking whether the fit actually looks close.
+::hint Reading the post-policy gap comes last, only after confirming the pre-policy match.
 
 === step === widget
-## Reading the post-policy gap as the effect
+## Toggle Trajectories vs. the Gap
 
-That near-zero pre-period gap and the jump after the switch are the whole payoff of the design, so it is worth seeing the general pattern once more, outside Rosewood's own numbers.
-
-The widget below builds its own synthetic control from 5 donor units over 20 pre-policy and 10 post-policy periods, with a true effect of 3 baked in, the same kind of setup as Elm Street's 30-week panel with its true effect of 15 units a week. Toggle between the trajectories view and the gap view.
+This interactive sandbox runs a **separate built-in 5-donor simulation** (20 pre-policy periods, 10 post-policy periods, true effect `+3`). Toggle between `Trajectories` and `Gap (effect)` to feel how a flat near-zero pre-policy gap shows why you can trust the post-policy jump.
 
 ::widget synth-control {}
 
-In the trajectories view, the treated line and its synthetic twin sit almost on top of each other before the policy point, then separate right after it. In the gap view, that separation becomes a single line: hovering near zero before the policy, then stepping up to about 3 after it. The same shape showed up in Elm Street's own numbers: a 0.06 gap before the switch, 14.38 after. A synthetic control whose pre-period gap is far from zero is not a trustworthy twin, and whatever gap it shows afterward is not a credible effect.
+=== step === concept
+## Why Run a Placebo Donor Check?
+
+A -\$14.90 drop sounds big, but could ordinary donor noise produce a gap that large? To check, run a **placebo donor check**: pretend each untreated city adopted the policy in 2022 and build its synthetic twin from the **other four untreated donors only** (never including treated Clearwater, whose -\$14 drop would contaminate a donor placebo).
+
+<img src="www/lesson-diagrams/Regression-Discontinuity-and-Synthetic-Control/synth-placebo-ratios.svg" alt="Horizontal bar chart of post-to-pre RMSPE ratios from the untreated-donor placebo check. Clearwater reaches 19.46, while the five untreated donor cities built from the other four donors sit between 1.10 and 2.68: Cedar 2.68, Birch 2.14, Fern 1.55, Elm 1.11, and Alder 1.10." class="lesson-diagram">
+
+Because an extreme city outside the donor range fits poorly even *before* 2022, raw post-policy gaps can mislead. Instead, we divide post-policy error by pre-policy error to get the **RMSPE ratio** (**Root Mean Squared Prediction Error**, the same RMSE formula applied to prediction errors): `post_rmse / pre_rmse` (squaring inside `post_rmse` keeps positive and negative years from canceling out).
 
 === step === concept
-## Which design fits your data?
+## Running the Placebo Loop in Base R
 
-Both designs recover a causal effect without randomizing anyone, but they need different raw materials.
+We wrap the optimization in one helper `fit_placebo(y, pool)` so Clearwater and every untreated donor run the exact same math. Inside the loop, `donors[, -j]` drops column `j` and `seq_len(ncol(donors))` counts `1` through `5`.
 
-Regression discontinuity needs a running variable and a cutoff rule that assigns treatment by crossing it, the way first-visit spend and $50 assigned Rosewood's credit. Synthetic control needs one treated unit and several untreated units observed over the same stretch of time, the way Elm Street and its four donor stores were observed over the same 30 weeks. A setting with neither, no threshold rule and no credible pool of untreated units to blend, fits neither design.
+```r
+# Run untreated-donor placebo check (excluding treated Clearwater from donor pools)
+set.seed(204)
+pre <- 1:12
+post <- 13:16
+t_idx <- 1:16
+common <- 165 + 2.2 * t_idx + c(0, 6, -4, 3, -2, 8, -3, 2, 7, -5, 4, -1, 5, -2, 6, 1)
+donors <- cbind(
+  Alder = common - 6 + 0.5 * t_idx + rnorm(16, 0, 1.8),
+  Birch = common + 8 - 0.6 * t_idx + rnorm(16, 0, 1.8),
+  Cedar = common + 2 + 1.2 * t_idx + rnorm(16, 0, 1.8),
+  Elm = common + 22 + 1.6 * t_idx + rnorm(16, 0, 1.8),
+  Fern = common - 20 - 1.5 * t_idx + rnorm(16, 0, 1.8)
+)
+clearwater <- as.numeric(donors %*% c(0.50, 0.30, 0.20, 0, 0)) + rnorm(16, 0, 0.9)
+clearwater[post] <- clearwater[post] - 14
 
-::prose-only the choice follows from what data exists, not from which design is more familiar
+fit_placebo <- function(y, pool) {
+  loss_fn <- function(th) {
+    w <- exp(th) / sum(exp(th))
+    sum((y[pre] - pool[pre, ] %*% w)^2)
+  }
+  opt <- optim(rep(0, ncol(pool)), loss_fn, method = "BFGS", control = list(maxit = 2000))
+  w <- exp(opt$par) / sum(exp(opt$par))
+  g <- y - as.numeric(pool %*% w)
+  pre_r <- sqrt(mean(g[pre]^2))
+  post_r <- sqrt(mean(g[post]^2))
+  round(c(pre_r, mean(g[post]), post_r / pre_r), 2)
+}
 
-[TIP] Ask two questions. Is there a single rule and threshold deciding who gets treated? That is regression discontinuity. Is there one treated unit and several untreated ones, observed over the same periods, with no such rule? That is synthetic control.
+res <- data.frame(unit = c("Clearwater", colnames(donors)), pre_rmse = NA_real_, post_gap = NA_real_, rmspe_ratio = NA_real_)
+res[1, 2:4] <- fit_placebo(clearwater, donors)
+for (j in seq_len(ncol(donors))) res[j + 1, 2:4] <- fit_placebo(donors[, j], donors[, -j])
+print(res, row.names = FALSE)
+#>        unit pre_rmse post_gap rmspe_ratio
+#>  Clearwater     0.77   -14.90       19.46
+#>       Alder     2.24     0.67        1.10
+#>       Birch     2.72    -5.42        2.14
+#>       Cedar     1.57     3.03        2.68
+#>         Elm    22.05    24.29        1.11
+#>        Fern    28.18   -43.53        1.55
+```
 
-::quiz {"correct": 2, "gate": true, "difficulty": "beginner"}
-- Regression discontinuity, using the discount's start date as the cutoff on a running variable. ::no
-- Synthetic control: one treated store set against several untreated stores over the same weeks, since there is no running variable or threshold deciding who gets the discount. ::ok Exactly. There is no spend level or any other running variable that switches the discount on, so no cutoff exists to build a discontinuity design around. One treated store and several untreated ones, observed over the same weeks, is precisely the setup synthetic control needs.
-- Either design, since both compare a treated outcome against an untreated one. ::no
-- Neither; a randomized trial is required before any causal effect can be estimated here. ::no Both designs exist precisely because you cannot always randomize. The deciding question is never "is a design available," it is which raw materials the data actually supply: a running variable and a threshold, or one treated unit against several untreated ones over the same periods. This setting supplies the second.
+- `Clearwater` pairs a tiny `pre_rmse` (`0.77`) with a huge post drop (`-14.90`), giving an `rmspe_ratio` of **19.46**.
+- The three well-matched untreated donors (`Alder`: `1.10`, `Birch`: `2.14`, `Cedar`: `2.68`) all stay below `2.7`.
+- `Elm` (`pre_rmse = 22.05`, `post_gap = 24.29`) and `Fern` (`pre_rmse = 28.18`, `post_gap = -43.53`) sit *outside* the other cities' range, so their raw post gaps look huge, yet their ratios are tiny (`1.11` and `1.55`).
+- With 6 total cities (1 treated + 5 donors), the **rank fraction** cannot beat `1 / 6 = 0.17`: if the policy did nothing, each of the 6 cities is equally likely to rank first, so `1 / 6` is the smallest possible fraction. Treat a placebo check as honest evidence of standing out, not as a tiny `p < 0.01` guarantee.
 
 === step === quiz
-## Quick check: regression discontinuity and synthetic control
+## Why Did Fern Have a Bigger Raw Gap?
 
-A synthetic control is only as good as the twin it builds. The question below checks what actually licenses trusting the gap it reports after a policy change.
+In the placebo table, untreated `Fern` had a raw `post_gap` of -\$43.53, almost three times larger in magnitude than Clearwater's -\$14.90. Why does that *not* weaken Clearwater's result?
 
-::prose-only quiz only; the picture that carries it is the pre-period and post-period gap already read in the earlier step
-
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- A large number of donor stores going into the blend. ::no
-- A near-zero gap between the treated store and its synthetic twin in the period before the policy. ::ok Right. The pre-period gap is the only check available on whether the synthetic twin is a believable stand-in. If it tracks the treated unit closely before the policy, the gap that opens up afterward is credible; if it does not, nothing that follows can be trusted.
-- A long post-policy period over which to observe the gap. ::no
-- High sales at the treated store before the policy. ::no None of these touch the one thing that actually justifies the post-policy gap. A long post-period, many donors or high sales say nothing about whether the synthetic twin resembled the treated unit before anything changed. Only a near-zero pre-period gap does, which is why it is checked first, every time.
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Exactly right. Fern sat far below all other cities even before 2022 (pre_rmse = 28.18), so its post-policy miss was just more of the same bad fit (ratio 1.55 vs Clearwater 19.46).", "no":"Always check pre_rmse before trusting a raw post-policy gap. A donor outside everyone else's range never had a valid synthetic twin to begin with."}
+- Because no weighted blend (non-negative weights summing to 1) of other cities could match Fern pre-policy (`pre_rmse = 28.18`), leaving a tiny ratio of `1.55`
+- Because `Fern` was excluded from the dataset before computing `optim()`
+- Because negative gaps are ignored for untreated donor units
+::hint Compare Fern's `pre_rmse` (28.18) with Clearwater's `pre_rmse` (0.77).
+::hint Look at the `rmspe_ratio` column right next to `post_gap`.
 
 === step === tryit
-## Your turn: estimate the jump at your own bandwidth
+## Your Turn: Compute the Pre-Fit and Post-Policy Gap
 
-Back to Rosewood's credit. The code below rescales first-visit spend so the cutoff sits at 0, the same units the bandwidth widget used earlier: a bandwidth of 1.0 reaches all the way to $50 on each side of the cutoff, and 0.3 reaches $15, the same window used earlier to fit the two local lines.
+Now put the core synthetic control calculation into your own hands: using Clearwater's winning weights from earlier, compute the synthetic twin and post-policy gap yourself.
+
+The starter code below already solves for the donor weights `w_hat`. Complete `synth` using matrix multiplication (`donors %*% w_hat`) and complete `post_effect` as the mean of `gap[post]`.
 
 ```r
-# Rescale spend so the cutoff sits at 0, then fit the two local lines and read the jump
-shops$z <- (shops$first_visit_spend - 50) / 50
-
-h <- 0.05                                         # try a bandwidth between 0.2 and 1.0
-left  <- lm(second_visit_spend ~ z, data = shops, subset = z <  0 & z >= -h)
-right <- lm(second_visit_spend ~ z, data = shops, subset = z >= 0 & z <=  h)
-jump  <- predict(right, data.frame(z = 0)) - predict(left, data.frame(z = 0))
-round(unname(jump), 2)
+# Build synthetic Clearwater from donors and w_hat, then compute the mean post-policy gap
+set.seed(204); pre <- 1:12; post <- 13:16; t_idx <- 1:16
+common <- 165 + 2.2 * t_idx + c(0, 6, -4, 3, -2, 8, -3, 2, 7, -5, 4, -1, 5, -2, 6, 1)
+donors <- cbind(Alder = common - 6 + 0.5 * t_idx + rnorm(16, 0, 1.8),
+  Birch = common + 8 - 0.6 * t_idx + rnorm(16, 0, 1.8), Cedar = common + 2 + 1.2 * t_idx + rnorm(16, 0, 1.8),
+  Elm = common + 22 + 1.6 * t_idx + rnorm(16, 0, 1.8), Fern = common - 20 - 1.5 * t_idx + rnorm(16, 0, 1.8))
+clearwater <- as.numeric(donors %*% c(0.50, 0.30, 0.20, 0, 0)) + rnorm(16, 0, 0.9); clearwater[post] <- clearwater[post] - 14
+loss_fn <- function(th) { w <- exp(th) / sum(exp(th)); sum((clearwater[pre] - donors[pre, ] %*% w)^2) }
+opt <- optim(rep(0, 5), loss_fn, method = "BFGS", control = list(maxit = 2000))
+w_hat <- exp(opt$par) / sum(exp(opt$par))
+synth <- ____
+gap <- clearwater - synth
+post_effect <- ____
+round(c(pre_rmse = sqrt(mean(gap[pre]^2)), post_effect = post_effect), 2)
 ```
 
-Press Run first and see what a bandwidth this narrow gives you. Then edit `h` to a value between 0.2 and 1.0, and press Run again.
-
-::check {"regex": "h\\s*<-\\s*(1(\\.0+)?(?![.\\d])|0\\.[2-9][0-9]*)", "gate": true, "difficulty": "intermediate", "ok": "Right. Across that whole range the jump stays close to $6, moving between about $6.10 and $7.90 depending on exactly where you set h, the same pattern the bandwidth widget showed between its narrow and wide settings.", "no": "Set h to a value between 0.2 and 1.0. Much narrower than that leaves too few shoppers on each side to fit a reliable line, the way 0.05 just did; much wider starts pulling in shoppers whose first-visit spend has little to do with being near the cutoff."}
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(synth|gap|post_effect)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:gap[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bsynth\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*synth[ \\t]*(?:<-|=)(?![=])|post_effect[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bgap\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*gap[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*synth[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:base::)?(?:as\\.numeric|as\\.vector|drop)[ \\t]*[(][ \\t]*donors[ \\t]*%\\*%[ \\t]*w_hat[ \\t]*[)]|donors[ \\t]*%\\*%[ \\t]*w_hat|[(][ \\t]*donors[ \\t]*%\\*%[ \\t]*w_hat[ \\t]*[)][ \\t]*\\x5B[ \\t]*,[ \\t]*1[ \\t]*\\x5D))\\s*[)]|(?:(?:(?:base::)?(?:as\\.numeric|as\\.vector|drop)[ \\t]*[(][ \\t]*donors[ \\t]*%\\*%[ \\t]*w_hat[ \\t]*[)]|donors[ \\t]*%\\*%[ \\t]*w_hat|[(][ \\t]*donors[ \\t]*%\\*%[ \\t]*w_hat[ \\t]*[)][ \\t]*\\x5B[ \\t]*,[ \\t]*1[ \\t]*\\x5D)))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*gap[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:clearwater[ \\t]*-[ \\t]*synth)\\s*[)]|(?:clearwater[ \\t]*-[ \\t]*synth))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*post_effect[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:gap[ \\t]*\\x5B[ \\t]*(?:post|13[ \\t]*:[ \\t]*16|-pre)[ \\t]*\\x5D|clearwater[ \\t]*\\x5B[ \\t]*(?:post|13[ \\t]*:[ \\t]*16|-pre)[ \\t]*\\x5D[ \\t]*-[ \\t]*synth[ \\t]*\\x5B[ \\t]*(?:post|13[ \\t]*:[ \\t]*16|-pre)[ \\t]*\\x5D|[(][ \\t]*clearwater[ \\t]*-[ \\t]*synth[ \\t]*[)][ \\t]*\\x5B[ \\t]*(?:post|13[ \\t]*:[ \\t]*16|-pre)[ \\t]*\\x5D)(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])\\s*[)]|(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:gap[ \\t]*\\x5B[ \\t]*(?:post|13[ \\t]*:[ \\t]*16|-pre)[ \\t]*\\x5D|clearwater[ \\t]*\\x5B[ \\t]*(?:post|13[ \\t]*:[ \\t]*16|-pre)[ \\t]*\\x5D[ \\t]*-[ \\t]*synth[ \\t]*\\x5B[ \\t]*(?:post|13[ \\t]*:[ \\t]*16|-pre)[ \\t]*\\x5D|[(][ \\t]*clearwater[ \\t]*-[ \\t]*synth[ \\t]*[)][ \\t]*\\x5B[ \\t]*(?:post|13[ \\t]*:[ \\t]*16|-pre)[ \\t]*\\x5D)(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done. Your synthetic twin tracks Clearwater within 0.77 dollars pre-policy and measures a post-policy drop of minus 14.90 dollars a month.", "no":"Use matrix multiplication (percent-star-percent) between donors and w_hat for synth, keep the gap line unchanged, and average only the post slice of gap for post_effect."}
+::hint Wrap donors times w_hat (using matrix multiplication, not elementwise star) in as.numeric().
+::hint Subset gap with post inside mean().
 ::solution
 ```r
-# Fit the two local lines at h = 0.6 and read the jump
-h <- 0.6
-left  <- lm(second_visit_spend ~ z, data = shops, subset = z <  0 & z >= -h)
-right <- lm(second_visit_spend ~ z, data = shops, subset = z >= 0 & z <=  h)
-jump  <- predict(right, data.frame(z = 0)) - predict(left, data.frame(z = 0))
-round(unname(jump), 2)
-#> [1] 6.76
+# Build synthetic Clearwater from donors and w_hat, then compute the mean post-policy gap
+set.seed(204); pre <- 1:12; post <- 13:16; t_idx <- 1:16
+common <- 165 + 2.2 * t_idx + c(0, 6, -4, 3, -2, 8, -3, 2, 7, -5, 4, -1, 5, -2, 6, 1)
+donors <- cbind(Alder = common - 6 + 0.5 * t_idx + rnorm(16, 0, 1.8),
+  Birch = common + 8 - 0.6 * t_idx + rnorm(16, 0, 1.8), Cedar = common + 2 + 1.2 * t_idx + rnorm(16, 0, 1.8),
+  Elm = common + 22 + 1.6 * t_idx + rnorm(16, 0, 1.8), Fern = common - 20 - 1.5 * t_idx + rnorm(16, 0, 1.8))
+clearwater <- as.numeric(donors %*% c(0.50, 0.30, 0.20, 0, 0)) + rnorm(16, 0, 0.9); clearwater[post] <- clearwater[post] - 14
+loss_fn <- function(th) { w <- exp(th) / sum(exp(th)); sum((clearwater[pre] - donors[pre, ] %*% w)^2) }
+opt <- optim(rep(0, 5), loss_fn, method = "BFGS", control = list(maxit = 2000))
+w_hat <- exp(opt$par) / sum(exp(opt$par))
+synth <- as.numeric(donors %*% w_hat)
+gap <- clearwater - synth
+post_effect <- mean(gap[post])
+round(c(pre_rmse = sqrt(mean(gap[pre]^2)), post_effect = post_effect), 2)
+#>    pre_rmse post_effect 
+#>        0.77      -14.90 
 ```
 
-A bandwidth of 0.6, $30 on each side of the cutoff, gives a jump of 6.76, still close to the true $6. That is the same point the widget made: inside a reasonable range, the bandwidth changes the estimate a little, not the conclusion.
+=== step === concept
+## Choosing Between Sharp RDD and Synthetic Control
 
-=== step === complete
+Both tools replace missing randomization with a clear, checkable comparison. Look at how treatment was assigned to pick the right tool.
+
+| Question | Sharp RDD | Synthetic Control |
+|---|---|---|
+| When to use | A hard cutoff assigns many units | Only one unit (or region) adopts a policy |
+| What you compare | Local lines meeting just below and above the cutoff | Treated unit vs. weighted blend of untreated donors |
+| Base R tool | Centered `lm(bill ~ treat * c_score)` inside `h` | `optim()` on softmax weights over pre-policy years |
+| Main sanity checks | Bandwidth sensitivity and bin-count sorting check | Pre-policy RMSE and placebo RMSPE ratio |
+
+=== step === quiz
+## Match Each Piece to Its Job
+
+Match each design concept with the role it plays.
+
+::match {"gate":true, "prompt":"Pair each term with its matching job or rule:", "pairs":[["Sharp RDD jump","Needs no sorting around the cutoff"],["RDD bandwidth","Trades curve bias for smaller error"],["Synthetic control weights","Non-negative and sum to one"],["Placebo RMSPE ratio","Controls for poor pre-policy donor fit"]],"ok":"All four matched. You can diagnose both sharp RDD and synthetic control analyses with clear rules.", "no":"Recheck which item prevents extrapolation, which adjusts for poorly matched donors, and which governs the local window around 70."}
+::hint The RMSPE ratio divides post-policy miss by pre-policy miss.
+::hint Remember why we refused negative donor weights.
+
+=== step === concept
 ## References
 ::prose-only the sources are text, not a visual
 
-- [Regression Discontinuity Designs: A Guide to Practice](https://econpapers.repec.org/RePEc:eee:econom:v:142:y:2008:i:2:p:615-635) - Imbens, G. & Lemieux, T. (2008), Journal of Econometrics, 142(2), 615-635. The practitioner's guide behind the local-linear fit and the bandwidth choice used in this lesson.
-- [Regression Discontinuity Designs in Economics](https://doi.org/10.1257/jel.48.2.281) - Lee, D. S. & Lemieux, T. (2010), Journal of Economic Literature, 48(2), 281-355. A longer survey of the same design across empirical economics.
-- [Manipulation of the Running Variable in the Regression Discontinuity Design: A Density Test](https://econpapers.repec.org/RePEc:eee:econom:v:142:y:2008:i:2:p:698-714) - McCrary, J. (2008), Journal of Econometrics, 142(2), 698-714. The formal version of the bin-count check used to look for manipulation near the cutoff.
-- [Synthetic Control Methods for Comparative Case Studies](https://doi.org/10.1198/jasa.2009.ap08746) - Abadie, A., Diamond, A. & Hainmueller, J. (2010), Journal of the American Statistical Association, 105(490), 493-505. The paper that introduced building a synthetic control from donor weights.
-- [Using Synthetic Controls: Feasibility, Data Requirements, and Methodological Aspects](https://doi.org/10.1257/jel.20191450) - Abadie, A. (2021), Journal of Economic Literature, 59(2), 391-425. Practical guidance on when a synthetic control fit is credible enough to trust.
+- Imbens, G. W., and Lemieux, T. (2008). [Regression discontinuity designs: A guide to practice](https://www.sciencedirect.com/science/article/pii/S0304407607001091). *Journal of Econometrics*, 142(2), 615-635.
+- Cunningham, S. *Causal Inference: The Mixtape*, [Regression Discontinuity](https://mixtape.scunning.com/06-regression_discontinuity).
+- Huntington-Klein, N. *The Effect*, [Chapter 20: Regression Discontinuity](https://theeffectbook.net/ch-RegressionDiscontinuity.html).
+- Abadie, A. (2021). [Using Synthetic Controls: Feasibility, Data Requirements, and Methodological Aspects](https://www.aeaweb.org/articles?id=10.1257/jel.20191450). *Journal of Economic Literature*, 59(2), 391-425.
+
+=== step === complete
+## Lesson Complete
+
+You estimated a sharp regression discontinuity jump with centered local linear regression in base R, weighed the bandwidth bias-variance trade-off, and checked for sorting around the cutoff.
+
+You then built a synthetic control via `optim()` on non-negative weights summing to one, measured the post-policy gap, and benchmarked it against placebo donor RMSPE ratios. Next up: mediation analysis and checking how wrong your assumptions can afford to be.
