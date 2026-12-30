@@ -1,8 +1,8 @@
 ---
 title: "Linear Regression, Properly Lesson 8: Marginal Effects and Prediction Intervals"
-catalog_blurb: "How to turn a fitted model into a prediction, an interval, and an effect."
-description: "A food delivery model becomes a predicted time with its interval, a marginal effect that shrinks with distance, and a curve held fixed on rush hour, in R."
-keywords: "predicted value, confidence interval, prediction interval, marginal effect, held-fixed prediction, partial dependence, predict.lm, linear regression, R"
+catalog_blurb: "Turn fitted coefficients into clear predictions, intervals, and changing slopes."
+description: "Forty-eight cargo drone flights show why raw coefficients mislead, how prediction intervals differ from confidence intervals, and how marginal effects change across a curve."
+keywords: "marginal effects, average marginal effect, prediction interval, confidence interval, predict, newdata, expand.grid, quadratic regression, held-fixed curve, R"
 post_type: "LESSON"
 curriculum_id: "4.60.8"
 webr: true
@@ -13,275 +13,505 @@ course_title: "Linear Regression, Properly"
 course_lesson: "8"
 course_total: "8"
 course_landing: "Linear-Regression-Properly-Course.html"
-course_next: ""
 course_prev: "Transformations-That-Earn-Their-Keep.html"
+course_next: ""
+target_minutes: "12"
 ---
 
 === step === cover
 ## Marginal Effects and Prediction Intervals
 
-Today let's turn a fitted regression model into the three things people ask for: a predicted number, a range around that number, and a picture of how that number moves as one input changes.
+<img src="www/lesson-scenes/From-Coefficients-to-Predictions-People-Understand.webp" alt="A cargo quadcopter drone carrying a tan parcel crate into curling headwind arcs, dropping steeply along a concave amber curve well below a straight, slightly downward-sloping dashed green reference line." class="lesson-scene-img">
 
-A food delivery dispatcher is looking back at the last 60 deliveries. Each delivery comes with three values: how far it travelled in km, whether it happened during rush hour, and how long it took in minutes.
+A clinic dispatch team flies battery-powered cargo drones carrying medical kits from a depot. After fitting a curved regression to 48 past flights, an analyst shares two headline figures: a flat weight penalty of barely a third of a minute per kilogram, and a tight 34-to-35-minute window for a 3-kilogram flight into a steady headwind.
 
-A model is already fit to this data. It predicts delivery_time from distance_km, distance_km squared, and rush_hour. You start from that fitted model, not from the fitting. The chart below plots the 60 deliveries.
+Neither number was a typo, yet both mislead the team on the flight line. When a single heavy 5-kilogram delivery actually flies, each extra kilogram costs nearly 8 minutes of battery life, and individual 3-kilogram flights scatter across a much wider range of over 6 minutes than that tight window suggests.
 
-::widget chart-plotter {"data": [{"x":18.4,"y":37.3},{"x":18.8,"y":41.7},{"x":6.4,"y":33.1},{"x":16.8,"y":40.3},{"x":13.2,"y":35.6},{"x":10.9,"y":41.9},{"x":15,"y":48.2},{"x":3.6,"y":14.8},{"x":13.5,"y":32.2},{"x":14.4,"y":33.6},{"x":9.7,"y":39.8},{"x":14.7,"y":37.5},{"x":18.8,"y":46.7},{"x":5.9,"y":23},{"x":9.8,"y":26.7},{"x":18.9,"y":34.1},{"x":19.6,"y":44},{"x":3.2,"y":22.8},{"x":10,"y":28.8},{"x":11.6,"y":31.4},{"x":18.2,"y":41.8},{"x":3.6,"y":27.1},{"x":19.8,"y":39.2},{"x":19,"y":40.1},{"x":2.6,"y":13.6},{"x":10.8,"y":41.1},{"x":8.4,"y":38},{"x":18.2,"y":34.9},{"x":9.5,"y":39.6},{"x":16.9,"y":41.2},{"x":15,"y":30},{"x":16.4,"y":40.7},{"x":8.4,"y":37.4},{"x":14,"y":34.2},{"x":1.1,"y":20},{"x":16.8,"y":44.1},{"x":1.1,"y":20.3},{"x":4.9,"y":27.2},{"x":18.2,"y":37.8},{"x":12.6,"y":36.6},{"x":8.2,"y":38.2},{"x":9.3,"y":27.4},{"x":1.7,"y":17.1},{"x":19.5,"y":34.1},{"x":9.2,"y":42.1},{"x":19.2,"y":39.6},{"x":17.9,"y":33.8},{"x":13.2,"y":31.2},{"x":19.4,"y":42.4},{"x":12.8,"y":35.1},{"x":7.3,"y":36.3},{"x":7.6,"y":29.1},{"x":8.6,"y":26.8},{"x":15.9,"y":44.5},{"x":1.7,"y":11},{"x":15.2,"y":43.4},{"x":13.9,"y":30.9},{"x":4.3,"y":24.1},{"x":6,"y":20.2},{"x":10.8,"y":30.8}], "geoms": ["point"], "x": "distance_km", "y": "delivery_time"}
-
-Delivery time climbs with distance, but the points follow a curve, not one straight line. At almost any distance, the points also split into two loose bands, with about the same gap between them throughout. That gap is the effect of rush hour, and you can see it in the raw points before looking at any model.
+Why does a valid regression table hide the real penalty of extra weight and give a single delivery a deceptively narrow range?
 
 === step === concept
-## The fitted model you are handed
+## Meet the 48 test flights
 
-You usually get a model like this already fit. Someone, maybe you last week, maybe a colleague, ran `lm()` on these 60 deliveries and saved the result. Build that same model once here, so you can reuse it without rebuilding it.
+To see where those two misleading figures came from, let's build the 48-flight dataset (`payload` in kg, `headwind` in km/h, and `flight_min` in minutes) and fit a curved `lm()` model. Wrapping `payload^2` inside `I()` tells R to square the weight as ordinary arithmetic rather than formula syntax.
 
 ```r
-# Build the 60 deliveries you have been handed, and the model fit to them
-set.seed(42)
-distance_km <- round(runif(60, 1, 20), 1)
-rush_hour <- sample(rep(c(0, 1), length.out = 60))
-delivery_time <- round(9 + 2.7 * distance_km - 0.065 * distance_km^2 + 8.5 * rush_hour + rnorm(60, 0, 3), 1)
-deliveries <- data.frame(distance_km, rush_hour, delivery_time)
-
-fit <- lm(delivery_time ~ distance_km + I(distance_km^2) + rush_hour, data = deliveries)
-round(coef(fit), 4)
-round(summary(fit)$r.squared, 4)
-#>      (Intercept)      distance_km I(distance_km^2)        rush_hour 
-#>           9.0755           2.7705          -0.0726           8.4682 
-#> [1] 0.9024
+# Simulate 48 cargo drone flights and fit the curved endurance model
+set.seed(12)
+payload <- round(runif(48, 0.5, 5.5), 1)
+headwind <- round(runif(48, 0, 25), 0)
+flight_min <- round(48 - 0.6 * payload - 0.72 * payload^2 - 0.35 * headwind + rnorm(48, 0, 1.8), 1)
+drones <- data.frame(payload, headwind, flight_min)
+fit <- lm(flight_min ~ payload + I(payload^2) + headwind, data = drones)
+head(drones, 3)
+#>   payload headwind flight_min
+#> 1     0.8        4       47.0
+#> 2     4.6       19       22.5
+#> 3     5.2       10       21.8
+round(summary(fit)$coefficients, 3)
+#>              Estimate Std. Error t value Pr(>|t|)
+#> (Intercept)    48.242      0.980  49.211    0.000
+#> payload        -0.313      0.718  -0.436    0.665
+#> I(payload^2)   -0.738      0.120  -6.122    0.000
+#> headwind       -0.402      0.034 -11.792    0.000
+round(c(rse = summary(fit)$sigma, r2 = summary(fit)$r.squared), 3)
+#>   rse    r2
+#> 1.539 0.964
+range(drones$payload)
+#> [1] 0.5 5.4
 ```
 
-That fit produced four numbers. Your job is not to work out how `lm()` found them, but to put them to use.
+This model fits tightly: it explains 96.4% of the variation in flight time (`r2 = 0.964`) with a typical residual scatter of `1.54` minutes (`rse = 1.539`) across payloads from `0.5` to `5.4` kg.
 
-9.08 is the intercept: what the model would predict at distance_km = 0 and rush_hour = 0. The intercept mostly exists to make the arithmetic work, and you would not quote it to anyone.
-
-2.77 is the coefficient on distance_km. On its own, it would say that every extra km adds 2.77 minutes. But `I(distance_km^2)` also has a coefficient, -0.0726, so distance_km's effect on delivery_time is not one fixed number. The effect curves: as distance_km grows, the squared term takes a little more off the gain from each extra km.
-
-8.47 is the coefficient on rush_hour. At any distance, the model predicts 8.47 more minutes for a delivery during rush hour (rush_hour = 1) than for an identical delivery outside rush hour (rush_hour = 0). That constant 8.47 is the gap between the two bands you noticed in the scatter plot.
-
-R-squared is 0.9024: the model explains about 90% of how delivery_time varies across these 60 deliveries. That is a good fit. Now take this model, already fit and already checked, and read predictions, intervals, and effects out of it.
+Yet look at the `payload` row: `-0.313` with a p-value of `0.665`, right above a huge curved term (`I(payload^2) = -0.738`, p-value under `0.001`) and a steady headwind penalty (`-0.402` min per km/h).
 
 === step === concept
-## A predicted value is one formula, plugged in once
+## Why the -0.31 row tricks people
 
-Say a courier is about to leave for a 12 km delivery, during rush hour. What does the model say that delivery will take?
+Plug three weights into the fitted equation at a 15 km/h headwind (`48.242 - 0.313*payload - 0.738*payload^2 - 0.402*15`):
 
-To get a prediction from a linear model, you plug the covariate values into its formula. Here, distance_km = 12 and rush_hour = 1, and distance_km squared is 12 squared, 144.
+- At `0 kg`: predicted endurance is `42.2 min`, and the instantaneous **tangent slope** right at `0 kg` is **-0.31 min/kg**.
+- At `1 kg`: predicted endurance is `41.2 min`, and the tangent slope right at `1 kg` is **-1.79 min/kg**.
+- At `5 kg`: predicted endurance is `22.2 min`, and the tangent slope right at `5 kg` is **-7.69 min/kg**.
 
-```r
-# Predict delivery_time by hand with the rounded coefficients, then exactly with predict()
-new_delivery <- data.frame(distance_km = 12, rush_hour = 1)
-by_hand <- 9.08 + 2.77 * 12 - 0.073 * 12^2 + 8.47
-round(by_hand, 4)
-round(unname(predict(fit, new_delivery)), 4)
-#> [1] 40.278
-#> [1] 40.3365
-```
+Notice that going from `0` to `1 kg` drops endurance by `1.0 min` (`42.2` to `41.2`), not `1.79 min`, because the curve starts flatter at `0 kg` and grows steeper by `1 kg`. We will compute those exact tangent slopes right after building predictions.
 
-With the coefficients rounded to 2 or 3 decimals, the hand calculation gives 40.278. `predict()` on the model itself gives 40.3365, a difference of about 0.06. Neither calculation has a mistake in it.
+<img src="www/lesson-diagrams/From-Coefficients-to-Predictions-People-Understand/curve-vs-naive-slope.svg" alt="Curved flight-time fit at 15 km/h headwind comparing the nearly flat dashed tangent at 0 kg (-0.31 min/kg) against the steep amber tangent at 5 kg (-7.69 min/kg), with observed payloads shaded from 0.5 to 5.4 kg." class="lesson-diagram">
 
-The gap comes from rounding -0.0726 down to -0.073 and then multiplying it by 144: the squared term magnifies a tiny rounding error in the coefficient. `predict()` uses every decimal `lm()` stored, so use its number for anything that matters. The hand calculation only shows where a prediction comes from.
-
-So the model predicts about 40.34 minutes for this delivery. That is one number. What else should sit next to it?
-
-=== step === concept
-## Naming the two intervals around that number
-
-40.34 minutes is the model's single best guess. But a single number hides two different questions a dispatcher might be asking, and those questions have different answers.
-
-Question one: on average, how long does a 12 km, rush-hour delivery take? That is a question about the mean, the average over every delivery that could happen at this exact distance_km and rush_hour. The answer is a confidence interval.
-
-Question two: how long will this one delivery, happening right now, take? That is a question about a single new observation, not an average. The answer is a prediction interval.
-
-```r
-# Two different intervals, from the same model, at the same covariate setting
-round(predict(fit, new_delivery, interval = "confidence"), 2)
-round(predict(fit, new_delivery, interval = "prediction"), 2)
-#>     fit   lwr   upr
-#> 1 40.34 39.08 41.59
-#>     fit   lwr   upr
-#> 1 40.34 34.66 46.02
-```
-
-The fitted value, 40.34, is the same both times, because both intervals are built around that same predicted value. But the confidence interval runs from 39.08 to 41.59, a width of about 2.5 minutes. The prediction interval runs from 34.66 to 46.02, a width of over 11 minutes, more than four times as wide.
-
-Confusing the two is a common mistake. The confidence interval answers "how precisely do we know the average," and that is a narrow question with a narrow answer. The prediction interval answers "where could one real delivery land," and real deliveries scatter around the average by more than the uncertainty in that average. Why is the prediction interval this much wider, and not some other amount?
-
-=== step === widget
-## Watching the two bands pull apart
-
-Before you slide anything, make a prediction. As the sample size behind a regression grows, say from 8 points to 300, what happens to the confidence band around the fitted line? What happens to the prediction band?
-
-The widget below runs on simulated data, points scattered around a straight line, not on the 60 deliveries above. It asks the same confidence-versus-prediction question, and its slider changes one thing: how much data went into the fit.
-
-::widget regression-intervals {}
-
-Push the sample-size slider from low to high. The green confidence band collapses in toward the line as n grows: more data pins down where the true average line sits, more and more precisely. The orange prediction band barely moves. A single new point still scatters around the line by roughly the same amount no matter how many points went into fitting it, because that scatter comes from noise more data cannot shrink.
-
-A sample of 60 deliveries already sits well inside this widget's range. So the confidence interval here, 39.08 to 41.59, is already narrow, and collecting far more deliveries would narrow it further, the same way the green band does above. But the prediction interval, 34.66 to 46.02, would not shrink nearly as much, the same way the orange band does not. Something other than sample size keeps the prediction interval that wide.
-
-=== step === concept
-## Why the prediction interval is wider, derived not asserted
-
-That something else is the residual variance: the leftover noise in delivery_time that distance_km, distance_km squared, and rush_hour never explain. Every prediction interval has to account for it. A confidence interval does not, because a confidence interval only asks about an average, and noise averages out. A single new delivery gets no such benefit.
-
-The two intervals follow an exact identity: the variance of a prediction for one new delivery equals the variance of the fitted mean plus the residual variance:
-
-\[ \text{Var}(y_{\text{new}}) = \text{Var}(\hat{y}_{\text{mean}}) + \sigma^2 \]
-
-\(\sigma^2\) here is the residual variance: how much delivery_time still bounces around the fitted line after accounting for distance_km and rush_hour. Check the identity against the two intervals from this model.
-
-```r
-# Back out each interval's own standard error, then compare their squares against sigma^2
-tcrit <- qt(0.975, df = fit$df.residual)
-round(tcrit, 4)
-
-ci <- predict(fit, new_delivery, interval = "confidence")
-pi_new <- predict(fit, new_delivery, interval = "prediction")
-se_ci <- (ci[1, "upr"] - ci[1, "fit"]) / tcrit
-se_pi <- (pi_new[1, "upr"] - pi_new[1, "fit"]) / tcrit
-round(c(se_ci = se_ci, se_pi = se_pi), 4)
-round(c(se_ci_sq = se_ci^2, se_pi_sq = se_pi^2), 4)
-
-sigma_sq <- summary(fit)$sigma^2
-round(sigma_sq, 4)
-round(se_pi^2 - se_ci^2, 4)
-#> [1] 2.0032
-#>  se_ci  se_pi 
-#> 0.6264 2.8355 
-#> se_ci_sq se_pi_sq 
-#>   0.3924   8.0399 
-#> [1] 7.6475
-#> [1] 7.6475
-```
-
-Divide each interval's half-width by `tcrit` and you get the standard error behind that interval: 0.6264 minutes for the confidence interval, 2.8355 minutes for the prediction interval. Square those standard errors to get the variances, 0.3924 and 8.0399. Then subtract: 8.0399 minus 0.3924 is 7.6475. That is exactly `sigma_sq`, the residual variance that the model estimates independently of either interval.
-
-So nothing special about this model, or about distance_km = 12, makes the prediction interval wider. A prediction interval carries everything the confidence interval carries, 0.39 of variance about where the average sits, plus one new delivery's irreducible noise, 7.65 more. Add those two variances, take the square root, and you get the standard error of the prediction interval, 2.84 minutes. That is a derivation, not a rule to memorize.
+That **-0.31** row is only the slope where `payload` equals **0 kg** (an empty cargo bay outside our 0.5 to 5.4 kg flights). Because the `I(payload^2)` term bends the curve downward faster and faster, no single row of the table tells a dispatcher what an extra kilogram costs on a real delivery.
 
 === step === quiz
-## Quick check: where the extra width comes from
+## Quick check: reading a curved coefficient
 
-At distance_km = 12, rush_hour = 1, the prediction interval is 11.36 minutes wide, but the confidence interval at the same point is only 2.51 minutes wide. Where does the extra width come from?
+Before turning the model into plain answers, make sure the trap in the `payload` row is clear.
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- The sample size, n = 60, is too small; a bigger sample would close most of the gap between the two intervals. ::no
-- The prediction interval adds the residual variance of one new delivery, 7.65, on top of the confidence interval's own variance, 0.39. ::ok Exactly. 0.39 plus 7.65 is 8.04, the variance of the prediction interval, and you checked it against sigma squared above. A larger n would shrink the 0.39 further, but the 7.65 stays, because it is the leftover noise of the model, not a measurement of how much data went in.
-- rush_hour is a 0/1 variable, and including it in the model widens any interval it touches. ::no Not quite. Growing n toward 300 would shrink the confidence interval further, the same way the green band in the widget collapsed, but the prediction interval stays anchored near sigma, because the residual noise of the model sets its width, not the sample size. And rush_hour being 0 or 1 plays no special role here: a continuous predictor would widen the prediction interval by exactly the same residual-variance term. The extra width is the residual variance of one new delivery, added on top of the variance of the confidence interval.
+Why does the fitted table print `payload = -0.313` even though heavy deliveries lose nearly 8 minutes per extra kilogram?
 
-=== step === concept
-## A marginal effect: what one more km costs, as a difference
-
-distance_km's coefficient, 2.77, is not "the effect of one more km." Because of the squared term, that effect depends on where you measure it. To find out "what does one more km cost, in minutes", predict twice and subtract: predict at distance_km, predict at distance_km + 1, and take the difference. That difference is a marginal effect.
-
-```r
-# Compute the marginal effect of one more km near distance_km=5 and near distance_km=15
-near5 <- predict(fit, data.frame(distance_km = c(5, 6), rush_hour = 1))
-round(unname(near5), 2)
-round(unname(near5[2] - near5[1]), 2)
-
-near15 <- predict(fit, data.frame(distance_km = c(15, 16), rush_hour = 1))
-round(unname(near15), 2)
-round(unname(near15[2] - near15[1]), 2)
-#> [1] 29.58 31.55
-#> [1] 1.97
-#> [1] 42.77 43.29
-#> [1] 0.52
-```
-
-Near distance_km = 5, going from 5 to 6 km raises the prediction from 29.58 to 31.55 minutes, a marginal effect of 1.97 minutes for that one extra km. Near distance_km = 15, going from 15 to 16 raises it from 42.77 to only 43.29, a marginal effect of just 0.52 minutes.
-
-The model and the 2.77 coefficient on distance_km are the same in both places. But one more km costs almost four times as much early in a trip as it does late in one. The negative coefficient on distance_km squared, -0.0726, causes this. As distance_km increases, the negative squared term grows in size faster than the positive linear term and bends the curve over, so each additional km adds less to delivery_time than the one before it.
-
-[NOTE]
-A coefficient on a nonlinear term is not itself a marginal effect. The marginal effect is always the difference between two predictions, and you have to compute it at a stated covariate setting, because it can be a different number at a different setting.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. In a model with I(payload^2), the linear payload row is only the tangent slope at payload = 0 kg, before the squared term pulls the curve sharply downward.", "no":"Look at the diagram on the previous step. The curve starts nearly flat at 0 kg and bends steeply downward as weight grows."}
+- Because R dropped the squared term when estimating `payload`.
+- Because `payload = -0.313` is only the slope at `payload = 0`, where the curve has barely begun to bend.
+- Because `headwind` absorbed all of the weight penalty on heavy flights.
+::hint Think about the weight where the squared term contributes zero extra bend.
+::hint Notice that all 48 recorded flights carried between `0.5` and `5.4` kg, so `0` kg sits outside the real deliveries.
 
 === step === concept
-## The predicted curve across the whole range, rush hour held fixed
+## Step 1: Ask for predictions with a clean newdata grid
 
-One marginal effect is a difference between two predictions. For the full picture, look at what the model predicts at every distance_km from 1 to 20, with rush_hour held at one fixed value. Those predictions form a "held-fixed" prediction curve: one predictor sweeps across its range while everything else in the model stays put.
-
-The widget below builds this same kind of curve for a different fitted model with two predictors, not for the delivery model. It sweeps one feature, predicts for every row at each point along the sweep, and averages those predictions into one curve, which statisticians call a partial-dependence curve.
-
-::widget pdp-curve {}
-
-Each faint line above is called an ICE curve: it shows one row's prediction as that example's feature sweeps across its range. The bold line is the average of the faint lines. With your delivery model, you sweep one predictor, distance_km, and hold the other, rush_hour, at a single value for the whole sweep. Every row's prediction would then move identically, so you would have nothing to average over. The code below builds that version.
+Instead of asking stakeholders to read raw regression rows, hand them predicted flight times at specific, realistic cases. Pass a small data frame to `predict()` using the `newdata` argument, making sure every column name matches the raw predictor names used inside `lm()` (`payload` and `headwind`), and R computes `I(payload^2)` automatically.
 
 ```r
-# Sweep distance_km from 1 to 20, holding rush_hour fixed at each of its two values, and plot both curves
-grid1 <- data.frame(distance_km = 1:20, rush_hour = 1)
-grid0 <- data.frame(distance_km = 1:20, rush_hour = 0)
-pred1 <- predict(fit, grid1)
-pred0 <- predict(fit, grid0)
-
-plot(grid1$distance_km, pred1, type = "l", lwd = 2, col = "darkorange",
-     ylim = range(c(pred1, pred0)), xlab = "distance_km", ylab = "predicted delivery_time")
-lines(grid0$distance_km, pred0, lwd = 2, col = "steelblue")
-legend("bottomright", legend = c("rush_hour = 1", "rush_hour = 0"),
-       col = c("darkorange", "steelblue"), lwd = 2)
-
-round(c(start = unname(pred1[1]), end = unname(pred1[20])), 2)
-round(c(start = unname(pred0[1]), end = unname(pred0[20])), 2)
-round(range(pred1 - pred0), 4)
-#> start   end 
-#> 20.24 43.92 
-#> start   end 
-#> 11.77 35.45 
-#> [1] 8.4682 8.4682
+# Predict average flight time across 1, 3, and 5 kg at 15 km/h headwind
+set.seed(12)
+payload <- round(runif(48, 0.5, 5.5), 1)
+headwind <- round(runif(48, 0, 25), 0)
+flight_min <- round(48 - 0.6 * payload - 0.72 * payload^2 - 0.35 * headwind + rnorm(48, 0, 1.8), 1)
+drones <- data.frame(payload, headwind, flight_min)
+fit <- lm(flight_min ~ payload + I(payload^2) + headwind, data = drones)
+grid <- data.frame(payload = c(1, 3, 5), headwind = 15)
+grid$pred_min <- round(predict(fit, newdata = grid), 1)
+grid
+#>   payload headwind pred_min
+#> 1       1       15     41.2
+#> 2       3       15     34.6
+#> 3       5       15     22.2
 ```
 
-The orange curve holds rush_hour at 1. It rises from 20.24 minutes at distance_km = 1 to 43.92 at distance_km = 20, climbing fast at first and flattening out later. That flattening is the shrinking marginal effect you computed earlier. The blue curve holds rush_hour at 0 and has the same shape, rising from 11.77 to 35.45.
-
-Now look at the gap between the two curves. `range()` returns 8.4682 twice, so the gap is 8.4682 minutes at every distance_km from 1 to 20. That constant gap is exactly the rush_hour coefficient.
-
-The gap stays constant because rush_hour enters the model additively, with no term that lets rush_hour interact with distance_km. Holding rush_hour fixed and sweeping distance_km shows you the shape of the distance_km effect. Switching rush_hour to its other value only slides that shape up or down by 8.4682 and never bends it.
+Notice how readable that table is: holding `headwind` steady at `15` km/h, a `1` kg box averages `41.2` minutes, a `3` kg box averages `34.6` minutes, and a `5` kg box drops to `22.2` minutes. You do not need to mention `I(payload^2)` to share those numbers with operations.
 
 === step === quiz
-## Closing quiz: reading the marginal effect
+## Check: what must match in newdata?
 
-With rush_hour fixed at 1, one more km raised the prediction by 1.97 minutes near distance_km = 5, but only by 0.52 minutes near distance_km = 15. What in the fitted model explains why that marginal effect shrinks as distance_km grows?
+Complete the rule for building a clean prediction table to pass to `predict()`.
 
-::quiz {"correct": 2, "gate": true, "difficulty": "advanced"}
-- rush_hour changes partway through a 15 km delivery, pulling the later part of the trip down. ::no
-- The negative coefficient on distance_km squared, -0.0726, curves the fit, so each additional km adds less to the prediction than the one before it. ::ok Exactly. As distance_km increases, the negative I(distance_km^2) term grows in size faster than the positive 2.77 term on distance_km and bends the curve over. That bend is the entire reason one more km is worth 1.97 minutes near distance_km=5 and only 0.52 near distance_km=15.
-- The model grows less accurate at longer distances, so predictions late in the trip carry more error. ::no Not quite. You set rush_hour once for the whole delivery, to either 0 or 1, in the data frame you hand to predict(), so it cannot change partway through a trip. R-squared and the residual standard error are also single numbers computed once for the whole model. They do not vary by distance_km, so the model is not somehow less accurate at longer distances. What changes with distance_km is the slope of the curve, and the negative coefficient on distance_km squared controls that slope.
+::fill-blank {"gate":true, "prompt":"When you call predict(fit, newdata = grid), the ___ names inside grid must match the model predictors, and any squared term like ___ is computed automatically by R.", "blanks":["column","I(payload^2)"], "bank":["column","row","I(payload^2)","flight_min"], "ok":"Exactly. R only needs the raw predictor columns named payload and headwind, and it evaluates I(payload^2) inside the formula for you.", "no":"Think about the two columns we put inside data.frame() on the previous step: payload and headwind, not the outcome or the squared column."}
+::hint Check the columns created in `grid <- data.frame(payload = c(1, 3, 5), headwind = 15)`.
+::hint You never have to manually add a squared column to `newdata` when the formula uses `I(payload^2)`.
+
+=== step === concept
+## Two different questions need two different intervals
+
+A point prediction like `34.6` minutes never captures uncertainty, and the right range depends on the question. Imagine comparing two questions about `3` kg deliveries flying into a `15` km/h headwind:
+
+- Question A: *"Across hundreds of flights like this, what is the **average** flight time?"*
+- Question B: *"For **one single flight** leaving the pad tomorrow morning, how long might its battery last?"*
+
+<img src="www/lesson-diagrams/From-Coefficients-to-Predictions-People-Understand/ci-vs-pi-bands.svg" alt="Forty-eight wind-adjusted drone flights plotted around the fitted endurance curve at 15 km/h headwind, showing the narrow emerald 95 percent confidence band for the average nested inside the much wider amber 95 percent prediction band for a single flight." class="lesson-diagram">
+
+A **confidence interval** answers Question A: it captures uncertainty about where the true average curve sits, so it is narrow. A **prediction interval** answers Question B: it starts with that same curve uncertainty and adds the real flight-to-flight scatter on top, so individual dots fit inside it while escaping the narrow green band.
+
+=== step === quiz
+## Check: estimate the single-flight interval width
+
+At `3` kg and `15` km/h headwind, the 95% confidence band for the average flight is about `1.4` minutes wide, and the typical single-flight residual scatter is `rse = 1.54` minutes. Remember a 95% band runs roughly two standard deviations below and above the fit.
+
+::slider-guess {"gate":true, "min":1, "max":12, "step":0.2, "start":3, "answer":6.4, "tol":0.7, "label":"Estimated width of the 95% prediction interval at 3 kg:", "unit":"min", "ok":"Spot on. A residual scatter of 1.54 min pushes a single flight roughly 3.1 min below and 3.1 min above the line, giving a 6.4-minute prediction interval.", "no":"Think about both sides of the curve: roughly 2 times 1.54 minutes down and 2 times 1.54 minutes up, plus a tiny bit for curve uncertainty."}
+::hint Rough mental math: a 95% range reaches about 2 residual SDs below the line and 2 above (about `4 * 1.54`).
+::hint For these 48 flights, the prediction interval width is strictly larger than `4 * 1.54 = 6.16` minutes because curve uncertainty adds a small extra slice.
+
+=== step === concept
+## Computing both intervals in R
+
+In `predict()`, set `interval = "confidence"` for the group average or `interval = "prediction"` for one new flight. Both default to `level = 0.95` (a 95% interval) and return three columns: the center estimate (`fit`), the lower bound (`lwr`), and the upper bound (`upr`).
+
+```r
+# Compare 95% confidence and prediction intervals at 15 km/h headwind
+set.seed(12)
+payload <- round(runif(48, 0.5, 5.5), 1)
+headwind <- round(runif(48, 0, 25), 0)
+flight_min <- round(48 - 0.6 * payload - 0.72 * payload^2 - 0.35 * headwind + rnorm(48, 0, 1.8), 1)
+drones <- data.frame(payload, headwind, flight_min)
+fit <- lm(flight_min ~ payload + I(payload^2) + headwind, data = drones)
+grid <- data.frame(payload = c(1, 3, 5), headwind = 15)
+ci <- predict(fit, newdata = grid, interval = "confidence")
+pi <- predict(fit, newdata = grid, interval = "prediction")
+round(ci, 1)
+#>    fit  lwr  upr
+#> 1 41.2 40.3 42.0
+#> 2 34.6 33.9 35.3
+#> 3 22.2 21.2 23.2
+round(pi, 1)
+#>    fit  lwr  upr
+#> 1 41.2 37.9 44.4
+#> 2 34.6 31.5 37.8
+#> 3 22.2 19.0 25.5
+round(c(ci_w3 = ci[2, "upr"] - ci[2, "lwr"], pi_w3 = pi[2, "upr"] - pi[2, "lwr"]), 1)
+#> ci_w3 pi_w3
+#>   1.4   6.4
+```
+
+Both tables share the exact same center predictions (`41.2`, `34.6`, `22.2` min), yet the ranges tell totally different stories. At `3` kg, the 95% confidence interval spans just `1.4` minutes (`33.9` to `35.3`), while the 95% prediction interval spans `6.4` minutes (`31.5` to `37.8`, computed before rounding), over four times wider because of the `1.54`-minute flight-to-flight scatter.
+
+=== step === quiz
+## Check: average or single flight?
+
+Match each dispatch question to the `predict()` setting that actually answers it.
+
+::match {"gate":true, "prompt":"Pair each question with the right interval setting.", "pairs":[["Best single estimate for a 3 kg route","No interval (fit only)"],["Expected average across 200 identical flights","interval = \"confidence\""],["95% planning range for tomorrow's one clinic flight","interval = \"prediction\""]], "ok":"Clean match. Point estimates give the center, confidence intervals bound the group average, and prediction intervals bound a single new delivery.", "no":"Ask whether each line talks about one value, a long-run average of many flights, or one individual future flight."}
+::hint One specific flight tomorrow includes individual gusts and battery variation, so it needs the widest option.
+::hint A long-run average averages out individual flight noise.
+
+=== step === concept
+## Why individual flights escape the confidence band
+
+Check the 48 actual test flights against both intervals computed at each flight's own payload and headwind. Omitting `newdata` tells `predict()` to evaluate all 48 recorded flights, and `sum()` counts every flight where both comparisons are `TRUE` (`1` for inside the band, `0` for outside).
+
+Wrapping the training-data prediction interval call in `suppressWarnings()` silences R's reminder that prediction intervals are meant for *new* future flights rather than rows used to fit the line.
+
+```r
+# Count how many of the 48 recorded flights sit inside each 95% band
+set.seed(12)
+payload <- round(runif(48, 0.5, 5.5), 1)
+headwind <- round(runif(48, 0, 25), 0)
+flight_min <- round(48 - 0.6 * payload - 0.72 * payload^2 - 0.35 * headwind + rnorm(48, 0, 1.8), 1)
+drones <- data.frame(payload, headwind, flight_min)
+fit <- lm(flight_min ~ payload + I(payload^2) + headwind, data = drones)
+ci_all <- predict(fit, interval = "confidence")
+pi_all <- suppressWarnings(predict(fit, interval = "prediction"))
+c(in_ci = sum(flight_min >= ci_all[, "lwr"] & flight_min <= ci_all[, "upr"]),
+  in_pi = sum(flight_min >= pi_all[, "lwr"] & flight_min <= pi_all[, "upr"]))
+#> in_ci in_pi
+#>    21    46
+```
+
+Only **21 of 48** real flights (`44%`) land inside their own 95% confidence interval, while **46 of 48** (`96%`) land inside their 95% prediction interval. Whenever a dispatcher promises a single delivery will stay inside the confidence interval, more than half of flights can miss it.
 
 === step === tryit
-## Your turn: predict a delivery the model has not seen
+## Your turn: build a prediction interval for one delivery
 
-A new delivery comes in: distance_km = 16, during normal traffic, so rush_hour = 0. Build its data frame the same way you did earlier for the 12 km delivery, and this time ask for the prediction interval, since you want to know where this ONE delivery could land, not the average.
+Tomorrow's clinic delivery carries a `4` kg kit into a `10` km/h headwind. Fill in the blanks to build a one-row data frame named `new_flight` and compute its 95% **prediction** interval in `pi_4kg`.
 
 ```r
-# Predict delivery_time for a new delivery the model has not seen, with its interval
-new_delivery2 <- data.frame(distance_km = 16, rush_hour = 0)
+# Build a 4 kg, 10 km/h flight row and compute its 95% prediction interval
+set.seed(12)
+payload <- round(runif(48, 0.5, 5.5), 1)
+headwind <- round(runif(48, 0, 25), 0)
+flight_min <- round(48 - 0.6 * payload - 0.72 * payload^2 - 0.35 * headwind + rnorm(48, 0, 1.8), 1)
+drones <- data.frame(payload, headwind, flight_min)
+fit <- lm(flight_min ~ payload + I(payload^2) + headwind, data = drones)
 
-# Your turn: call predict() on new_delivery2 with interval = "prediction"
+new_flight <- data.frame(payload = ____, headwind = ____)
+pi_4kg <- predict(fit, newdata = new_flight, interval = "____")
+round(pi_4kg, 1)
 ```
-::check {"regex": "(?=[\\s\\S]*predict[(])(?=[\\s\\S]*new_delivery2)(?=[\\s\\S]*interval\\s*=\\s*[\"']prediction[\"'])", "gate": true, "difficulty": "intermediate", "ok": "Right: a fitted value of 34.82 minutes, with a prediction interval of 29.16 to 40.48. Earlier, a bare 34.82 would have been your whole answer. Now the interval tells the dispatcher how much this one real delivery could still miss that number by.", "no": "Call predict() the same way you did for the 12 km delivery: predict(fit, new_delivery2, interval = \"prediction\"). new_delivery2 is already built above, so this is the one line you need."}
+
+::check {"regex": "^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(new_flight|pi_4kg)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:pi_4kg[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bnew_flight\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*new_flight[ \\t]*(?:<-|=)(?![=])))(?![\\s\\S]*\\b(?:base::)?(?:round|print)[ \\t]*[(](?:[^()#;]|[(][^()#;]*[)])*(?:;|#[^\\n]*$|$))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*new_flight[ \\t]*(?:<-|=)[ \\t]*data\\.frame\\s*[(]\\s*(?:payload\\s*=\\s*4(?:\\.0+)?\\s*,\\s*headwind\\s*=\\s*10(?:\\.0+)?|headwind\\s*=\\s*10(?:\\.0+)?\\s*,\\s*payload\\s*=\\s*4(?:\\.0+)?)\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*pi_4kg[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?predict\\s*[(]\\s*(?:object\\s*=\\s*)?fit\\s*,\\s*(?:(?:newdata\\s*=\\s*)?new_flight\\s*,\\s*interval\\s*=\\s*(?:\"prediction\"|'prediction')(?:\\s*,\\s*level\\s*=\\s*0?\\.95)?|interval\\s*=\\s*(?:\"prediction\"|'prediction')\\s*,\\s*(?:newdata\\s*=\\s*)?new_flight(?:\\s*,\\s*level\\s*=\\s*0?\\.95)?|(?:newdata\\s*=\\s*)?new_flight\\s*,\\s*level\\s*=\\s*0?\\.95\\s*,\\s*interval\\s*=\\s*(?:\"prediction\"|'prediction')|interval\\s*=\\s*(?:\"prediction\"|'prediction')\\s*,\\s*level\\s*=\\s*0?\\.95\\s*,\\s*(?:newdata\\s*=\\s*)?new_flight|level\\s*=\\s*0?\\.95\\s*,\\s*(?:newdata\\s*=\\s*)?new_flight\\s*,\\s*interval\\s*=\\s*(?:\"prediction\"|'prediction')|level\\s*=\\s*0?\\.95\\s*,\\s*interval\\s*=\\s*(?:\"prediction\"|'prediction')\\s*,\\s*(?:newdata\\s*=\\s*)?new_flight)\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate": true, "ok": "Nice work. A single 4 kg flight in a 10 km/h headwind averages 31.2 minutes, and its 95% prediction interval runs from 28.0 to 34.3 minutes.", "no": "Set payload = 4 and headwind = 10 in new_flight, and use interval = \"prediction\" so the range covers one individual delivery."}
+::hint For one individual delivery, use `"prediction"` rather than `"confidence"`.
+::hint Check both predictor names inside `new_flight`: `payload = 4` and `headwind = 10`.
 ::solution
 ```r
-# Call predict() with interval = "prediction" to get the fitted value and both bounds
-round(predict(fit, new_delivery2, interval = "prediction"), 2)
-#>     fit   lwr   upr
-#> 1 34.82 29.16 40.48
+# Build a 4 kg, 10 km/h flight row and compute its 95% prediction interval
+set.seed(12)
+payload <- round(runif(48, 0.5, 5.5), 1)
+headwind <- round(runif(48, 0, 25), 0)
+flight_min <- round(48 - 0.6 * payload - 0.72 * payload^2 - 0.35 * headwind + rnorm(48, 0, 1.8), 1)
+drones <- data.frame(payload, headwind, flight_min)
+fit <- lm(flight_min ~ payload + I(payload^2) + headwind, data = drones)
+
+new_flight <- data.frame(payload = 4, headwind = 10)
+pi_4kg <- predict(fit, newdata = new_flight, interval = "prediction")
+round(pi_4kg, 1)
+```
+
+=== step === concept
+## Step 2: A changing slope along the curve
+
+Now solve the second half of the dispatcher's confusion: *"How much battery life does one extra kilogram cost?"* Compute predictions at `1, 2, 3, 4, 5` kg (holding `headwind = 15`), then call `diff()` to subtract each value from the one right after it.
+
+```r
+# Measure the battery drop for each extra 1 kg step at 15 km/h headwind
+set.seed(12)
+payload <- round(runif(48, 0.5, 5.5), 1)
+headwind <- round(runif(48, 0, 25), 0)
+flight_min <- round(48 - 0.6 * payload - 0.72 * payload^2 - 0.35 * headwind + rnorm(48, 0, 1.8), 1)
+drones <- data.frame(payload, headwind, flight_min)
+fit <- lm(flight_min ~ payload + I(payload^2) + headwind, data = drones)
+steps <- data.frame(payload = 1:5, headwind = 15)
+preds <- predict(fit, newdata = steps)
+round(preds, 1)
+#>    1    2    3    4    5
+#> 41.2 38.6 34.6 29.2 22.2
+round(diff(preds), 1)
+#>    2    3    4    5
+#> -2.5 -4.0 -5.5 -7.0
+```
+
+Going from `1` to `2` kg costs `2.5` minutes, `2` to `3` kg costs `4.0`, `3` to `4` kg costs `5.5`, and `4` to `5` kg costs `7.0` minutes (before rounding).
+
+That change in the predicted outcome per unit nudge in one input, holding other inputs fixed, is a **marginal effect**.
+
+=== step === concept
+## Computing the exact marginal effect
+
+The discrete `1` to `2` kg drop (`-2.5` min) sits halfway between the instantaneous tangent slope right at `1` kg (`-1.79` min/kg) and the steeper slope right at `2` kg (`-3.26` min/kg).
+
+To measure the exact slope at one single weight `x` using our fitted `payload = -0.313` and `I(payload^2) = -0.738` coefficients, plug into the quadratic slope rule: at `x = 1`, `-0.313 + 2 * (-0.738) * 1 = -1.79` min/kg (rounding `-1.789`).
+
+In general, for `b0 + b1*x + b2*x^2`, calculus gives `b1 + 2 * b2 * x` (grabbing the fitted estimates with `coef(fit)`).
+
+```r
+# Compute exact quadratic marginal effects at 1, 3, and 5 kg
+set.seed(12)
+payload <- round(runif(48, 0.5, 5.5), 1)
+headwind <- round(runif(48, 0, 25), 0)
+flight_min <- round(48 - 0.6 * payload - 0.72 * payload^2 - 0.35 * headwind + rnorm(48, 0, 1.8), 1)
+drones <- data.frame(payload, headwind, flight_min)
+fit <- lm(flight_min ~ payload + I(payload^2) + headwind, data = drones)
+b <- coef(fit)
+xs <- c(1, 3, 5)
+exact_me <- b["payload"] + 2 * b["I(payload^2)"] * xs
+round(data.frame(payload = xs, exact = exact_me), 2)
+#>   payload exact
+#> 1       1 -1.79
+#> 2       3 -4.74
+#> 3       5 -7.69
+```
+
+At `1` kg, the exact marginal effect is **-1.79** min/kg; at `3` kg, **-4.74** min/kg; and at `5` kg, **-7.69** min/kg (over four times steeper than at `1` kg).
+
+=== step === concept
+## The finite-difference shortcut
+
+Try one tiny nudge by hand first: at `3.00` kg (`15` km/h headwind), adding `0.01` kg to reach `3.01` kg drops predicted flight time by `0.0475` minutes (from `34.6336` to `34.5861` min). Dividing by `0.01` (the same as multiplying by `100`) rescales that tiny step back to `-4.75` minutes per full kilogram.
+
+<img src="www/lesson-diagrams/From-Coefficients-to-Predictions-People-Understand/finite-difference-magnifier.webp" alt="A magnifying glass centered on a concave-downward amber flight-time arc beneath a small cargo drone carrying a tan crate, zooming in until the segment looks straight with a solid emerald horizontal step and dashed vertical drop." data-caption="Zooming in on a tiny nudge makes the amber curve look straight, so emerald drop over horizontal step measures the slope." class="lesson-intuition-img">
+
+That nudge-and-divide recipe skips calculus completely and is called a **finite difference**.
+
+```r
+# Compare the h = 0.01 finite-difference nudge with the exact slope
+set.seed(12)
+payload <- round(runif(48, 0.5, 5.5), 1)
+headwind <- round(runif(48, 0, 25), 0)
+flight_min <- round(48 - 0.6 * payload - 0.72 * payload^2 - 0.35 * headwind + rnorm(48, 0, 1.8), 1)
+drones <- data.frame(payload, headwind, flight_min)
+fit <- lm(flight_min ~ payload + I(payload^2) + headwind, data = drones)
+b <- coef(fit)
+xs <- c(1, 3, 5)
+exact_me <- b["payload"] + 2 * b["I(payload^2)"] * xs
+h <- 0.01
+nudge_me <- (predict(fit, newdata = data.frame(payload = xs + h, headwind = 15)) -
+             predict(fit, newdata = data.frame(payload = xs, headwind = 15))) / h
+round(data.frame(payload = xs, exact = exact_me, nudge = nudge_me), 2)
+#>   payload exact nudge
+#> 1       1 -1.79 -1.80
+#> 2       3 -4.74 -4.75
+#> 3       5 -7.69 -7.70
+```
+
+Both columns agree to a hundredth of a min/kg (`-1.79` vs `-1.80`, `-4.74` vs `-4.75`, `-7.69` vs `-7.70`). Better still, this finite-difference shortcut works on any smooth continuous predictor in any fitted model with zero hand-derived calculus.
+
+=== step === quiz
+## Check: predict the output of a finite-difference call
+
+Read the expression below before thinking of a number. At `payload = 4` kg, the exact marginal effect is `-6.21` min/kg.
+
+::predict {"correct":2, "gate":true, "code":"(predict(fit, data.frame(payload = 4.01, headwind = 15)) - predict(fit, data.frame(payload = 4, headwind = 15))) / 0.01", "ok":"Right. Dividing the tiny 0.06-minute drop by h = 0.01 rescales it back to a per-kilogram rate of about -6.22 min/kg.", "no":"Remember two things: heavier loads reduce flight time (negative sign), and dividing by 0.01 scales the 0.01-kg drop back up to a 1-kg rate."}
+- `-0.06`
+- `-6.22`
+- `+6.22`
+::hint Adding weight shortens battery endurance, so the difference `predict(4.01) - predict(4)` is negative.
+::hint Dividing by `0.01` is the same as multiplying by `100`, turning a `0.01`-kg drop into a per-kilogram rate.
+
+=== step === concept
+## Watch the penalty steepen across payloads
+
+Here is the **instantaneous rate of battery loss (marginal effect in min/kg) right at each payload** from `1` kg up to `5` kg (not full `+1` kg steps), plotted as positive losses so you can compare their heights directly.
+
+Switch between `bar` and `line` to see the steady linear climb of the penalty, and press Run to reproduce the chart in R.
+
+::widget chart-plotter {"data":[{"x":"1 kg","y":1.79},{"x":"2 kg","y":3.26},{"x":"3 kg","y":4.74},{"x":"4 kg","y":6.21},{"x":"5 kg","y":7.69}],"geoms":["bar","line"],"x":"load_kg","y":"min_lost_per_kg","code":{"bar":"ggplot(df, aes(factor(load_kg, levels = load_kg), min_lost_per_kg)) +\n  geom_col() +\n  labs(x = \"Payload\", y = \"Minutes lost per extra kg\")","line":"ggplot(df, aes(factor(load_kg, levels = load_kg), min_lost_per_kg, group = 1)) +\n  geom_line() +\n  geom_point() +\n  labs(x = \"Payload\", y = \"Minutes lost per extra kg\")"}}
+
+Each extra kilogram adds roughly `1.48` more minutes to the penalty than the kilogram before it (`2 * 0.738`, from the fitted `I(payload^2) = -0.738` term). That is why a single flat coefficient from the regression table can never describe the full fleet.
+
+=== step === concept
+## One summary number: the average marginal effect
+
+Suppose a manager still asks for *"one headline number for the slide deck."* Instead of quoting `-0.31` at an empty bay, compute the marginal effect at every one of our 48 actual flights (`drones`) and take their mean. That number is the **average marginal effect (AME)**.
+
+```r
+# Compute the average marginal effect across all 48 actual flights
+set.seed(12)
+payload <- round(runif(48, 0.5, 5.5), 1)
+headwind <- round(runif(48, 0, 25), 0)
+flight_min <- round(48 - 0.6 * payload - 0.72 * payload^2 - 0.35 * headwind + rnorm(48, 0, 1.8), 1)
+drones <- data.frame(payload, headwind, flight_min)
+fit <- lm(flight_min ~ payload + I(payload^2) + headwind, data = drones)
+h <- 0.01
+drones_plus <- drones
+drones_plus$payload <- drones_plus$payload + h
+slopes <- (predict(fit, newdata = drones_plus) - predict(fit, newdata = drones)) / h
+round(c(ame = mean(slopes), min = min(slopes), max = max(slopes)), 2)
+#>   ame   min   max
+#> -4.45 -8.29 -1.06
+```
+
+Across our 48 actual flights (`0.5` to `5.4` kg), each extra kilogram costs **4.45 minutes on average** (`ame = -4.45`). Pair that average with its range (`-1.06` to `-8.29` min/kg) so nobody treats it as a flat rule.
+
+In production R workflows, packages like `marginaleffects` also automate these calculations across dozens of model types.
+
+=== step === concept
+## Step 3: Held-fixed prediction curves
+
+So far we held headwind at one value (`15` km/h). Next, compare full **held-fixed prediction curves** across a calm day (`5` km/h) and a windy day (`20` km/h): sweep `payload` from `1` to `5` kg while holding `headwind` steady at each level. Base R's `expand.grid()` builds every combination of the values you list.
+
+<img src="www/lesson-diagrams/From-Coefficients-to-Predictions-People-Understand/held-fixed-wind-shift.webp" alt="Two matching cargo drones carrying tan crates along parallel concave-downward curves: an upper emerald curve for calm air and a lower amber curve facing curling charcoal headwind gusts, connected by two equal vertical double-headed arrows." data-caption="With no interaction term, headwind shifts the amber curve vertically below the calm emerald curve by the same gap at every load." class="lesson-intuition-img">
+
+```r
+# Build a held-fixed prediction grid for calm (5 km/h) vs windy (20 km/h) days
+set.seed(12)
+payload <- round(runif(48, 0.5, 5.5), 1)
+headwind <- round(runif(48, 0, 25), 0)
+flight_min <- round(48 - 0.6 * payload - 0.72 * payload^2 - 0.35 * headwind + rnorm(48, 0, 1.8), 1)
+drones <- data.frame(payload, headwind, flight_min)
+fit <- lm(flight_min ~ payload + I(payload^2) + headwind, data = drones)
+curve_grid <- expand.grid(payload = 1:5, headwind = c(5, 20))
+curve_grid$pred_min <- round(predict(fit, newdata = curve_grid), 1)
+curve_grid
+#>    payload headwind pred_min
+#> 1        1        5     45.2
+#> 2        2        5     42.7
+#> 3        3        5     38.7
+#> 4        4        5     33.2
+#> 5        5        5     26.2
+#> 6        1       20     39.2
+#> 7        2       20     36.6
+#> 8        3       20     32.6
+#> 9        4       20     27.1
+#> 10       5       20     20.2
+```
+
+Every `15` km/h jump in headwind shifts the whole curve down by about `6.0` minutes (`15 * 0.402 = 6.03`, from the fitted `headwind = -0.402` min per km/h term), because this model has no interaction term.
+
+If a future model adds `payload:headwind`, this same `expand.grid()` and nudge-by-`h` recipe automatically shows diverging curves and wind-dependent slopes without extra algebra.
+
+=== step === quiz
+## Check: reorder the workflow
+
+Put these four steps in the order you would follow to turn a fitted curved model into answers stakeholders can act on.
+
+::reorder {"gate":true, "prompt":"Drag the steps into order from first to last.", "ok":"You have the full recipe: fit the model, build a realistic grid, predict intervals matching the decision, then summarize changing slopes honestly with a range.", "no":"Start with fitting the model on the data, then build realistic inputs before calling predict(), and finish by summarizing slopes and ranges."}
+- Fit the curved `lm()` model on the observed flights.
+- Build a clean `newdata` grid holding other inputs fixed.
+- Compute `predict()` with `"confidence"` (average) or `"prediction"` (one flight).
+- Compute finite-difference marginal effects and report the AME with its range.
+::hint `predict()` cannot run until you have both a fitted model and a realistic `newdata` grid.
+::hint Summarizing the slope and range happens last, once predictions are ready.
+
+=== step === concept
+## Turning raw R output into a report table
+
+Raw `predict()` columns (`fit`, `lwr`, `upr`) still confuse non-technical readers unless you label what each range covers. Toggle between `Raw print` (an unformatted monospace grid) and `Report table` (a styled table with a title, bold uppercase headers, zebra striping, right-aligned average minutes, and a footnote) to see how one clean summary presents predictions, both intervals, and the local marginal effect.
+
+::widget styled-table {"cols":["Payload","Avg (min)","95% avg","95% 1-flight","Slope (min/kg)"],"rows":[["1 kg",41.2,"40.3 to 42.0","37.9 to 44.4","-1.8 min/kg"],["3 kg",34.6,"33.9 to 35.3","31.5 to 37.8","-4.7 min/kg"],["5 kg",22.2,"21.2 to 23.2","19.0 to 25.5","-7.7 min/kg"]],"formats":{"Avg (min)":"1dp"},"title":"Cargo drone flight time at 15 km/h headwind","note":"95% avg is a confidence interval for many flights. 95% 1-flight is a prediction interval for one delivery. Slope (min/kg) is the local marginal effect."}
+
+Every column now answers a question a dispatcher actually asks: expected flight time, uncertainty on the fleet average, 95% planning range for one delivery, and the local battery cost of adding another kilogram.
+
+=== step === quiz
+## Check: which claims are true for stakeholders?
+
+Select every statement that is **true** for our 48-flight cargo drone model at a `15` km/h headwind.
+
+::multi-select {"correct":[2,3], "gate":true, "ok":"Exactly. Each extra kilogram hurts far more at 5 kg than at 1 kg, and an AME should always travel alongside the low-to-high range.", "no":"Check which two statements confuse either the 0 kg coefficient with real deliveries or the average band with a single-flight band."}
+- The `-0.31` coefficient means every extra kilogram trims about 0.3 minutes off any delivery.
+- The marginal effect (rate of battery loss) is much steeper at `5` kg (`-7.7` min/kg) than at `1` kg (`-1.8` min/kg).
+- An average marginal effect of `-4.45` min/kg should be reported together with its low-to-high range.
+- Around 95% of single future deliveries should fall inside the 95% confidence interval.
+::hint Remember that `-0.31` only holds at `0` kg, and only `21` of `48` flights fell inside the confidence interval.
+::hint Two of the four statements are accurate.
+
+=== step === tryit
+## Your turn: compute the marginal effect at 5 kg
+
+Use the finite-difference recipe to compute the marginal effect of `payload` at `5` kg (holding `headwind = 15` km/h and using `h = 0.01`). Fill in the blanks to create `x_plus` and save the slope in `me_5`.
+
+```r
+# Compute the marginal effect of payload at 5 kg (15 km/h headwind)
+set.seed(12)
+payload <- round(runif(48, 0.5, 5.5), 1)
+headwind <- round(runif(48, 0, 25), 0)
+flight_min <- round(48 - 0.6 * payload - 0.72 * payload^2 - 0.35 * headwind + rnorm(48, 0, 1.8), 1)
+drones <- data.frame(payload, headwind, flight_min)
+fit <- lm(flight_min ~ payload + I(payload^2) + headwind, data = drones)
+
+x_base <- data.frame(payload = 5, headwind = 15)
+h <- 0.01
+x_plus <- data.frame(payload = ____, headwind = 15)
+me_5 <- (predict(fit, newdata = x_plus) - predict(fit, newdata = x_base)) / ____
+round(me_5, 2)
+```
+
+::check {"regex": "^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(me_5|x_base|x_plus|p_base|p_plus|h)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:me_5[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bx_plus\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*x_plus[ \\t]*(?:<-|=)(?![=])|me_5[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bx_base\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*x_base[ \\t]*(?:<-|=)(?![=])|me_5[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bp_plus\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*p_plus[ \\t]*(?:<-|=)(?![=])|me_5[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bp_base\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*p_base[ \\t]*(?:<-|=)(?![=])|me_5[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bh\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*h[ \\t]*(?:<-|=)(?![=])|x_plus[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bh\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*h[ \\t]*(?:<-|=)(?![=])|x_plus\\$payload[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bh\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*h[ \\t]*(?:<-|=)(?![=])))(?![\\s\\S]*\\b(?:base::)?(?:round|print)[ \\t]*[(](?:[^()#;]|[(][^()#;]*[)])*(?:;|#[^\\n]*$|$))(?!(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*h[ \\t]*(?:<-|=)[ \\t]*0?\\.01[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*(?:^|\\n)[^#\\n]*\\bh\\b)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*me_5[ \\t]*(?:<-|=)[ \\t]*(?:base::)?unname\\s*[(][^;#]*\\/\\s*(?:h|0?\\.01)[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*me_5[ \\t]*(?:<-|=)[ \\t]*[(][^;#]*\\/\\s*(?:h|0?\\.01)\\s*[)])(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*x_base[ \\t]*(?:<-|=)[ \\t]*data\\.frame\\s*[(]\\s*(?:payload\\s*=\\s*5(?:\\.0+)?\\s*,\\s*headwind\\s*=\\s*15(?:\\.0+)?|headwind\\s*=\\s*15(?:\\.0+)?\\s*,\\s*payload\\s*=\\s*5(?:\\.0+)?)\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*x_plus[ \\t]*(?:<-|=)[ \\t]*data\\.frame\\s*[(]\\s*(?:payload\\s*=\\s*(?:5\\.01|(?:(?:5(?:\\.0+)?|x_base\\$payload)\\s*\\+\\s*(?:h|0?\\.01)|(?:h|0?\\.01)\\s*\\+\\s*(?:5(?:\\.0+)?|x_base\\$payload)))\\s*,\\s*headwind\\s*=\\s*15(?:\\.0+)?|headwind\\s*=\\s*15(?:\\.0+)?\\s*,\\s*payload\\s*=\\s*(?:5\\.01|(?:(?:5(?:\\.0+)?|x_base\\$payload)\\s*\\+\\s*(?:h|0?\\.01)|(?:h|0?\\.01)\\s*\\+\\s*(?:5(?:\\.0+)?|x_base\\$payload))))\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*x_plus[ \\t]*(?:<-|=)[ \\t]*x_base[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*x_plus\\$payload[ \\t]*(?:<-|=)[ \\t]*(?:(?:x_plus\\$payload|x_base\\$payload|5(?:\\.0+)?)\\s*\\+\\s*(?:h|0?\\.01)|(?:h|0?\\.01)\\s*\\+\\s*(?:x_plus\\$payload|x_base\\$payload|5(?:\\.0+)?))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*me_5[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?unname\\s*[(]\\s*)?[(]\\s*(?:stats::)?predict\\s*[(]\\s*fit\\s*,\\s*(?:newdata\\s*=\\s*)?x_plus\\s*[)]\\s*-\\s*(?:stats::)?predict\\s*[(]\\s*fit\\s*,\\s*(?:newdata\\s*=\\s*)?x_base\\s*[)]\\s*[)]\\s*/\\s*(?:h|0?\\.01)(?:\\s*[)])?[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*p_base[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?predict\\s*[(]\\s*fit\\s*,\\s*(?:newdata\\s*=\\s*)?x_base\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*p_plus[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?predict\\s*[(]\\s*fit\\s*,\\s*(?:newdata\\s*=\\s*)?x_plus\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*me_5[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?unname\\s*[(]\\s*)?[(]\\s*p_plus\\s*-\\s*p_base\\s*[)]\\s*/\\s*(?:h|0?\\.01)(?:\\s*[)])?[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*me_5[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?unname\\s*[(]\\s*)?[(]\\s*(?:stats::)?predict\\s*[(]\\s*fit\\s*,\\s*(?:newdata\\s*=\\s*)?data\\.frame\\s*[(]\\s*(?:payload\\s*=\\s*(?:5\\.01|(?:5(?:\\.0+)?\\s*\\+\\s*(?:h|0?\\.01)|(?:h|0?\\.01)\\s*\\+\\s*5(?:\\.0+)?))\\s*,\\s*headwind\\s*=\\s*15(?:\\.0+)?|headwind\\s*=\\s*15(?:\\.0+)?\\s*,\\s*payload\\s*=\\s*(?:5\\.01|(?:5(?:\\.0+)?\\s*\\+\\s*(?:h|0?\\.01)|(?:h|0?\\.01)\\s*\\+\\s*5(?:\\.0+)?)))\\s*[)]\\s*[)]\\s*-\\s*(?:stats::)?predict\\s*[(]\\s*fit\\s*,\\s*(?:newdata\\s*=\\s*)?data\\.frame\\s*[(]\\s*(?:payload\\s*=\\s*5(?:\\.0+)?\\s*,\\s*headwind\\s*=\\s*15(?:\\.0+)?|headwind\\s*=\\s*15(?:\\.0+)?\\s*,\\s*payload\\s*=\\s*5(?:\\.0+)?)\\s*[)]\\s*[)]\\s*[)]\\s*/\\s*(?:h|0?\\.01)(?:\\s*[)])?[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))[\\s\\S]*$", "gate": true, "ok": "Exact match. At 5 kg and a 15 km/h headwind, nudging payload by 0.01 kg returns a marginal effect of -7.70 min/kg.", "no": "Set payload = 5 + h (or 5.01) in x_plus while keeping headwind = 15, then divide the prediction difference by h."}
+::hint Start from `5` and nudge it upward by `h`: `5 + h`.
+::hint Divide `(predict(fit, newdata = x_plus) - predict(fit, newdata = x_base))` by the step size `h`.
+::solution
+```r
+# Compute the marginal effect of payload at 5 kg (15 km/h headwind)
+set.seed(12)
+payload <- round(runif(48, 0.5, 5.5), 1)
+headwind <- round(runif(48, 0, 25), 0)
+flight_min <- round(48 - 0.6 * payload - 0.72 * payload^2 - 0.35 * headwind + rnorm(48, 0, 1.8), 1)
+drones <- data.frame(payload, headwind, flight_min)
+fit <- lm(flight_min ~ payload + I(payload^2) + headwind, data = drones)
+
+x_base <- data.frame(payload = 5, headwind = 15)
+h <- 0.01
+x_plus <- data.frame(payload = 5 + h, headwind = 15)
+me_5 <- (predict(fit, newdata = x_plus) - predict(fit, newdata = x_base)) / h
+round(me_5, 2)
 ```
 
 === step === concept
 ## References
 
-- Faraway, J. J. "Linear Models with R." CRC Press. The prediction chapter, on the difference between a confidence interval for the mean and a prediction interval for a new observation.
-- [predict.lm: Predict method for Linear Model Fits](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/predict.lm.html) - R Core Team. The documentation for `predict()`, which you used for both intervals and both marginal-effect comparisons.
-- [lm: Fitting Linear Models](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/lm.html) - R Core Team. The documentation for `lm()`, the function that fit the delivery model.
-- [TDist: The Student t Distribution](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/TDist.html) - R Core Team. The documentation for `qt()`, used to convert each interval's half-width into a standard error.
-- Greene, W. H. "Econometric Analysis." The chapter on computing a marginal effect from a fitted model when a predictor enters nonlinearly, as distance_km and distance_km squared do here.
+::prose-only the sources are text, not a visual
+
+- [R stats manual: predict.lm](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/predict.lm.html) - official reference for `newdata`, `interval = "confidence"`, and `interval = "prediction"`.
+- [Arel-Bundock, Greifer, & Heiss (2024), Journal of Statistical Software](https://doi.org/10.18637/jss.v111.i09) - unified conceptual framework for predictions, comparisons, and slopes across statistical models.
+- [marginaleffects documentation and guide](https://marginaleffects.com/) - tutorials and Model to Meaning reference for automating marginal effects in R.
+- [James, Witten, Hastie, & Tibshirani, An Introduction to Statistical Learning](https://www.statlearning.com/) - accessible coverage of linear regression, polynomial terms, and prediction intervals.
 
 === step === complete
-## What a fitted model actually gives you
+## You can now turn coefficients into clear answers
 
-You can now get three things out of a fitted model. Each one below comes with a number from the delivery model.
+You can take a curved `lm()` model, evaluate held-fixed predictions on a clean `newdata` grid with `expand.grid()`, and choose the right interval between a group average (`"confidence"`) and a single new case (`"prediction"`).
 
-- A predicted value with the right interval. At distance_km = 12, rush_hour = 1, the model predicts 40.34 minutes. The confidence interval for the average is 2.51 minutes wide; the prediction interval for one new delivery is 11.36 minutes wide, because the prediction interval adds the residual variance on top of the variance behind the confidence interval.
-- A marginal effect that depends on where you evaluate it. One more km adds 1.97 minutes near distance_km = 5, but only 0.52 minutes near distance_km = 15, because the negative coefficient on distance_km squared curves the fit.
-- A held-fixed curve, shaped by one predictor at a time. Sweeping distance_km from 1 to 20 at a fixed rush_hour traces the curve distance_km alone produces; switching rush_hour to its other value only slides that curve by a constant 8.4682 minutes, never bends it.
-
-A fitted model starts as a coefficient table. Most people came for these three things.
+You also know how to measure changing slopes along a curve with the finite-difference nudge recipe and summarize an average marginal effect alongside its real low-to-high range in plain language stakeholders can trust.

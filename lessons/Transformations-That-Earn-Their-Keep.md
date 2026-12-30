@@ -1,8 +1,6 @@
 ---
 title: "Linear Regression, Properly Lesson 7: Variable Transformations and Back-Transformation"
-catalog_blurb: "How to choose a transformation and read what its coefficient actually means."
-description: "Thirty-six stores show why a log transform beats square root and reciprocal, how to read a log coefficient as a percentage, and how to fix a biased prediction."
-keywords: "transformations, log transformation, square root transformation, reciprocal transformation, skewness, log-linear model, log-log model, elasticity, percentage change, retransformation bias, smearing estimator, R"
+slug: "Transformations-That-Earn-Their-Keep"
 post_type: "LESSON"
 curriculum_id: "4.60.7"
 webr: true
@@ -13,308 +11,575 @@ course_title: "Linear Regression, Properly"
 course_lesson: "7"
 course_total: "8"
 course_landing: "Linear-Regression-Properly-Course.html"
-course_next: "From-Coefficients-to-Predictions-People-Understand.html"
 course_prev: "The-One-Point-Carrying-Your-Regression.html"
+course_next: "From-Coefficients-to-Predictions-People-Understand.html"
+catalog_blurb: "Choose log transformations, interpret slopes accurately, and fix back-transformation bias."
+target_minutes: "13"
+description: "Decide when a log transformation outperforms square-root or reciprocal fits, interpret log-linear and log-log slopes accurately, and remove back-transformation bias using Duan smearing."
 ---
 
 === step === cover
 ## Variable Transformations and Back-Transformation
 
-Today let's find out which transformation of a skewed outcome is actually worth using, and which one only looks like it helps.
+<img src="www/lesson-scenes/Transformations-That-Earn-Their-Keep.webp" alt="A steel-arch municipal bridge spanning two tall stone piers, with an emerald measuring bar beneath the deck stopping short of the right pier and an ochre dashed gap marking the shortfall" class="lesson-scene-img">
 
-Here are 36 small online stores. For each one you have two numbers: how much it spent on ads last month, from \$560 up to \$8,910, and how much it made in sales that same month, from \$2,724 up to \$78,668. Plot ad spend against sales and this is what you get.
+You work for a city public-works department budgeting annual bridge repairs from past contractor bids, which span small culverts to huge steel spans.
 
-::widget chart-plotter {"data": [{"x":560,"y":3674},{"x":840,"y":5448},{"x":900,"y":2724},{"x":1050,"y":9812},{"x":1230,"y":15469},{"x":1290,"y":4858},{"x":1530,"y":2899},{"x":1570,"y":7446},{"x":2240,"y":16039},{"x":2340,"y":8511},{"x":2520,"y":8878},{"x":2920,"y":16757},{"x":3210,"y":7208},{"x":3460,"y":8384},{"x":3770,"y":14360},{"x":4020,"y":14282},{"x":4550,"y":14710},{"x":4780,"y":24530},{"x":5130,"y":10731},{"x":5490,"y":13580},{"x":5520,"y":12745},{"x":5760,"y":78668},{"x":6030,"y":48592},{"x":6220,"y":22403},{"x":6260,"y":34192},{"x":6280,"y":56932},{"x":6670,"y":22000},{"x":6850,"y":8863},{"x":6890,"y":18518},{"x":7090,"y":12910},{"x":7370,"y":23016},{"x":7850,"y":18222},{"x":7870,"y":7629},{"x":8330,"y":14204},{"x":8520,"y":29045},{"x":8910,"y":9608}], "geoms": ["point"], "x": "ad_spend", "y": "sales"}
+Dollar errors fanned wildly on the raw scale, so you modeled the natural log of each bid instead. On that log scale, your errors balanced cleanly around zero.
 
-Most stores sit low and bunched close together, but a handful run far higher than the rest, a shape that is going to give an ordinary straight line some trouble.
+When you converted each predicted log-bid back into dollars and added them up, real contractor spending landed hundreds of thousands of dollars above your budget.
+
+Why does a balanced log model underbudget in dollars, and which transformation earns its keep in the first place?
 
 === step === concept
-## A skewed outcome and what it does to an ordinary fit
+## Multiplicative Costs, Not Flat Dollars
 
-Fit an ordinary straight line through ad spend and sales, and check two things: how well it fits, and how skewed its leftovers are.
+Start with how bridge repair costs actually move across different bridge sizes.
+
+Suppose labor and materials jump by 5% across four bridges of very different sizes:
+
+| Bridge size | Original bid | +5% dollar jump | Natural log before | Natural log after | Log change |
+|---|---:|---:|---:|---:|---:|
+| Small culvert | \$15,000 | +\$750 | 9.616 | 9.665 | +0.0488 |
+| Local crossing | \$40,000 | +\$2,000 | 10.597 | 10.645 | +0.0488 |
+| Arterial span | \$120,000 | +\$6,000 | 11.695 | 11.744 | +0.0488 |
+| Steel viaduct | \$300,000 | +\$15,000 | 12.612 | 12.660 | +0.0488 |
+
+A 5% jump adds \$750 on a small culvert and \$15,000 on a steel viaduct. On the natural log scale, `log()` turns that same 5% ratio into an identical `+0.0488` step for every bridge.
+
+That pattern is a **multiplicative effect**. Random cost surprises behave the same way: a percentage swing creates **proportional spread**, leaving dollar errors far wider on big bridges than on small ones.
+
+=== step === quiz
+## Quick Check: Equal Percent, Equal Log Step
+
+The \$15,000 culvert and the \$300,000 viaduct both increased in repair cost by exactly 5%. Predict how the log change on the \$300,000 viaduct compares with the log change on the \$15,000 culvert.
+
+::predict {"correct":2, "gate":true, "code":"c(culvert = log(15750) - log(15000), viaduct = log(315000) - log(300000))", "ok":"Spot on. Both differences equal about 0.0488 because log() turns multiplication (x 1.05) into addition (+ log(1.05)).", "no":"Check the ratio of after to before on both bridges: 15,750 / 15,000 and 315,000 / 300,000 are both 1.05."}
+- Viaduct is 20 times larger, because 15,000 dollars is 20 times 750 dollars.
+- Both are equal, because log() converts ratios into constant differences.
+- Viaduct is smaller, because log() shrinks huge numbers down near zero.
+::hint Subtracting logs equals the log of the ratio: log(a) - log(b) = log(a / b).
+
+=== step === concept
+## Inspecting the Bridge Bid Data
+
+To test which transformation earns its keep, generate 100 past municipal bridge repair bids with deck area (`area`, square meters), years since overhaul (`age`), and saltwater exposure (`coastal`, `1` = coastal, `0` = inland).
+
+The error line combines normal noise (`rnorm()`) with occasional right-skewed foundation surprises (`rexp()`), centered at zero. `exp(runif(n, log(40), log(800)))` draws uniformly on the log scale so small, medium, and large bridges spread evenly across multiplicative size bands instead of bunching near 400 to 800 square meters.
+
+`runif()` draws uniform ranges, `rbinom()` flips a 35% coastal coin, and `round(..., -2)` rounds bids to the nearest hundred dollars.
 
 ```r
-# Fit a straight line through ad spend and sales, and check how skewed each is
-stores <- data.frame(
-  ad_spend = c(560, 840, 900, 1050, 1230, 1290, 1530, 1570, 2240, 2340,
-               2520, 2920, 3210, 3460, 3770, 4020, 4550, 4780, 5130, 5490,
-               5520, 5760, 6030, 6220, 6260, 6280, 6670, 6850, 6890, 7090,
-               7370, 7850, 7870, 8330, 8520, 8910),
-  sales = c(3674, 5448, 2724, 9812, 15469, 4858, 2899, 7446, 16039, 8511,
-            8878, 16757, 7208, 8384, 14360, 14282, 14710, 24530, 10731, 13580,
-            12745, 78668, 48592, 22403, 34192, 56932, 22000, 8863, 18518, 12910,
-            23016, 18222, 7629, 14204, 29045, 9608)
+# Simulate 100 municipal bridge repair bids with proportional, skewed errors
+set.seed(123)
+n <- 100
+area <- round(exp(runif(n, log(40), log(800))))
+age <- round(runif(n, 2, 30))
+coastal <- rbinom(n, 1, 0.35)
+raw_err <- rnorm(n, 0, 0.22) + rexp(n, rate = 2.6)
+bid <- round(exp(5.8 + 0.78 * log(area) + 0.04 * age + 0.36 * coastal + raw_err - mean(raw_err)), -2)
+c(min = min(bid), median = median(bid), mean = round(mean(bid)), max = max(bid), total = sum(bid))
+#>     min  median    mean     max   total
+#>    9800   38900   55573  349000 5557300
+```
+
+Past bids run from \$9,800 to \$349,000, totaling \$5,557,300 across all 100 bridges. Notice the mean (\$55,573) sits well above the median (\$38,900), the classic signature of a right-skewed cost distribution.
+
+=== step === concept
+## Comparing Four Response Transforms
+
+Now put four outcome transformations head-to-head on the exact same predictors (`area + age + coastal`): raw dollars, `sqrt(bid)`, reciprocal `I(1 / bid)`, and `log(bid)`. Wrapping `1 / bid` inside `I()` tells `lm()` to divide literally instead of treating `/` as formula syntax.
+
+We use `fitted()` to get each bridge's predicted value and split the 100 bridges at the median predicted log-bid from the log model. That keeps the exact same 50 lower-cost and 50 higher-cost bridges across all four fits, since `1 / bid` reverses order.
+
+Then we divide the residual standard deviation of large bridges by that of small bridges. A ratio near `1.0` means constant spread across sizes.
+
+```r
+# Compare residual spread ratio (large vs small bridges) for four transforms
+set.seed(123)
+n <- 100
+area <- round(exp(runif(n, log(40), log(800))))
+age <- round(runif(n, 2, 30))
+coastal <- rbinom(n, 1, 0.35)
+raw_err <- rnorm(n, 0, 0.22) + rexp(n, rate = 2.6)
+bid <- round(exp(5.8 + 0.78 * log(area) + 0.04 * age + 0.36 * coastal + raw_err - mean(raw_err)), -2)
+fits <- list(
+  raw = lm(bid ~ area + age + coastal),
+  sqrt = lm(sqrt(bid) ~ area + age + coastal),
+  inv = lm(I(1 / bid) ~ area + age + coastal),
+  log = lm(log(bid) ~ area + age + coastal)
 )
-
-skew <- function(x) {
-  n <- length(x)
-  m <- mean(x)
-  sum((x - m)^3) / n / sd(x)^3
+large <- fitted(fits$log) > median(fitted(fits$log))
+ratios <- c()
+for (nm in names(fits)) {
+  r <- residuals(fits[[nm]])
+  ratios[nm] <- round(sd(r[large]) / sd(r[!large]), 2)
 }
-
-fit_raw <- lm(sales ~ ad_spend, data = stores)
-cat(sprintf("Intercept: %.2f, slope: %.3f\n", coef(fit_raw)[1], coef(fit_raw)[2]))
-cat(sprintf("R-squared: %.3f\n", summary(fit_raw)$r.squared))
-cat(sprintf("Skewness of sales: %.2f\n", skew(stores$sales)))
-cat(sprintf("Skewness of the residuals: %.2f\n", skew(resid(fit_raw))))
-#> Intercept: 6435.58, slope: 2.389
-#> R-squared: 0.153
-#> Skewness of sales: 2.22
-#> Skewness of the residuals: 2.29
+ratios
+#>  raw sqrt  inv  log
+#> 3.18 1.80 0.48 1.01
 ```
 
-The fit says sales equals 6435.58 plus 2.389 times ad spend: every extra dollar of ad spend adds 2.389 dollars to the line's prediction. But the R-squared is only 0.153, so this line explains just 15.3% of how sales vary across the 36 stores. That is a poor fit.
-
-A residual is the gap between what a store actually made in sales and what the fitted line predicts for it. `skew()` above computes skewness from its definition: it averages the cubed distance of each value from the mean, then divides by the standard deviation cubed so the result does not depend on the scale the data happens to be measured in.
-
-Skewness is a single number that says how lopsided a set of values is around its average. A value of 0 means the values spread out evenly on both sides, the shape of a symmetric bell. A large positive number means a long tail stretching out to the right: most values sit low and close together, but a few sit far above the rest, exactly the shape the plot showed a moment ago.
-
-Skewness of sales comes out to 2.22, confirming that long right tail. And the residuals left over after fitting the line carry nearly the same skew, 2.29. The line is not just missing some variation. It is missing it in a lopsided way, undershooting the handful of big stores far more than it undershoots the small ones.
-
-This matters because a fit whose residuals are this skewed cannot be trusted to give an even, well behaved estimate of how ad spend relates to sales. Something about the scale sales is measured on is working against the fit.
-
-=== step === concept
-## A log, a square root and a reciprocal, compared by the same number
-
-Three common fixes exist for an outcome shaped like this: take its log, take its square root, or take its reciprocal, one divided by it. Each one squashes big values down harder than small ones, exactly the move needed to pull in a long right tail.
-
-Compute the skewness of sales under each of these three transformations, right alongside the raw version.
-
-```r
-# Compare the skewness of sales under three candidate transformations
-cat(sprintf("%-12s %6s\n", "version", "skew"))
-cat(sprintf("%-12s %6.2f\n", "sales", skew(stores$sales)))
-cat(sprintf("%-12s %6.2f\n", "log(sales)", skew(log(stores$sales))))
-cat(sprintf("%-12s %6.2f\n", "sqrt(sales)", skew(sqrt(stores$sales))))
-cat(sprintf("%-12s %6.2f\n", "1/sales", skew(1 / stores$sales)))
-#> version        skew
-#> sales          2.22
-#> log(sales)     0.11
-#> sqrt(sales)    1.23
-#> 1/sales        1.78
-```
-
-Raw sales comes in at 2.22, the same number as before. Taking the log brings it all the way down to 0.11, close enough to 0 that log(sales) looks close to symmetric. The square root only reaches 1.23, and the reciprocal 1.78: both still noticeably skewed, far short of what the log achieved.
-
-So on this diagnostic alone, log is the clear winner, the only one of the three that lands near the 0 a symmetric distribution shows. But fixing the diagnostic is not the whole story. A square-root-scale or reciprocal-scale coefficient does not translate into a sentence anyone can say out loud: a unit of the square root of dollars, or a unit of one over dollars, has no everyday meaning.
-
-A log-scale coefficient does translate into something plain: a one-unit change in log(sales) turns into a fixed percentage change in sales itself, in a way a square-root or reciprocal scale cannot manage. So earning a place in the final model takes two things: shrinking the skew, and leaving behind a coefficient that still means something. Log is the only one of the three that does both here.
-
-=== step === widget
-## Watching a transform reshape a skewed histogram
-
-The three numbers above came from the 36 stores' own sales figures. Here is the same idea on a different, generic right-skewed sample, so you can watch the shape change as you toggle the transform instead of just reading a table of numbers.
-
-::widget transform-shaper {}
-
-Toggle through none, log, square root and Box-Cox, a wider family of power transformations that log and square root both belong to, and watch two things move together: the histogram's shape, and the skew statistic printed above it. None starts out stretched to the right, the same shape sales had. Switch to log and watch the bars pull in toward a symmetric hump while the skew number drops toward 0, the same move that took sales from a skewness of 2.22 down to 0.11 a moment ago.
+On raw dollars, large-bridge residuals spread `3.18` times wider than small-bridge residuals. `sqrt(bid)` trims that only to `1.80`, `1 / bid` overshoots to `0.48` (flipping the funnel onto small bridges), and `log(bid)` hits `1.01`, practically flat.
 
 === step === quiz
-## Quick check: choosing a transform for what it costs, not only what it fixes
+## Quick Check: Which Spread Ratio Is Flattest?
 
-Suppose a different dataset comes along where the square root nearly matches what log achieves: it brings skewness down to, say, 0.15, barely behind log's 0.11. Which transform should you reach for?
+Look at the large-to-small residual SD ratios across the four bridge fits: raw (`3.18`), `sqrt(bid)` (`1.80`), `1 / bid` (`0.48`), and `log(bid)` (`1.01`). Which transformation produced the flattest error spread?
 
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- Log, because it brings skewness down close to 0, nearly as well as the square root does here, and a log-scale coefficient still turns into a plain percentage change, while a square-root-scale coefficient does not translate into anything you can say in a sentence. ::ok Exactly. The diagnostic alone was nearly a tie, so the interpretability cost is what decides it. A square-root-scale coefficient is in units of the square root of dollars, which nobody can read as a sentence.
-- The square root, because whichever transform brings skewness closest to 0 is always the right one to use. ::no
-- Neither. You should never transform the outcome, only the predictors. ::no A transform on the outcome is sometimes exactly the right move, as the log did here, bringing sales from a skewness of 2.22 down to 0.11 while keeping a coefficient you can still read as a percentage change. And the choice is never just "whichever shrinks skewness the most" either, because a coefficient nobody can interpret is not a win.
-
-=== step === concept
-## The log-linear model: a coefficient read as a percentage change
-
-Fit sales on the log scale instead, using ad spend as the predictor: log(sales) regressed on ad_spend. Call the fitted slope \(b\).
-
-Take two stores whose ad spend differs by exactly one dollar. The model predicts their log(sales) to differ by exactly \(b\):
-
-$$\log(\text{sales}_{\text{new}}) - \log(\text{sales}_{\text{old}}) = b$$
-
-Subtracting two logs is the same as taking the log of a ratio, so this is really saying
-
-$$\log\left(\frac{\text{sales}_{\text{new}}}{\text{sales}_{\text{old}}}\right) = b$$
-
-Exponentiate both sides and the log cancels:
-
-$$\frac{\text{sales}_{\text{new}}}{\text{sales}_{\text{old}}} = e^{b}$$
-
-So \(e^{b}\) is the ratio sales grow by for every extra dollar of ad spend, and \(e^{b} - 1\), written as a percentage, is the percentage change in sales that one more dollar buys.
-
-One dollar is too small a unit to think in, so look at what \$1,000 more a month in ad spend buys, both the exact way and by a shortcut practitioners often use: 100 times \(b\) times 1,000.
-
-```r
-# Fit sales on the log scale against ad spend, and read the coefficient as a percentage
-fit_loglin <- lm(log(sales) ~ ad_spend, data = stores)
-b <- coef(fit_loglin)["ad_spend"]
-cat(sprintf("Coefficient on ad_spend: %.5f\n", b))
-cat(sprintf("R-squared: %.3f\n", summary(fit_loglin)$r.squared))
-exact_pct <- (exp(b * 1000) - 1) * 100
-shortcut_pct <- 100 * b * 1000
-cat(sprintf("Exact pct change for $1,000 more spend: %.2f\n", exact_pct))
-cat(sprintf("Shortcut pct change (100 * b * 1000): %.2f\n", shortcut_pct))
-#> Coefficient on ad_spend: 0.00017
-#> R-squared: 0.329
-#> Exact pct change for $1,000 more spend: 18.53
-#> Shortcut pct change (100 * b * 1000): 17.00
-```
-
-The coefficient comes out to 0.00017 per dollar, which sounds tiny because one dollar is a tiny amount of extra spend. But \$1,000 more buys sales a lift of 18.53% exactly. The quick shortcut, 100 times \(b\) times 1,000, gives 17.00%, close but not equal.
-
-The two answers part ways because \(e^{b}\) grows a little faster than \(1 + b\) once \(b\) is not vanishingly small, so the shortcut always runs a touch low for a positive effect like this one. The shortcut is handy for a fast estimate, but the exact version, built from \(e^{b} - 1\), is the one that is actually correct.
+::quiz {"correct":4, "gate":true, "retry":true, "ok":"Right! A ratio of 1.01 sits almost directly on 1.0, meaning large and small bridges share nearly the same residual spread.", "no":"Look for the ratio closest to 1.0. Raw (3.18) and sqrt (1.80) still fan wider on large bridges, while 1 / bid (0.48) over-shrinks large bridges and flips the wider spread onto small ones."}
+- Raw bid (3.18)
+- sqrt(bid) (1.80)
+- 1 / bid (0.48)
+- log(bid) (1.01)
+::hint Constant error spread means large and small bridges have nearly equal residual SDs, so their ratio sits close to 1.0, not simply as small as possible.
 
 === step === concept
-## The log-log model: a coefficient read as an elasticity
+## Seeing the Residual Spread Across Scales
 
-Now put ad spend on the log scale too, regressing log(sales) on log(ad_spend). Call this slope \(b\) as well, though it is a different number from the one just found.
+Plotting those same four sets of residuals from small bridges on the left to large bridges on the right makes the spread ratios unmistakable.
 
-Take two stores whose ad spend differs by exactly 1%, so \(\text{spend}_{\text{new}} = 1.01 \times \text{spend}_{\text{old}}\). For a number just above 1, its log is almost exactly how far above 1 it sits, so
+<img src="www/lesson-diagrams/Transformations-That-Earn-Their-Keep/transform-spread.svg" alt="Four side-by-side residual scatter panels comparing raw bid (3.18x fan), square root (1.80x fan), reciprocal (0.48x reversed fan), and natural log (1.01x even band) from small to large bridges" class="lesson-diagram">
 
-$$\log(\text{spend}_{\text{new}}) - \log(\text{spend}_{\text{old}}) = \log(1.01) \approx 0.01$$
-
-The model says log(sales) moves by \(b\) times that amount, about \(0.01b\), which as a percentage is \(b\) percent. So \(b\) is the percentage change in sales for every 1% change in ad spend, a reading statisticians call an elasticity.
-
-Fit that model and check the shortcut, \(b\) times 10, against the exact percentage change for a 10% rise in ad spend.
-
-```r
-# Fit sales on the log scale against log ad spend, and read the coefficient as an elasticity
-fit_loglog <- lm(log(sales) ~ log(ad_spend), data = stores)
-b2 <- coef(fit_loglog)["log(ad_spend)"]
-cat(sprintf("Coefficient on log(ad_spend): %.3f\n", b2))
-cat(sprintf("R-squared: %.3f\n", summary(fit_loglog)$r.squared))
-exact_pct2 <- (1.10^b2 - 1) * 100
-shortcut_pct2 <- b2 * 10
-cat(sprintf("Exact pct change for a 10%% rise in spend: %.2f\n", exact_pct2))
-cat(sprintf("Shortcut pct change (b * 10): %.2f\n", shortcut_pct2))
-#> Coefficient on log(ad_spend): 0.637
-#> R-squared: 0.419
-#> Exact pct change for a 10% rise in spend: 6.26
-#> Shortcut pct change (b * 10): 6.37
-```
-
-The coefficient comes out to 0.637: a 1% rise in ad spend moves sales by about 0.637%. For a 10% rise, the shortcut gives 6.37%, and the exact version, \((1.10^{b} - 1) \times 100\), gives 6.26%, close for the same reason as before: the shortcut is a first approximation that holds well as long as the percentage change stays modest.
-
-An elasticity below 1 means sales grow less than proportionally to ad spend: double your ad spend and sales do not double, they grow by a smaller percentage. That is worth knowing on its own, well before anyone asks what the next dollar is worth.
+Only `log(bid)` keeps an even vertical band across all bridge sizes. Notice we do not pick a winner by comparing `R^2` across different scales, because those numbers measure variance in incompatible units.
 
 === step === concept
-## The mean of a log is not the log of a mean
+## Why Square Root and Reciprocal Fall Short
 
-Here is a trap that catches the careless later use of any log-scale model. Take the average of sales across all 36 stores directly, then compare it with a different route: take the log of each store's sales, average those logs, and exponentiate the result back.
+::prose-only plain-language comparison of unit interpretability and the zero edge case
 
-Compute both routes and the percentage gap between them.
+Two practical defects also disqualify the alternatives beyond their uneven residual spread. First, `sqrt(bid)` leaves every slope in awkward "square-root dollars," which nobody budgets with.
 
-```r
-# Compare the mean of sales with the exponentiated mean of log(sales)
-m_sales <- mean(stores$sales)
-m_log_sales <- mean(log(stores$sales))
-exp_m_log <- exp(m_log_sales)
-gap_pct <- (m_sales - exp_m_log) / m_sales * 100
-cat(sprintf("mean(sales): %.2f\n", m_sales))
-cat(sprintf("mean(log(sales)): %.4f\n", m_log_sales))
-cat(sprintf("exp(mean(log(sales))): %.2f\n", exp_m_log))
-cat(sprintf("Percent the exponentiated mean falls short: %.2f\n", gap_pct))
-#> mean(sales): 17440.19
-#> mean(log(sales)): 9.4764
-#> exp(mean(log(sales))): 13047.67
-#> Percent the exponentiated mean falls short: 25.19
-```
+Second, `1 / bid` turns every prediction into "bridges per dollar." Larger repair costs shrink that fraction, so `1 / bid` reverses every effect sign and makes higher-cost coastal salt exposure look negative.
 
-The direct average is \$17,440.19. But average the logs first and exponentiate back, and you only get \$13,047.67, 25.19% lower.
-
-The reason is that `exp()` curves upward: it grows slowly for small inputs and increasingly fast for large ones. Because of that curve, exponentiating the average of a set of numbers is never larger than averaging their exponentiated values, and the two only agree when every number in the set is identical, with no spread at all. The 36 stores' sales values spread out a lot, so the gap here is large.
-
-This matters past this one example, because any time you fit a model on the log scale and then want to undo the log to get back to the original units, you are doing exactly this exponentiate-the-average move, and it will run low for the same reason.
-
-=== step === concept
-## Correcting a back-transformed prediction
-
-Suppose you want to predict sales for a store that spends \$3,000 a month on ads, using the elasticity model you just fit.
-
-`predict()` on that model hands back a prediction of log(sales), not sales itself, so the obvious next move is to exponentiate it. Do that, and see how far it lands from a corrected version built from the model's own residuals.
-
-```r
-# Predict log(sales) at ad_spend = 3000, then correct the naive back-transformed guess
-log_pred <- predict(fit_loglog, newdata = data.frame(ad_spend = 3000))
-naive <- exp(log_pred)
-correction <- mean(exp(resid(fit_loglog)))
-corrected <- naive * correction
-cat(sprintf("Predicted log(sales) at ad_spend = 3000: %.3f\n", log_pred))
-cat(sprintf("Naive exp() prediction: %.2f\n", naive))
-cat(sprintf("Correction factor (mean(exp(resid))): %.3f\n", correction))
-cat(sprintf("Corrected prediction: %.2f\n", corrected))
-#> Predicted log(sales) at ad_spend = 3000: 9.349
-#> Naive exp() prediction: 11484.45
-#> Correction factor (mean(exp(resid))): 1.196
-#> Corrected prediction: 13734.69
-```
-
-The predicted log(sales) is 9.349, and exponentiating it the naive way gives \$11,484.45. But this is exactly the same trap as a moment ago: exponentiating a single predicted value runs into the same convexity that made averaging and then exponentiating run low.
-
-The fix has a name: Duan's smearing estimator. Take every store's residual on the log scale, the gap between its actual log(sales) and the model's predicted log(sales) for it, exponentiate each one, and average them. That average, 1.196 here, is the correction factor. Multiply it onto the naive guess and the prediction becomes \$13,734.69.
-
-The naive guess sits about 16% below the corrected one, the same kind of shortfall as the dataset-wide gap from a moment ago, just computed from this one model's own leftover variation instead of from the whole dataset directly. The same fix carries over to the log-linear model fit a few steps back: any time you exponentiate a prediction that came out of a log-scale fit, multiply it by the mean of `exp(resid())` from that specific model before trusting the number.
-
-=== step === widget
-## Reading a residual plot once the outcome is on the right scale
-
-A residual-vs-fitted plot puts a model's fitted values on one axis and its residuals on the other. A healthy one scatters points evenly above and below zero across the whole range, with no pattern. A funnel widens or narrows as the fitted values grow, a sign the spread of the residuals is not constant. A curve bends systematically instead of scattering randomly, a sign the model is missing some shape in the relationship.
-
-Toggle through the three shapes below and see what each one looks like.
-
-::widget residual-plot {"start": "healthy"}
-
-This plot uses its own canned data, not the 36 stores above, but the healthy shape it starts on is exactly what the elasticity model's own residuals look like. Regress log(sales) on log(ad_spend) and its residuals come out with a skewness of just 0.48, far closer to the symmetric 0 a healthy fit should show than the raw fit's 2.29 from the very start. Toggle to the funnel and the curve to see the two patterns that mean trouble instead.
+One real edge case: `log(0)` is undefined. When an outcome truly contains zeros, a log-link model (covered in the GLM course) handles them directly without adding an arbitrary constant.
 
 === step === quiz
-## Quick check: a coefficient and a residual plot, read together
+## Quick Check: Match Each Transform
 
-Two different teams report back on two different models. The first regressed log(Y) on X directly and got a coefficient of 0.05; its residual-vs-fitted plot looks healthy, scattered evenly with no pattern. The second regressed log(Y) on log(X) and got a coefficient of 0.3; its residual-vs-fitted plot shows a funnel, fanning out as the fitted values grow. Which statement reads both correctly?
+Match each response transformation to its observed behavior on the 100 municipal bridge repair bids.
 
-::quiz {"correct": 1, "gate": true, "difficulty": "advanced"}
-- The first coefficient reads as about 5% more Y for every extra unit of X, and the second as about 0.3% more Y for every 1% rise in X. Trust the first model's reading over the second: a funnel in a residual plot means the second model's standard errors, and so its coefficient, cannot be trusted as reported. ::ok Exactly. The first is a log-linear coefficient, read with 100 times b, or exactly e to the b minus 1, as a percentage change per unit of X. The second is a log-log coefficient, an elasticity read directly as a percentage per percent. And a funnel is a warning sign on the second model specifically, not a tiebreaker you get to ignore.
-- The first coefficient reads as an elasticity, about 0.05% more Y for every 1% rise in X, and the second as a percentage change, about 30% more Y for every unit of X. ::no
-- Both coefficients mean the same thing: Y rises by that coefficient's value, regardless of whether X moved by one unit or by one percent. ::no The two models answer different questions. A log-linear coefficient is read with X in its own units; a log-log coefficient is read with X in percent. Swapping those readings, or treating them as interchangeable, gets both numbers wrong.
+::match {"gate":true, "prompt":"Pair each transform with what it did to spread and interpretability.", "pairs":[["Untransformed bid","Spread fans out 3.18x wider on large bridges"],["sqrt(bid)","Leaves 1.80x spread and square-root dollar units"],["1 / bid","Reverses funnel to 0.48x and flips slope signs"],["log(bid)","Flattens spread to 1.01x with percentage meaning"]], "ok":"All four matched. Log earns its keep because it stabilizes proportional spread and keeps slopes readable.", "no":"Look back at the spread ratios: raw was 3.18, sqrt was 1.80, reciprocal reversed to 0.48, and log landed at 1.01."}
+::hint Remember which transform reversed the funnel so small bridges had wider residuals than large ones.
+
+=== step === concept
+## Fitting the Log-Log Bridge Model
+
+Now that `log(bid)` stabilized the outcome spread, look at deck area (`area`, ranging from 40 to 800 square meters). Does doubling deck area double the repair cost, or do fixed crane and crew mobilization costs soften the increase?
+
+Logging `area` turns multiplicative size jumps (like doubling from 100 to 200 square meters) into a constant step, so a slope below 1 means slower-than-proportional cost growth. Meanwhile `age` stays linear, and binary `coastal` (`0` or `1`) cannot be logged.
+
+That makes `log(area)` a **log-log term**, while `age` and `coastal` stay raw (**log-linear terms**). Refit the model and inspect the four coefficients plus the updated spread ratio.
+
+```r
+# Fit the log-log bridge model and inspect coefficients and spread ratio
+set.seed(123)
+n <- 100
+area <- round(exp(runif(n, log(40), log(800))))
+age <- round(runif(n, 2, 30))
+coastal <- rbinom(n, 1, 0.35)
+raw_err <- rnorm(n, 0, 0.22) + rexp(n, rate = 2.6)
+bid <- round(exp(5.8 + 0.78 * log(area) + 0.04 * age + 0.36 * coastal + raw_err - mean(raw_err)), -2)
+m_log <- lm(log(bid) ~ log(area) + age + coastal)
+round(coef(m_log), 4)
+#> (Intercept)   log(area)         age     coastal
+#>      6.0292      0.7341      0.0414      0.3192
+large <- fitted(m_log) > median(fitted(m_log))
+round(sd(residuals(m_log)[large]) / sd(residuals(m_log)[!large]), 2)
+#> [1] 0.96
+```
+
+The spread ratio stays essentially flat at `0.96`. Each coefficient sits on the `log(bid)` scale: intercept `6.0292`, `log(area)` slope `0.7341`, `age` slope `0.0414`, and `coastal` slope `0.3192`.
+
+=== step === concept
+## Reading Log-Linear Slopes Accurately
+
+Those log-linear slopes (`age = 0.0414` and `coastal = 0.3192`) hold other predictors fixed. Adding a slope `b` on the `log(bid)` scale multiplies the dollar `bid` by `exp(b)`, so the exact percentage change is `(exp(b) - 1) * 100%`. Analysts often use `100 * b` as a quick mental shortcut when `b` is small.
+
+For `age`, `exp(0.0414)` is `1.0423`, a **+4.23%** jump per year, while the shortcut `100 * b` says `+4.14%`. For `coastal`, the shortcut claims `+31.92%`, whereas `exp(b) - 1` using unrounded `b = 0.319228...` reveals **+37.61%** (nearly 6 percentage points higher; rounding `b` to `0.3192` first gives `37.60%`).
+
+```r
+# Compare the 100 * b shortcut against exact (exp(b) - 1) * 100
+set.seed(123)
+n <- 100
+area <- round(exp(runif(n, log(40), log(800))))
+age <- round(runif(n, 2, 30))
+coastal <- rbinom(n, 1, 0.35)
+raw_err <- rnorm(n, 0, 0.22) + rexp(n, rate = 2.6)
+bid <- round(exp(5.8 + 0.78 * log(area) + 0.04 * age + 0.36 * coastal + raw_err - mean(raw_err)), -2)
+m_log <- lm(log(bid) ~ log(area) + age + coastal)
+b <- coef(m_log)[c("age", "coastal")]
+data.frame(coef = round(b, 4), approx_pct = round(100 * b, 2), exact_pct = round((exp(b) - 1) * 100, 2))
+#>           coef approx_pct exact_pct
+#> age     0.0414       4.14      4.23
+#> coastal 0.3192      31.92     37.61
+```
+
+For any log-linear slope `b`, the **exact percentage change** for a 1-unit increase in the raw predictor is `(exp(b) - 1) * 100%`. The quick `100 * b` rule only stays close when `|b|` is below about `0.10`.
+
+=== step === quiz
+## Quick Check: Log-Linear Slope Rules
+
+Using the bridge slopes (`age`: `0.0414`, giving `4.14%` approx vs `4.23%` exact; `coastal`: `0.3192`, giving `31.92%` approx vs `37.61%` exact), select every true statement about interpreting log-linear slopes.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. Small slopes match 100 times b closely, while (exp(b) - 1) times 100 stays exact at every slope size.", "no":"Remember the coastal slope (0.3192): 100 times b understated it by nearly 6 percentage points, and log-scale slopes measure percentages, not flat dollars."}
+- For small slopes like age (0.0414), 100 * b (4.14%) is close to the exact 4.23%.
+- The shortcut 100 * b stays exact even for large slopes like 0.32 or 0.50.
+- The formula (exp(b) - 1) * 100 converts any log-linear slope to an exact percentage change.
+- A coastal slope of 0.3192 means coastal bridges cost 0.32 dollars more than inland bridges.
+::hint Compare 100 times b against (exp(b) - 1) times 100 for both age (0.0414) and coastal (0.3192).
+
+=== step === concept
+## Reading Log-Log Slopes as Elasticities
+
+Now shift from raw predictors to `log(area)`, whose slope is `0.7341`. Suppose deck area doubles from `100` to `200` square meters (`k = 2`): because `log(2 * area) = log(area) + log(2)`, log-bid rises by `0.7341 * log(2) = log(2^0.7341)`, so `bid` scales by `2^0.7341 = 1.663` (**+66.3%**, not `+100%`, reflecting shared crane and crew setup costs).
+
+For a tiny **1%** increase (`k = 1.01`), `1.01^0.7341 = 1.00733`, about **+0.73%**. In general, because both `bid` and `area` are logged, multiplying `area` by any factor `k` multiplies the expected bid by `k^b` (`^` is R's exponent operator). In the code below, `unname()` strips the coefficient label for clean printing.
+
+```r
+# Compute exact bid multipliers when scaling deck area (elasticity = 0.7341)
+set.seed(123)
+n <- 100
+area <- round(exp(runif(n, log(40), log(800))))
+age <- round(runif(n, 2, 30))
+coastal <- rbinom(n, 1, 0.35)
+raw_err <- rnorm(n, 0, 0.22) + rexp(n, rate = 2.6)
+bid <- round(exp(5.8 + 0.78 * log(area) + 0.04 * age + 0.36 * coastal + raw_err - mean(raw_err)), -2)
+m_log <- lm(log(bid) ~ log(area) + age + coastal)
+b_area <- unname(coef(m_log)["log(area)"])
+scales <- c(1.01, 1.10, 2.00)
+round(data.frame(area_mult = scales, bid_mult = scales^b_area, pct_change = (scales^b_area - 1) * 100), 3)
+#>   area_mult bid_mult pct_change
+#> 1      1.01    1.007      0.733
+#> 2      1.10    1.072      7.247
+#> 3      2.00    1.663     66.337
+```
+
+That slope is an **elasticity**: the approximate percentage change in the outcome for a 1% increase in the predictor (here, `+0.73%` per 1% more deck area). A 10% larger deck lifts the bid by `+7.25%`, and doubling the deck lifts it by `+66.34%`.
+
+=== step === quiz
+## Quick Check: Estimate an Elasticity Jump
+
+Suppose a neighboring town fits a log-log bridge model and gets a slope of `0.50` on `log(area)`. If a bridge's deck area doubles (`2x`), by what percentage does the expected repair bid increase?
+
+::slider-guess {"gate":true, "min":0, "max":120, "step":0.5, "start":70, "answer":41.4, "tol":3, "label":"Expected percent increase when deck area doubles (slope = 0.50)", "unit":"%", "ok":"Nice work. Multiplying area by 2 multiplies the bid by 2^0.50 = 1.414, which is a +41.4% increase.", "no":"Use the scaling rule k^b - 1: with k = 2 and b = 0.50, 2^0.50 is the square root of 2."}
+::hint Remember 2^0.50 equals the square root of 2, which is about 1.414.
 
 === step === tryit
-## Your turn: correct your own back-transformed prediction
+## Try It: Compute the Exact Coastal Markup
 
-The elasticity model and the stores data are both still around from earlier. Predict sales for a store spending \$5,000 a month on ads, the naive way, then correct it the same way you just saw: a correction factor from the model's own residuals, multiplied onto the naive guess.
+Fit the log-log regression `m_log` using `lm()` with `log(bid)` explained by `log(area)`, `age`, and `coastal`. Extract the `"coastal"` slope into `b_coast` with `coef()`, then store the exact percentage markup (for example `25.4`, not `0.254`) in `coastal_pct` using `exp()`.
 
 ```r
-# Predict log(sales) at ad_spend = 5000, then correct the naive back-transformed guess
-naive_pred <- exp(predict(fit_loglog, newdata = data.frame(ad_spend = 5000)))
-cat(sprintf("Naive prediction: %.2f\n", naive_pred))
-#> Naive prediction: 15902.95
+# Fit the log-log model and compute the exact coastal percent increase
+set.seed(123)
+n <- 100
+area <- round(exp(runif(n, log(40), log(800))))
+age <- round(runif(n, 2, 30))
+coastal <- rbinom(n, 1, 0.35)
+raw_err <- rnorm(n, 0, 0.22) + rexp(n, rate = 2.6)
+bid <- round(exp(5.8 + 0.78 * log(area) + 0.04 * age + 0.36 * coastal + raw_err - mean(raw_err)), -2)
 
-# Your turn: compute the correction factor as mean(exp(resid(fit_loglog))),
-# then multiply it onto naive_pred to get the corrected prediction.
-# Two lines. Press Check when you have them.
+m_log <- ____
+b_coast <- ____
+coastal_pct <- ____
+round(coastal_pct, 1)
 ```
-::check {"regex": "(?=[\\s\\S]*resid[(])(?=[\\s\\S]*exp[(])", "gate": true, "difficulty": "intermediate", "ok": "Right: the correction factor is 1.196, and multiplying it onto the naive guess corrects it from \\$15,902.95 up to \\$19,018.94.", "no": "Call resid(fit_loglog) to get this model's own residuals, wrap it in exp(), and average with mean(): mean(exp(resid(fit_loglog))). Multiply that onto naive_pred."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(m_log|b_coast|coastal_pct)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:b_coast[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bm_log\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*m_log[ \\t]*(?:<-|=)(?![=])|coastal_pct[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bb_coast\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*b_coast[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*m_log[ \\t]*(?:<-|=)[ \\t]*(?:(?:stats::)?lm[ \\t]*[(][ \\t]*log[ \\t]*[(][ \\t]*bid[ \\t]*[)][ \\t]*~[ \\t]*(?=[^#\\n;]*\\blog[ \\t]*[(][ \\t]*area[ \\t]*[)])(?=[^#\\n;]*\\bage\\b)(?=[^#\\n;]*\\bcoastal\\b)(?:log[ \\t]*[(][ \\t]*area[ \\t]*[)]|age|coastal)[ \\t]*\\+[ \\t]*(?:log[ \\t]*[(][ \\t]*area[ \\t]*[)]|age|coastal)[ \\t]*\\+[ \\t]*(?:log[ \\t]*[(][ \\t]*area[ \\t]*[)]|age|coastal)[ \\t]*[)])[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*b_coast[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:(?:stats::)?coef(?:ficients)?[ \\t]*[(][ \\t]*m_log[ \\t]*[)]|m_log\\$coefficients)(?:\\x5B\\x5B[ \\t]*(?:\"coastal\"|'coastal')[ \\t]*\\x5D\\x5D|\\x5B[ \\t]*(?:\"coastal\"|'coastal')[ \\t]*\\x5D)[ \\t]*[)]|(?:(?:stats::)?coef(?:ficients)?[ \\t]*[(][ \\t]*m_log[ \\t]*[)]|m_log\\$coefficients)(?:\\x5B\\x5B[ \\t]*(?:\"coastal\"|'coastal')[ \\t]*\\x5D\\x5D|\\x5B[ \\t]*(?:\"coastal\"|'coastal')[ \\t]*\\x5D)))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*coastal_pct[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:[(]\\s*(?:(?:(?:[(][ \\t]*(?:base::)?exp[ \\t]*[(][ \\t]*b_coast[ \\t]*[)][ \\t]*-[ \\t]*1(?:\\.0+)?[ \\t]*[)]\\s*\\*\\s*100(?:\\.0+)?|100(?:\\.0+)?\\s*\\*\\s*[(][ \\t]*(?:base::)?exp[ \\t]*[(][ \\t]*b_coast[ \\t]*[)][ \\t]*-[ \\t]*1(?:\\.0+)?[ \\t]*[)])|(?:(?:base::)?exp[ \\t]*[(][ \\t]*b_coast[ \\t]*[)]\\s*\\*\\s*100(?:\\.0+)?|100(?:\\.0+)?\\s*\\*\\s*(?:base::)?exp[ \\t]*[(][ \\t]*b_coast[ \\t]*[)])[ \\t]*-[ \\t]*100(?:\\.0+)?))\\s*[)]|(?:(?:(?:[(][ \\t]*(?:base::)?exp[ \\t]*[(][ \\t]*b_coast[ \\t]*[)][ \\t]*-[ \\t]*1(?:\\.0+)?[ \\t]*[)]\\s*\\*\\s*100(?:\\.0+)?|100(?:\\.0+)?\\s*\\*\\s*[(][ \\t]*(?:base::)?exp[ \\t]*[(][ \\t]*b_coast[ \\t]*[)][ \\t]*-[ \\t]*1(?:\\.0+)?[ \\t]*[)])|(?:(?:base::)?exp[ \\t]*[(][ \\t]*b_coast[ \\t]*[)]\\s*\\*\\s*100(?:\\.0+)?|100(?:\\.0+)?\\s*\\*\\s*(?:base::)?exp[ \\t]*[(][ \\t]*b_coast[ \\t]*[)])[ \\t]*-[ \\t]*100(?:\\.0+)?)))[ \\t]*[)]|(?:[(]\\s*(?:(?:(?:[(][ \\t]*(?:base::)?exp[ \\t]*[(][ \\t]*b_coast[ \\t]*[)][ \\t]*-[ \\t]*1(?:\\.0+)?[ \\t]*[)]\\s*\\*\\s*100(?:\\.0+)?|100(?:\\.0+)?\\s*\\*\\s*[(][ \\t]*(?:base::)?exp[ \\t]*[(][ \\t]*b_coast[ \\t]*[)][ \\t]*-[ \\t]*1(?:\\.0+)?[ \\t]*[)])|(?:(?:base::)?exp[ \\t]*[(][ \\t]*b_coast[ \\t]*[)]\\s*\\*\\s*100(?:\\.0+)?|100(?:\\.0+)?\\s*\\*\\s*(?:base::)?exp[ \\t]*[(][ \\t]*b_coast[ \\t]*[)])[ \\t]*-[ \\t]*100(?:\\.0+)?))\\s*[)]|(?:(?:(?:[(][ \\t]*(?:base::)?exp[ \\t]*[(][ \\t]*b_coast[ \\t]*[)][ \\t]*-[ \\t]*1(?:\\.0+)?[ \\t]*[)]\\s*\\*\\s*100(?:\\.0+)?|100(?:\\.0+)?\\s*\\*\\s*[(][ \\t]*(?:base::)?exp[ \\t]*[(][ \\t]*b_coast[ \\t]*[)][ \\t]*-[ \\t]*1(?:\\.0+)?[ \\t]*[)])|(?:(?:base::)?exp[ \\t]*[(][ \\t]*b_coast[ \\t]*[)]\\s*\\*\\s*100(?:\\.0+)?|100(?:\\.0+)?\\s*\\*\\s*(?:base::)?exp[ \\t]*[(][ \\t]*b_coast[ \\t]*[)])[ \\t]*-[ \\t]*100(?:\\.0+)?)))))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Exact! Coastal saltwater exposure adds 37.6% to the expected repair bid, nearly 6 points above the sloppy 31.9% shortcut.", "no":"Fit lm(log(bid) ~ log(area) + age + coastal), pull the coastal entry from coef(m_log), and convert with (exp(b_coast) - 1) times 100."}
+::hint Use coef(m_log)["coastal"] to pull the coastal coefficient by name.
+::hint Remember to subtract 1 from exp(b_coast) before multiplying by 100.
 ::solution
 ```r
-# Compute the correction factor from the model's own residuals, then apply it
-correction_factor <- mean(exp(resid(fit_loglog)))
-corrected_pred <- naive_pred * correction_factor
-cat(sprintf("Correction factor: %.3f\n", correction_factor))
-cat(sprintf("Corrected prediction: %.2f\n", corrected_pred))
-#> Correction factor: 1.196
-#> Corrected prediction: 19018.94
+# Fit the log-log model and compute the exact coastal percent increase
+set.seed(123)
+n <- 100
+area <- round(exp(runif(n, log(40), log(800))))
+age <- round(runif(n, 2, 30))
+coastal <- rbinom(n, 1, 0.35)
+raw_err <- rnorm(n, 0, 0.22) + rexp(n, rate = 2.6)
+bid <- round(exp(5.8 + 0.78 * log(area) + 0.04 * age + 0.36 * coastal + raw_err - mean(raw_err)), -2)
+
+m_log <- lm(log(bid) ~ log(area) + age + coastal)
+b_coast <- coef(m_log)["coastal"]
+coastal_pct <- (exp(b_coast) - 1) * 100
+round(coastal_pct, 1)
+#> coastal
+#>    37.6
 ```
+
+=== step === concept
+## Back to Dollars: The Hidden Trap
+
+You can now choose `log(bid)` and read every slope accurately. Time to solve the opening budget mystery: turning predicted log-bids back into **expected dollars**.
+
+<img src="www/lesson-diagrams/Transformations-That-Earn-Their-Keep/jensen-balance.webp" alt="A steel-truss balance beam with equal arms on a stone pier fulcrum, tipped downward by a large amber block outweighing a small emerald block" data-caption="Equal log steps add far more dollars upward (amber) than they subtract downward (emerald), so symmetric errors tilt the dollar mean higher." class="lesson-intuition-img">
+
+Suppose two equally likely repair bids sit symmetrically around `log(bid) = 10` (\$22,026): one at `9.5` and one at `10.5`.
+
+The average of their logs is `10`, so naive back-transformation gives `exp(10)` = \$22,026. Convert first, then average: `exp(9.5)` = \$13,360 and `exp(10.5)` = \$36,316, whose actual dollar average is **\$24,838** (12.8% higher).
+
+Why? Adding `+0.5` lifts dollars by **+\$14,289** (`exp(10.5) - exp(10)` = \$14,289.04), while subtracting `-0.5` lowers dollars by only **-\$8,667** (`exp(10) - exp(9.5)` = \$8,666.74). That asymmetry is **Jensen's inequality**: for any upward-bending function like `exp()`, the average of the outputs is always larger than the output of the average whenever values vary.
+
+=== step === concept
+## Seeing Jensen's Inequality on the Curve
+
+Plotting those two bids right on the `exp(x)` curve makes the dollar shortfall impossible to miss.
+
+<img src="www/lesson-diagrams/Transformations-That-Earn-Their-Keep/jensen-curve.svg" alt="Upward-bending exponential curve plotting log bids 9.5 (13,360 dollars) and 10.5 (36,316 dollars), connected by a dashed chord whose midpoint (24,838 dollars) sits 2,811 dollars (+12.8 percent) above exp(10) (22,026 dollars)" class="lesson-diagram">
+
+Follow the straight dashed line linking `exp(9.5)` and `exp(10.5)`. Its midpoint (\$24,838) floats **\$2,811 (+12.8%) above** the curve at `exp(10)` (`mean(c(exp(9.5), exp(10.5))) - exp(10)` = \$2,811.15).
+
+Let `yhat` stand for the model's predicted log-bid. For symmetric log errors, `exp(yhat)` estimates the **median** (middle outcome), not the **mean**: because `exp()` always rises with its input, it preserves rank order and maps the middle log-bid straight to the middle dollar bid. Because a city's annual budget adds up expected bids, adding naive medians leaves the department systematically short.
+
+=== step === quiz
+## Quick Check: Averaging exp() Around Zero
+
+If two log residuals are `-0.5` and `+0.5` (average `0`), what does `mean(exp(c(-0.5, 0.5)))` return?
+
+::predict {"correct":2, "gate":true, "code":"mean(exp(c(-0.5, 0.5)))", "ok":"Right! exp(0.5) = 1.649 and exp(-0.5) = 0.607, whose average is 1.128, a +12.8% upward shift.", "no":"exp() bends upward, so the positive residual pushes the average up farther than the negative residual pulls it down."}
+- 1.000, because exp(0) = 1.
+- 1.128, because exp(0.5) rises more than exp(-0.5) falls.
+- 0.886, because the negative residual pulls the average below 1.
+::hint Compute rough values: exp(0.5) is about 1.65 and exp(-0.5) is about 0.61.
+
+=== step === concept
+## Checking the Naive Shortfall on 100 Bridges
+
+Now measure how badly naive `exp(yhat)` underbudgets across our 100 municipal bridges, using `fitted(m_log)` for each bridge's `yhat`.
+
+```r
+# Compare actual total spending against naive sum(exp(yhat))
+set.seed(123)
+n <- 100
+area <- round(exp(runif(n, log(40), log(800))))
+age <- round(runif(n, 2, 30))
+coastal <- rbinom(n, 1, 0.35)
+raw_err <- rnorm(n, 0, 0.22) + rexp(n, rate = 2.6)
+bid <- round(exp(5.8 + 0.78 * log(area) + 0.04 * age + 0.36 * coastal + raw_err - mean(raw_err)), -2)
+m_log <- lm(log(bid) ~ log(area) + age + coastal)
+actual_total <- sum(bid)
+naive_total <- sum(exp(fitted(m_log)))
+round(c(actual = actual_total, naive = naive_total, gap = naive_total - actual_total))
+#>  actual   naive     gap
+#> 5557300 5125377 -431923
+round((naive_total / actual_total - 1) * 100, 1)
+#> [1] -7.8
+```
+
+Actual spending totals \$5,557,300, yet naive `exp(yhat)` predicts only \$5,125,377. Even though log-scale residuals average zero, the city's naive budget comes up **\$431,923 short (-7.8%)**.
+
+=== step === concept
+## Fix 1: The Lognormal Half-Variance Factor
+
+Since naive `exp(yhat)` systematically misses the mean by a multiplicative factor, how do we compute that factor?
+
+Writing `exp(yhat + error) = exp(yhat) * exp(error)` shows why the bias is a multiplicative factor. Plugging `sigma = 0.5` into `exp(sigma^2 / 2)` gives `1.133`, right next to the earlier `1.128` average for `-0.5` and `+0.5`.
+
+If log-scale residuals follow a bell-shaped **normal** distribution with constant spread `sigma`, the exact average of `exp(error)` is `exp(sigma^2 / 2)`. Notice it always exceeds `1` whenever `sigma` is positive. In R, `summary(m_log)$sigma` pulls that residual standard error.
+
+```r
+# Apply the lognormal half-variance correction exp(sigma^2 / 2)
+set.seed(123)
+n <- 100
+area <- round(exp(runif(n, log(40), log(800))))
+age <- round(runif(n, 2, 30))
+coastal <- rbinom(n, 1, 0.35)
+raw_err <- rnorm(n, 0, 0.22) + rexp(n, rate = 2.6)
+bid <- round(exp(5.8 + 0.78 * log(area) + 0.04 * age + 0.36 * coastal + raw_err - mean(raw_err)), -2)
+m_log <- lm(log(bid) ~ log(area) + age + coastal)
+sig <- summary(m_log)$sigma
+ln_factor <- exp(sig^2 / 2)
+ln_total <- sum(exp(fitted(m_log)) * ln_factor)
+round(c(sigma = sig, ln_factor = ln_factor), 4)
+#>     sigma ln_factor
+#>    0.3964    1.0817
+round(c(ln_total = ln_total, gap = ln_total - sum(bid)))
+#> ln_total      gap
+#>  5544335   -12965
+```
+
+With `sigma = 0.3964`, the lognormal factor is `1.0817` (an +8.2% upward boost). That lifts the budget from \$5,125,377 to **\$5,544,335**, just \$12,965 (-0.2%) below actual spending.
+
+One key assumption: `exp(sigma^2 / 2)` trusts that log-scale residuals are approximately **normal** and **constant in spread**.
+
+=== step === quiz
+## Quick Check: Median, Mean, and the Correction
+
+Fill in the three blanks summarizing naive back-transformation and the lognormal correction.
+
+::fill-blank {"gate":true, "prompt":"With symmetric log errors, naive exp(yhat) targets the ___ and underpredicts the ___. When those log errors are also normal with constant spread, multiply by ___ to correct the mean.", "blanks":["median","mean","exp(sigma^2 / 2)"], "bank":["median","mean","exp(sigma^2 / 2)","variance","log(sigma)","exp(sigma)"], "ok":"Exactly right. exp(yhat) tracks the median under symmetry, misses the mean, and exp(sigma^2 / 2) fixes it under normality.", "no":"Think about the upward curve of exp(): it hits the middle value (median), falls below the average (mean), and uses half the variance inside exp()."}
+::hint Remember the half-variance factor puts sigma squared divided by 2 inside exp().
+
+=== step === concept
+## Fix 2: Duan's Smearing Estimator
+
+What if log residuals are **not** bell-shaped, because a few bridges hit big underground foundation surprises?
+
+<img src="www/lesson-diagrams/Transformations-That-Earn-Their-Keep/duan-tail.webp" alt="Nine small emerald square blocks clustered inside a dashed kraft-tan bell arch, separated from one taller solid amber monolith standing far to the right" data-caption="One giant surprise repair (amber) towers past a bell assumption (tan) around nine routine jobs (emerald), so Duan smearing averages actual multipliers." class="lesson-intuition-img">
+
+Test a tiny 10-residual example: nine routine repairs land at `-0.2`, and one bridge jumps `+1.8` (`rep(-0.2, 9)` repeats `-0.2` nine times). Their average is still `0`, yet the right tail is heavy.
+
+```r
+# Compare lognormal vs Duan smearing on 10 right-skewed residuals
+r_skew <- c(rep(-0.2, 9), 1.8)
+round(c(mean_r = mean(r_skew), lognorm = exp(sd(r_skew)^2 / 2), smearing = mean(exp(r_skew))), 3)
+#>   mean_r  lognorm smearing
+#>    0.000    1.221    1.342
+```
+
+Here the bell-curve shortcut `exp(sd(r_skew)^2 / 2)` suggests only `1.221` (+22.1%). Averaging the actual multipliers with `mean(exp(r_skew))` gives **1.342** (+34.2%), 12 percentage points higher because it measures the surprise tail directly.
+
+That nonparametric fix is **Duan's smearing estimator**: multiply naive `exp(yhat)` by `mean(exp(residuals(fit)))`. It drops the normality assumption completely and only needs log-scale errors to keep roughly the same spread across predictors (constant variance).
+
+=== step === concept
+## Applying Duan's Smearing to Our 100 Bridges
+
+Now run Duan's smearing on our 100 municipal bridges and check the residual skewness with `mean((r_log / sd(r_log))^3)` (cubing standardized residuals keeps the sign and amplifies big positive tail surprises; `0` means symmetric and positive means a right tail).
+
+```r
+# Check residual skewness and apply Duan's smearing to the 100 bridges
+set.seed(123)
+n <- 100
+area <- round(exp(runif(n, log(40), log(800))))
+age <- round(runif(n, 2, 30))
+coastal <- rbinom(n, 1, 0.35)
+raw_err <- rnorm(n, 0, 0.22) + rexp(n, rate = 2.6)
+bid <- round(exp(5.8 + 0.78 * log(area) + 0.04 * age + 0.36 * coastal + raw_err - mean(raw_err)), -2)
+m_log <- lm(log(bid) ~ log(area) + age + coastal)
+r_log <- residuals(m_log)
+skew <- mean((r_log / sd(r_log))^3)
+sm_factor <- mean(exp(r_log))
+sm_total <- sum(exp(fitted(m_log)) * sm_factor)
+round(c(resid_skew = skew, ln_factor = exp(summary(m_log)$sigma^2 / 2), sm_factor = sm_factor), 4)
+#> resid_skew  ln_factor  sm_factor
+#>     0.9969     1.0817     1.0903
+round(c(sm_total = sm_total, gap = sm_total - sum(bid)))
+#> sm_total      gap
+#>  5588095    30795
+```
+
+Log residuals still lean right (`resid_skew = 0.9969`), so Duan's smearing factor (`1.0903`, +9.0%) nudges slightly above lognormal (`1.0817`, +8.2%). That puts the total at **\$5,588,095** (+0.6% above actual \$5,557,300).
+
+On this single random sample, lognormal happened to land slightly closer (-0.2% vs +0.6%), purely from sample noise. In both cases, removing the downward bias wipes out the \$431,923 (-7.8%) naive shortfall.
+
+=== step === widget
+## Compare All Four Portfolio Totals
+
+Click **point** below to zoom straight into the gap between the four portfolio totals (in thousands of dollars). Notice how `Naive exp` drops sharply below `Actual`, while both `Lognormal` and `Smearing` climb right back to the real spending total.
+
+::widget chart-plotter {"data":[{"x":"Actual","y":5557.3},{"x":"Naive exp","y":5125.4},{"x":"Lognormal","y":5544.3},{"x":"Smearing","y":5588.1}],"geoms":["bar","point"],"x":"method","y":"total_k","code":{"bar":"ggplot(df, aes(factor(method, levels = method), total_k)) +\n  geom_col()","point":"ggplot(df, aes(factor(method, levels = method), total_k)) +\n  geom_point(size = 3)"}}
+
+=== step === quiz
+## Quick Check: Order the Full Workflow
+
+Put these five steps for modeling and budgeting right-skewed bridge bids into the correct order.
+
+::reorder {"gate":true, "prompt":"Drag or order the steps from first check to final dollar prediction.", "ok":"Clean workflow! Always check the spread first, interpret on the log scale properly, then correct the mean when returning to dollars.", "no":"Start with diagnosing spread on the raw bids, then fit log(bid), read slopes, compute the smearing factor, and finally back-transform predictions."}
+- Check whether residual spread grows proportionally with bridge size
+- Fit the model on log(bid) and confirm residual spread is flat
+- Convert slopes to exact percentages with exp(b) - 1 or elasticities
+- Compute Duan smearing factor mean(exp(residuals(fit)))
+- Multiply exp(predict(fit, newdata)) by the smearing factor
+::hint The smearing factor needs the residuals from the fitted log model before you can multiply new predictions.
+
+=== step === concept
+## Predicting One New Coastal Bridge
+
+Before trying one yourself, predict the expected repair bid for a single upcoming coastal bridge with 200 square meters of deck area and 15 years since its last overhaul.
+
+Here `predict(m_log, new_coastal)` returns the log-scale forecast, and `unname()` cleans its label.
+
+```r
+# Compare naive vs Duan-smeared dollar prediction for one coastal bridge
+set.seed(123)
+n <- 100
+area <- round(exp(runif(n, log(40), log(800))))
+age <- round(runif(n, 2, 30))
+coastal <- rbinom(n, 1, 0.35)
+raw_err <- rnorm(n, 0, 0.22) + rexp(n, rate = 2.6)
+bid <- round(exp(5.8 + 0.78 * log(area) + 0.04 * age + 0.36 * coastal + raw_err - mean(raw_err)), -2)
+m_log <- lm(log(bid) ~ log(area) + age + coastal)
+sm_factor <- mean(exp(residuals(m_log)))
+new_coastal <- data.frame(area = 200, age = 15, coastal = 1)
+yhat <- unname(predict(m_log, new_coastal))
+round(c(log_hat = yhat, naive = exp(yhat), smeared = exp(yhat) * sm_factor, diff = exp(yhat) * (sm_factor - 1)), 2)
+#>  log_hat    naive  smeared     diff
+#>    10.86 52006.78 56701.93  4695.15
+```
+
+On just one bridge, naive `exp(yhat)` gives \$52,007 (using unrounded `10.85913`, whereas `exp(10.86)` gives \$52,052) while Duan's smearing lifts the expected bid to **\$56,702** (+\$4,695). Multiply that gap across dozens of projects each year and the budget falls dangerously behind.
+
+=== step === tryit
+## Try It: Smeared Prediction for an Inland Bridge
+
+Using `m_log` and `new_bridge` (`400` square meters, `20` years old, inland), compute Duan's smearing factor in `smear` using `mean()`, `exp()`, and `residuals()`. Then store the smearing-corrected dollar prediction in `pred_bid` using `exp()`, `predict()`, and `smear`.
+
+```r
+# Predict expected dollar repair cost for a 400 m2, 20-year-old inland bridge
+set.seed(123)
+n <- 100
+area <- round(exp(runif(n, log(40), log(800))))
+age <- round(runif(n, 2, 30))
+coastal <- rbinom(n, 1, 0.35)
+raw_err <- rnorm(n, 0, 0.22) + rexp(n, rate = 2.6)
+bid <- round(exp(5.8 + 0.78 * log(area) + 0.04 * age + 0.36 * coastal + raw_err - mean(raw_err)), -2)
+m_log <- lm(log(bid) ~ log(area) + age + coastal)
+new_bridge <- data.frame(area = 400, age = 20, coastal = 0)
+
+smear <- ____
+pred_bid <- ____
+round(pred_bid)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(smear|pred_bid)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:pred_bid[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bsmear\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*smear[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*smear[ \\t]*(?:<-|=)[ \\t]*(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:base::)?mean[ \\t]*[(][ \\t]*(?:base::)?exp[ \\t]*[(][ \\t]*(?:(?:stats::)?resid(?:uals)?[ \\t]*[(][ \\t]*m_log[ \\t]*[)]|m_log\\$residuals)[ \\t]*[)][ \\t]*[)][ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*(?:base::)?exp[ \\t]*[(][ \\t]*(?:(?:stats::)?resid(?:uals)?[ \\t]*[(][ \\t]*m_log[ \\t]*[)]|m_log\\$residuals)[ \\t]*[)][ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*pred_bid[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:(?:base::)?exp[ \\t]*[(][ \\t]*(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:stats::)?predict[ \\t]*[(][ \\t]*(?:(?:object[ \\t]*=[ \\t]*)?m_log[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?new_bridge|newdata[ \\t]*=[ \\t]*new_bridge[ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?m_log)[ \\t]*[)][ \\t]*[)]|(?:stats::)?predict[ \\t]*[(][ \\t]*(?:(?:object[ \\t]*=[ \\t]*)?m_log[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?new_bridge|newdata[ \\t]*=[ \\t]*new_bridge[ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?m_log)[ \\t]*[)])[ \\t]*[)]\\s*\\*\\s*smear|smear\\s*\\*\\s*(?:base::)?exp[ \\t]*[(][ \\t]*(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:stats::)?predict[ \\t]*[(][ \\t]*(?:(?:object[ \\t]*=[ \\t]*)?m_log[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?new_bridge|newdata[ \\t]*=[ \\t]*new_bridge[ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?m_log)[ \\t]*[)][ \\t]*[)]|(?:stats::)?predict[ \\t]*[(][ \\t]*(?:(?:object[ \\t]*=[ \\t]*)?m_log[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?new_bridge|newdata[ \\t]*=[ \\t]*new_bridge[ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?m_log)[ \\t]*[)])[ \\t]*[)])[ \\t]*[)]|(?:(?:base::)?exp[ \\t]*[(][ \\t]*(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:stats::)?predict[ \\t]*[(][ \\t]*(?:(?:object[ \\t]*=[ \\t]*)?m_log[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?new_bridge|newdata[ \\t]*=[ \\t]*new_bridge[ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?m_log)[ \\t]*[)][ \\t]*[)]|(?:stats::)?predict[ \\t]*[(][ \\t]*(?:(?:object[ \\t]*=[ \\t]*)?m_log[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?new_bridge|newdata[ \\t]*=[ \\t]*new_bridge[ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?m_log)[ \\t]*[)])[ \\t]*[)]\\s*\\*\\s*smear|smear\\s*\\*\\s*(?:base::)?exp[ \\t]*[(][ \\t]*(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:stats::)?predict[ \\t]*[(][ \\t]*(?:(?:object[ \\t]*=[ \\t]*)?m_log[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?new_bridge|newdata[ \\t]*=[ \\t]*new_bridge[ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?m_log)[ \\t]*[)][ \\t]*[)]|(?:stats::)?predict[ \\t]*[(][ \\t]*(?:(?:object[ \\t]*=[ \\t]*)?m_log[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?new_bridge|newdata[ \\t]*=[ \\t]*new_bridge[ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?m_log)[ \\t]*[)])[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:stats::)?predict[ \\t]*[(][ \\t]*(?:(?:object[ \\t]*=[ \\t]*)?m_log[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?new_bridge|newdata[ \\t]*=[ \\t]*new_bridge[ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?m_log)[ \\t]*[)][ \\t]*[)]|(?:stats::)?predict[ \\t]*[(][ \\t]*(?:(?:object[ \\t]*=[ \\t]*)?m_log[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?new_bridge|newdata[ \\t]*=[ \\t]*new_bridge[ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?m_log)[ \\t]*[)]))\\s*[)]|(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:stats::)?predict[ \\t]*[(][ \\t]*(?:(?:object[ \\t]*=[ \\t]*)?m_log[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?new_bridge|newdata[ \\t]*=[ \\t]*new_bridge[ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?m_log)[ \\t]*[)][ \\t]*[)]|(?:stats::)?predict[ \\t]*[(][ \\t]*(?:(?:object[ \\t]*=[ \\t]*)?m_log[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?new_bridge|newdata[ \\t]*=[ \\t]*new_bridge[ \\t]*,[ \\t]*(?:object[ \\t]*=[ \\t]*)?m_log)[ \\t]*[)])))(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![ \\t]*;[ \\t]*\\2[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*\\2[ \\t]*(?:<-|=)(?![=]))(?:[ \\t]*;(?:[^#\\n]*;)?[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)pred_bid[ \\t]*(?:<-|=)[ \\t]*(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:(?:base::)?exp[ \\t]*[(][ \\t]*\\2[ \\t]*[)]\\s*\\*\\s*smear|smear\\s*\\*\\s*(?:base::)?exp[ \\t]*[(][ \\t]*\\2[ \\t]*[)])[ \\t]*[)]|(?:(?:base::)?exp[ \\t]*[(][ \\t]*\\2[ \\t]*[)]\\s*\\*\\s*smear|smear\\s*\\*\\s*(?:base::)?exp[ \\t]*[(][ \\t]*\\2[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))[\\s\\S]*$", "gate":true, "ok":"Well done! The smearing-corrected expected repair bid for that 400 m2 inland bridge is 84,307 dollars.", "no":"Apply exp() inside mean() for residuals(m_log), then multiply exp(predict(m_log, new_bridge)) by smear."}
+::hint Remember to exponentiate each residual before averaging, not after.
+::hint Multiply exp(predict(m_log, new_bridge)) by smear to return to expected dollars.
+::solution
+```r
+# Predict expected dollar repair cost for a 400 m2, 20-year-old inland bridge
+set.seed(123)
+n <- 100
+area <- round(exp(runif(n, log(40), log(800))))
+age <- round(runif(n, 2, 30))
+coastal <- rbinom(n, 1, 0.35)
+raw_err <- rnorm(n, 0, 0.22) + rexp(n, rate = 2.6)
+bid <- round(exp(5.8 + 0.78 * log(area) + 0.04 * age + 0.36 * coastal + raw_err - mean(raw_err)), -2)
+m_log <- lm(log(bid) ~ log(area) + age + coastal)
+new_bridge <- data.frame(area = 400, age = 20, coastal = 0)
+
+smear <- mean(exp(residuals(m_log)))
+pred_bid <- exp(predict(m_log, new_bridge)) * smear
+round(pred_bid)
+#>     1
+#> 84307
+```
+
+=== step === concept
+## When Log Earns Its Keep
+
+Four habits cover nearly every multiplicative regression problem:
+
+- **Pick the log transform for proportional spread:** Compare large-bridge versus small-bridge residual spread before keeping `sqrt(y)` or `1 / y`, and do not compare raw `R^2` across different response scales.
+- **Read slopes cleanly:** Use `(exp(b) - 1) * 100%` for log-linear slopes (not `100 * b` when `|b|` exceeds `0.10`), and read log-log slopes as elasticities (`k^b` scaling).
+- **Fix back-transformation bias:** Never sum or average naive `exp(yhat)` to estimate means. Use `exp(sigma^2 / 2)` when log errors are normal and constant-spread, or **Duan's smearing** `mean(exp(residuals(fit)))` when log errors are skewed and constant-spread.
+- **Respect true zeros:** Because `log(0)` is undefined, use a log-link model (in the GLM course) rather than shifting zeros by an arbitrary constant.
 
 === step === concept
 ## References
 
-- Duan, N. (1983). "Smearing Estimate: A Nonparametric Retransformation Method." Journal of the American Statistical Association, 78(383), 605-610. The paper behind the correction factor used to fix the back-transformed prediction in this lesson.
-- Box, G. E. P. and Cox, D. R. (1964). "An Analysis of Transformations." Journal of the Royal Statistical Society, Series B, 26(2), 211-252. The paper behind the wider family of power transformations, including the Box-Cox option in the widget earlier in this lesson.
-- Wooldridge, J. M. Introductory Econometrics: A Modern Approach, the chapter on functional form and log models. The standard reference for reading log-linear and log-log coefficients as percentage changes and elasticities.
-- [boxcox: Box-Cox Transformations for Linear Models](https://stat.ethz.ch/R-manual/R-devel/library/MASS/html/boxcox.html) - R Core Team, the MASS package. The documentation for the function behind the Box-Cox option in the widget earlier in this lesson.
-- [predict.lm: Predict method for Linear Model Fits](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/predict.lm.html) and [lm: Fitting Linear Models](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/lm.html) - R Core Team. The documentation for `predict()` and `lm()`, used throughout this lesson.
+::prose-only the sources are text, not a visual
+
+- Duan, N. (1983). [Smearing Estimate: A Nonparametric Retransformation Method](https://doi.org/10.1080/01621459.1983.10478017). *Journal of the American Statistical Association*, 78(383), 605-610.
+- University of Virginia Library DataLab. [Interpreting Log Transformations in a Linear Model](https://library.virginia.edu/data/articles/interpreting-log-transformations-in-a-linear-model).
+- UCLA Office of Advanced Research Computing (OARC). [How Do I Interpret a Regression Model When Some Variables Are Log Transformed?](https://stats.oarc.ucla.edu/other/mult-pkg/faq/general/faqhow-do-i-interpret-a-regression-model-when-some-variables-are-log-transformed/).
+- R Core Team. [Fitting Linear Models: lm() Documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/lm.html).
 
 === step === complete
-## What a transformation actually gives you
+## Lesson Complete
 
-Three checks decide whether a transformation of a skewed outcome earns its place in a model, and you now have numbers behind each one.
+You tested raw, square-root, reciprocal, and log transformations on 100 municipal bridge repair bids and saw why `log(bid)` uniquely stabilizes proportional spread while preserving percentage meaning.
 
-- Does it fix the diagnostic? Raw sales had a skewness of 2.22. Log brought it to 0.11, square root only to 1.23, and the reciprocal to 1.78.
-- Does it leave a coefficient you can still explain? A log-linear coefficient reads as a percentage change, 18.53% more sales for every extra \$1,000 of ad spend here. A log-log coefficient reads as an elasticity, 0.637% more sales for every 1% more ad spend.
-- Does the prediction need correcting once you undo the transform? Exponentiating a log-scale prediction runs low for the same reason the mean of a log is not the log of a mean, and the fix is a correction factor built from the model's own residuals, 1.196 for this model.
+You converted a log-linear slope to an exact percentage increase with `(exp(b) - 1) * 100`, read a log-log slope as an elasticity (`k^b`), and fixed Jensen's inequality back-transformation bias using both the lognormal half-variance factor and Duan's smearing estimator in R.
 
-A reader who checks all three before trusting a transformed model is doing something most practitioners skip. Next, this same regression gets turned into the three things a reader actually wants from it: a prediction with an honest interval, a plot across the range of one predictor, and a plain sentence worth putting in front of someone who was not in the room when the model was fit.
+In the next lesson, you will pair these unbiased predictions with uncertainty intervals and plain-language effect summaries.
