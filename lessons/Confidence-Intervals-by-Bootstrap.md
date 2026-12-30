@@ -1,285 +1,545 @@
 ---
 title: "Probability and Estimation Lesson 8: Bootstrap Confidence Intervals"
-catalog_blurb: "A 95% interval built by resampling alone, and what that 95% really means."
-description: "Build a 95% bootstrap confidence interval for a median with no formula, resampling with replacement, and learn what that 95% promises, and where it fails."
-keywords: "bootstrap, resampling, percentile interval, standard error, confidence interval, coverage, R"
+description: "Build nonparametric percentile bootstrap confidence intervals in base R, interpret 95% long-run coverage, and spot when the naive bootstrap falls short."
+catalog_blurb: "Build percentile bootstrap confidence intervals and spot when they fall short."
 post_type: "LESSON"
 curriculum_id: "4.10.7"
-webr: true
-mathjax: false
-lesson_access: "pro"
 course_id: "res-probability"
 course_title: "Probability and Estimation, from the ground up"
 course_lesson: "8"
 course_total: "8"
 course_landing: "Probability-and-Estimation-Course.html"
-course_next: ""
 course_prev: "Point-Estimates-and-the-Standard-Error.html"
+course_next: ""
+webr: true
+mathjax: false
+lesson_access: "pro"
+target_minutes: "12"
 ---
 
 === step === cover
 ## Bootstrap Confidence Intervals
+<img src="www/lesson-scenes/Confidence-Intervals-by-Bootstrap.svg" alt="Five paper prescription pickup bags on a clinic counter, four modest tan bags and one tall amber delay bag, with green caliper brackets framing the middle bag" class="lesson-scene-img">
 
-Today let's understand how to put a confidence interval on a median, a typical number that has no simple formula for its uncertainty.
+Tomas manages the prescription pickup counter at Oakwood Community Clinic. Most patients pick up quickly, while a few stalled insurance checks stretch the wait much longer.
 
-Mo runs a small coffee cart. One Saturday morning she timed how long each of 16 customers waited in line, in minutes: 4, 5, 5, 6, 6, 7, 7, 7, 8, 8, 9, 10, 11, 13, 19, 27. Two of those waits, 19 and 27 minutes, happened because the register jammed partway through the morning.
+After timing one Tuesday afternoon, Tomas reports a median wait of 11 minutes. A board member stops him and asks how far off that single afternoon could be from the clinic's true typical wait.
 
-The typical wait, the median, works out to 7.5 minutes. But that number came from only 16 customers on one Saturday. Mo wants to know how far off 7.5 could be.
+Standard textbook formulas give Tomas an error margin for the average, not for the median, and re-timing ten more clinic afternoons is not in the budget.
 
-::widget null-distribution {"tails": 2, "label": "the median wait"}
-
-Drag the marker above and watch the two shaded slices shrink or grow as the marker moves. Each point you pick cuts off a certain amount of the spread at either end. You will use that idea to build an interval for Mo's 7.5 minutes: cut a slice off each end and see what is left in the middle.
+How can you put an honest uncertainty range around a median when you only have one sample and no simple formula?
 
 === step === concept
-## A statistic with no formula for its spread
+## Why One Sample Leaves You Stuck
 
-A mean has a direct formula for how much it would wobble from one sample to the next: the standard deviation of the data, divided by the square root of the sample size. That number is the standard error, and it tells you roughly how far off the mean could be.
+For a sample mean, the plug-in standard error is `sd(x) / sqrt(n)`. Here, Tomas logged 19 pickup wait times (in minutes), and a handful of long insurance delays pull the mean noticeably above the median.
 
-Mo's median has no such shortcut. Compute all three numbers on her 16 wait times and see for yourself.
+<img src="www/lesson-diagrams/Confidence-Intervals-by-Bootstrap/01-waits-distribution.svg" alt="Dot plot of 19 clinic wait times from 5 to 44 minutes, showing right skew with median at 11 minutes and mean at 15.3 minutes" class="lesson-diagram">
+
+Run the block below to inspect Tomas's 19 waits. The helper `length()` counts how many values are in the vector, and `round(..., 2)` trims decimals to two places.
 
 ```r
-# Compute the mean, median and spread of Mo's 16 wait times, then the mean's formula-based standard error
-wait_times <- c(4, 5, 5, 6, 6, 7, 7, 7, 8, 8, 9, 10, 11, 13, 19, 27)
-mean(wait_times)
-#> [1] 9.5
-median(wait_times)
-#> [1] 7.5
-round(sd(wait_times), 2)
-#> [1] 5.94
-se_mean <- sd(wait_times) / sqrt(16)
-round(se_mean, 2)
-#> [1] 1.49
+# Summarize Tomas's 19 clinic pickup wait times (minutes)
+waits <- c(5, 6, 7, 7, 8, 9, 9, 10, 11, 11, 12, 13, 14, 16, 19, 24, 29, 36, 44)
+length(waits)
+round(mean(waits), 2)
+median(waits)
+#> [1] 19
+#> [1] 15.26
+#> [1] 11
 ```
 
-The mean, 9.5 minutes, sits well above the median, 7.5, because the two long waits from the register jam pull the mean up without moving the median. `sd(wait_times)` gives 5.94, the spread of the 16 individual wait times. Divide 5.94 by the square root of 16 and you get 1.49 minutes. That is the mean's standard error: how much the mean would typically wobble across fresh batches of 16 customers.
+There are 19 patients. The mean wait is 15.26 minutes, pulled upward by the four waits from 24 to 44 minutes. The median is 11 minutes, which better describes a typical pickup, yet it has no simple one-line standard error formula.
 
-Now try asking the same question about the median. Is there a line of algebra that turns Mo's 16 numbers into the median's standard error, the way `sd(wait_times) / sqrt(16)` just did for the mean?
+=== step === concept
+## Pretending Your Sample Is the Population
 
-There is no clean one. The median looks only at the two numbers that sit in the middle once the data are sorted. No simple formula describes how much that middle pair would move from one batch of 16 customers to the next. Every number in the sample pulls on the mean, so the mean gets a tidy formula. The median depends only on ranking, and ranking does not reduce to a formula nearly as easily.
+To see how you can mimic fresh clinic afternoons without timing new days, start with a tiny 4-ticket jar of wait times: 6, 9, 12, and 30 minutes (median 10.5). Imagine drawing one ticket, writing it down, and **putting it back into the jar** before the next draw.
 
-So without a formula, how do you measure how uncertain the median is? That is what the bootstrap is for.
+Repeat until you have 4 tickets again:
 
-=== step === widget
-## What one bootstrap resample looks like
+- Draw 1: `6, 12, 12, 30` gives median 12 minutes (`12` appeared twice, `9` was skipped).
+- Draw 2: `6, 6, 9, 12` gives median 7.5 minutes (`6` appeared twice, `30` was skipped).
+- Draw 3: `9, 12, 30, 30` gives median 21 minutes (`30` appeared twice, `6` was skipped).
 
-Pretend Mo's 16 wait times are the whole population of customers, and draw a new sample of 16 from them, with replacement. "With replacement" means that you put each wait time back as soon as you draw it, so you can pick the same value again.
+<img src="www/lesson-diagrams/Confidence-Intervals-by-Bootstrap/02-resample-jar.svg" alt="Original sample of 4 waits (6, 9, 12, 30) resampled with replacement into three 4-ticket draws with medians 12, 7.5, and 21" class="lesson-diagram">
 
-Try it once in R.
+That trick is **resampling with replacement**, and each new 4-ticket draw is a **bootstrap sample**. Because you cannot sample fresh clinic afternoons, you treat the sample in your hand as a stand-in for the clinic's population and draw new same-size samples from it.
+
+=== step === quiz
+## Quick Check: Why Put Tickets Back?
+
+Predict what R prints if you turn replacement off and draw 4 tickets out of 4, ten times in a row.
+
+::predict {"correct":2, "gate":true, "code":"median(sample(c(6, 9, 12, 30), 4, replace = FALSE))", "ok":"Exact match. Without putting tickets back, every draw grabs the exact same four numbers in a shuffled order, so the median is always 10.5.", "no":"Think about what tickets remain in the jar when you draw all 4 without putting any back."}
+- Ten very different medians ranging from 6 to 30
+- 10.5 every single time
+- Medians that slowly move closer to the mean of 14.25
+::hint If you do not put tickets back, draw 4 must pick the last ticket left in the jar.
+::hint Does shuffling the order of a vector change its median?
+
+=== step === concept
+## Watch One Resample Up Close
+
+Now scale that ticket jar up to Tomas's 19 clinic patients. Each colored square below stands for one patient wait time from Tuesday afternoon.
+
+Click **Draw again** two or three times. Watch how some patients get picked once (green), some get picked twice or more (blue), and roughly a third are left out of any single draw (gray, labeled OOB for "out-of-bag", meaning left out of that draw, around 6 to 7 of the 19 patients).
+
+::widget bootstrap-sample {"n":19, "seed":7, "tail":"Notice how some patients appear twice or more while others are left out."}
+
+Each click mimics what a slightly different afternoon at the clinic might have looked like, using only the 19 patients Tomas already observed.
+
+=== step === concept
+## One Bootstrap Draw in R
+
+Drop back to the 4-ticket jar (`mini`, median 10.5) for a moment so every line of R is clear before scaling up to 19 patients.
+
+In base R, one bootstrap draw takes a single line with `sample()`. Setting the size to `length(mini)` keeps the resample the exact same size as your real sample (a bigger draw would fake extra precision).
 
 ```r
-# Draw one resample of 16 wait times, with replacement, from Mo's original 16
+# Draw one bootstrap sample from the 4-ticket jar
+set.seed(7)
+mini <- c(6, 9, 12, 30)
+draw <- sample(mini, length(mini), replace = TRUE)
+draw
+median(draw)
+#> [1]  9 12 12 30
+#> [1] 12
+```
+
+This draw picked `9`, `12`, `12`, and `30` (skipping `6` and repeating `12`), and its median jumped from `10.5` to `12` minutes because `12` was drawn twice and `6` was left out.
+
+=== step === concept
+## Repeat 2,000 Times with a Loop
+
+One resampled median tells you little on its own, just as one sample tells you little about spread. To map out how much the median bounces around, repeat the draw 2,000 times inside a `for` loop.
+
+The line `numeric(B)` creates a placeholder vector of `B` zeros before the loop starts (`B` stands for the number of bootstrap resamples), and `head(boot_medians, 6)` prints just the first six results.
+
+```r
+# Generate 2,000 bootstrap medians from Tomas's 19 wait times
+waits <- c(5, 6, 7, 7, 8, 9, 9, 10, 11, 11, 12, 13, 14, 16, 19, 24, 29, 36, 44)
 set.seed(42)
-one_resample <- sample(wait_times, 16, replace = TRUE)
-one_resample
-#>  [1]  4  6  4  8  8  6  5  8  4 27 19  7  7  6  8  6
-median(one_resample)
-#> [1] 6.5
+B <- 2000
+boot_medians <- numeric(B)
+for (i in 1:B) {
+  boot_draw <- sample(waits, length(waits), replace = TRUE)
+  boot_medians[i] <- median(boot_draw)
+}
+head(boot_medians, 6)
+min(boot_medians)
+max(boot_medians)
+#> [1] 11  8  9 10 12 16
+#> [1] 7
+#> [1] 29
 ```
 
-`sample(wait_times, 16, replace = TRUE)` draws 16 values from `wait_times`, putting each one back before the next draw. Look at the result: 4 shows up three times, 8 shows up three times, and several of the original waits, like 9, 10, 11 and 13, do not show up. That is what "with replacement" buys you: some values repeat, some are left out, but the resample stays the same size as the original, 16.
+The first six bootstrap medians came out as 11, 8, 9, 10, 12, and 16 minutes. Across all 2,000 resamples, the lowest median was 7 minutes and the highest was 29 minutes.
 
-The median of that one resample is 6.5 minutes, close to Mo's real 7.5 but not the same. Draw again and you would get a different mix of repeats and gaps, and a different median along with it.
+=== step === tryit
+## Try It: Build Your Bootstrap Loop
 
-The widget below repeats that draw at the press of a button.
-
-::widget bootstrap-sample {"n": 16, "tail": "The 16 wait times, resampled with repeats and gaps, the same way as above."}
-
-Press "Draw again" a few times. Each press builds a fresh resample of 16 with different repeats and gaps, drawn the same way as the resample above.
-
-=== step === concept
-## Doing it two thousand times: the bootstrap distribution
-
-One resample gave one median, 6.5. One median cannot tell you how much the median wobbles. So draw a resample and compute its median 2000 times, and look at what comes back.
+Replace the two `____` blanks so the loop draws 1,000 same-size bootstrap samples from `waits` **with replacement** and stores each resample's **median** inside `boot_medians`.
 
 ```r
-# Resample with replacement and recompute the median, 2000 times
+# Complete the loop to draw 1,000 bootstrap medians
+waits <- c(5, 6, 7, 7, 8, 9, 9, 10, 11, 11, 12, 13, 14, 16, 19, 24, 29, 36, 44)
 set.seed(42)
-boot_medians <- replicate(2000, median(sample(wait_times, 16, replace = TRUE)))
-summary(boot_medians)
-#>    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
-#>   5.000   7.000   7.500   7.667   8.000  13.000 
-length(unique(boot_medians))
-#> [1] 16
+B <- 1000
+boot_medians <- numeric(B)
+for (i in 1:B) {
+  boot_draw <- sample(waits, length(waits), replace = ____)
+  boot_medians[i] <- ____(boot_draw)
+}
+mean(boot_medians)
 ```
 
-`replicate(2000, ...)` runs the same resample-and-median routine 2000 times and stores every result. Those 2000 medians are called the bootstrap distribution of the median. They run from 5 minutes up to 13 and average 7.667.
-
-Now look at `length(unique(boot_medians))`, which returns only 16. Even across 2000 resamples, the median lands on just 16 distinct values. Mo has only 16 wait times to draw from, so a resample of 16 can produce only so many different middle pairs. A bigger original sample would spread the bootstrap medians across more distinct values.
-
-The bootstrap distribution matters because it stands in for what you want to know: how the median would vary if Mo could run her Saturday morning over and over with fresh customers. She cannot do that. The bootstrap distribution is the closest thing you can build from the one Saturday she has.
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*boot_medians[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*boot_medians[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*boot_medians[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*boot_medians(?:[ \\t]*\\x5B{1,2}[^\\x5D]{0,80}\\x5D{1,2})?[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*boot_medians[ \\t]*(?:<-|=)[ \\t]*(?:base::)?numeric[ \\t]*[(][ \\t]*(?:B|1000)[ \\t]*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:for[ \\t]*[(][ \\t]*i[ \\t]+in[ \\t]+(?:1[ \\t]*:[ \\t]*(?:B|1000)|seq_len[ \\t]*[(][ \\t]*(?:B|1000)[ \\t]*[)])[ \\t]*[)][ \\t]*\\{(?:[ \\t]*\\n(?:[ \\t]*#[^\\n]*\\n)*[ \\t]*)([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)[ \\t]*(?:base::)?sample[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?waits[ \\t]*,(?:[ \\t]*(?:size[ \\t]*=[ \\t]*)?(?:(?:base::)?length[ \\t]*[(][ \\t]*waits[ \\t]*[)]|19)[ \\t]*,)?[ \\t]*(?:replace[ \\t]*=[ \\t]*)?(?:TRUE|T)[ \\t]*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))(?:[ \\t]*#[^\\n]*\\n)*[ \\t]*boot_medians[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?median[ \\t]*[(][ \\t]*\\1[ \\t]*[)][ \\t]*(?:#[^\\n]*)?\\n[ \\t]*\\}|for[ \\t]*[(][ \\t]*i[ \\t]+in[ \\t]+(?:1[ \\t]*:[ \\t]*(?:B|1000)|seq_len[ \\t]*[(][ \\t]*(?:B|1000)[ \\t]*[)])[ \\t]*[)][ \\t]*\\{(?:[ \\t]*\\n(?:[ \\t]*#[^\\n]*\\n)*[ \\t]*)boot_medians[ \\t]*\\x5B[ \\t]*i[ \\t]*\\x5D[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?median[ \\t]*[(][ \\t]*(?:base::)?sample[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?waits[ \\t]*,(?:[ \\t]*(?:size[ \\t]*=[ \\t]*)?(?:(?:base::)?length[ \\t]*[(][ \\t]*waits[ \\t]*[)]|19)[ \\t]*,)?[ \\t]*(?:replace[ \\t]*=[ \\t]*)?(?:TRUE|T)[ \\t]*[)][ \\t]*[)][ \\t]*(?:#[^\\n]*)?\\n[ \\t]*\\}))[\\s\\S]*$", "gate":true, "ok":"Nice work. Resampling waits with replacement and recording median(boot_draw) gives a fresh bootstrap distribution of 1,000 medians.", "no":"Check both blanks: turn replacement on inside sample(), and compute the median (not the mean) of boot_draw."}
+::hint A bootstrap sample must put each picked value back before the next draw, so set replace to TRUE.
+::hint Tomas wants to quantify uncertainty around the median wait, so replace the second blank with median.
+::solution
+```r
+# Complete the loop to draw 1,000 bootstrap medians
+waits <- c(5, 6, 7, 7, 8, 9, 9, 10, 11, 11, 12, 13, 14, 16, 19, 24, 29, 36, 44)
+set.seed(42)
+B <- 1000
+boot_medians <- numeric(B)
+for (i in 1:B) {
+  boot_draw <- sample(waits, length(waits), replace = TRUE)
+  boot_medians[i] <- median(boot_draw)
+}
+mean(boot_medians)
+#> [1] 11.495
+```
 
 === step === concept
-## The percentile interval, built by hand
+## Bootstrap Standard Error
 
-Those 2000 bootstrap medians give you a 95% confidence interval without any formula. Cut off the bottom 2.5% and the top 2.5% of the 2000 values. What is left in the middle is the interval.
+Earlier, Tomas had no simple plug-in **standard error (SE)** formula for the median (`sd(x) / sqrt(n)` only covers the sample mean). With 2,000 resampled medians in hand, the **bootstrap SE** is simply their standard deviation: `sd(boot_medians)`.
 
 ```r
-# Read the 95% percentile interval straight off the 2000 bootstrap medians
+# Compute the bootstrap standard error for the median
+waits <- c(5, 6, 7, 7, 8, 9, 9, 10, 11, 11, 12, 13, 14, 16, 19, 24, 29, 36, 44)
+set.seed(42)
+B <- 2000
+boot_medians <- numeric(B)
+for (i in 1:B) {
+  boot_draw <- sample(waits, length(waits), replace = TRUE)
+  boot_medians[i] <- median(boot_draw)
+}
+round(sd(boot_medians), 2)
+#> [1] 1.91
+```
+
+The bootstrap SE is **1.91 minutes**. In clinic terms, if Tomas timed fresh 19-patient afternoons, his typical pickup median would bounce around by roughly 2 minutes from afternoon to afternoon.
+
+=== step === concept
+## 95% Percentile Confidence Interval
+
+A 95% **confidence interval (CI)** leaves `100% - 95% = 5%` outside. Splitting that 5% evenly leaves **2.5% in each tail**, which is 50 draws on each side out of 2,000 when values do not pile up in large ties.
+
+`quantile(boot_medians, c(0.025, 0.975))` finds those two cutoffs and keeps the middle 95%.
+
+<img src="www/lesson-diagrams/Confidence-Intervals-by-Bootstrap/03-percentile-ci.svg" alt="Bar chart of 2,000 bootstrap medians peaking at 11 minutes, with vertical cutoffs at 9 and 16 minutes marking the 95% percentile confidence interval" class="lesson-diagram">
+
+```r
+# Compute the 95% percentile bootstrap CI for the median
+waits <- c(5, 6, 7, 7, 8, 9, 9, 10, 11, 11, 12, 13, 14, 16, 19, 24, 29, 36, 44)
+set.seed(42)
+B <- 2000
+boot_medians <- numeric(B)
+for (i in 1:B) {
+  boot_draw <- sample(waits, length(waits), replace = TRUE)
+  boot_medians[i] <- median(boot_draw)
+}
 quantile(boot_medians, c(0.025, 0.975))
 #>  2.5% 97.5% 
-#>     6    10 
+#>     9    16
 ```
 
-`quantile(boot_medians, c(0.025, 0.975))` finds those two cut points: 6 and 10 minutes. That is Mo's 95% percentile bootstrap confidence interval for the median wait.
+The 95% percentile bootstrap CI runs from **9 minutes to 16 minutes**. Measured from the sample median of 11 minutes, it leans further above (up 5 minutes to 16) than below (down 2 minutes to 9), reflecting the skewed clinic delays.
 
-You used no formula like `sd(wait_times) / sqrt(16)` in that calculation. The two ends of the interval are two percentiles of the 2000 resampled medians you just built. You can bootstrap any statistic you can compute the same way: resample, recompute, read off the percentiles.
+=== step === quiz
+## Quick Check: Which Two Percentiles?
 
-Every one of those 2000 resamples behind `boot_medians` is built like the single resample you drew earlier. Which of these best describes such a resample?
+Fill in the three blanks for building a 95% percentile bootstrap interval with `quantile()`.
 
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- 16 wait times drawn with replacement from Mo's original 16, so some repeat and some are left out, every time the same size as the original sample. ::ok Right. Every one of the 2000 resamples behind boot_medians is built exactly like the single resample from earlier: 16 draws, with replacement, from the same 16 original wait times.
-- The original 16 wait times, just shuffled into a different order, with no repeats and nothing left out. ::no
-- A smaller sample, say 8 wait times, drawn with replacement from the original 16. ::no Every resample behind boot_medians is the same size as Mo's original sample, 16, and it is drawn WITH replacement, so some wait times repeat and some get left out. The bootstrap does not shuffle without replacement, and it does not draw a smaller sample.
+::fill-blank {"gate":true, "prompt":"A 95% confidence interval leaves 5% total outside, split into ___ in each tail. That puts the lower cutoff at quantile ___ and the upper cutoff at quantile ___.", "blanks":["2.5%","0.025","0.975"], "bank":["2.5%","5%","0.025","0.05","0.95","0.975"], "ok":"Spot on. Half of 5% is 2.5% per tail, which corresponds to probabilities 0.025 and 0.975 inside quantile().", "no":"Split the missing 5% evenly between the bottom and top tails, then write those two cutoffs as decimals from 0 to 1."}
+::hint Five percent divided evenly between two tails leaves 2.5% on each side.
+::hint In R, 2.5% is written as 0.025, and 1 minus 0.025 gives the upper cutoff.
 
-=== step === concept
-## Why cutting two tails gives 95%
+=== step === tryit
+## Try It: Compute the Bootstrap SE and 95% CI
 
-Plot all 2000 bootstrap medians and mark where the interval's two ends sit.
+The loop already created 2,000 `boot_medians`. Replace the two `____` blanks to compute the **bootstrap standard error** (`boot_se`) with `sd()` and the **95% percentile interval** (`boot_ci`) with `quantile()`.
 
 ```r
-# Plot the 2000 bootstrap medians and mark the percentile interval's two ends
-hist(boot_medians, col = "grey85", border = "white",
-     main = "2000 bootstrap medians", xlab = "Bootstrap median wait (minutes)")
-abline(v = c(6, 10), col = "firebrick", lwd = 2, lty = 2)
+# Compute the bootstrap standard error and 95% percentile CI
+waits <- c(5, 6, 7, 7, 8, 9, 9, 10, 11, 11, 12, 13, 14, 16, 19, 24, 29, 36, 44)
+set.seed(42)
+B <- 2000
+boot_medians <- numeric(B)
+for (i in 1:B) {
+  boot_draw <- sample(waits, length(waits), replace = TRUE)
+  boot_medians[i] <- median(boot_draw)
+}
+boot_se <- ____
+boot_ci <- ____
+round(boot_se, 2)
+boot_ci
 ```
 
-The two dashed lines sit at 6 and 10, the numbers `quantile()` returned. By definition, `quantile(boot_medians, 0.025)` leaves close to 2.5% of the 2000 medians at or below it, and `quantile(boot_medians, 0.975)` leaves close to 2.5% at or above it. So whatever sits between those two lines is, by construction, close to the middle 95%.
-
-That is the entire trick behind a 95% bootstrap interval. You never build the interval from how far the median typically moves. You read it straight off the 2000 resampled medians, where their 2.5% and 97.5% marks fall.
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(boot_se|boot_ci)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*boot_se[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*boot_se(?:[ \\t]*\\x5B{1,2}[^\\x5D]{0,80}\\x5D{1,2})?[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*boot_ci[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*boot_ci(?:[ \\t]*\\x5B{1,2}[^\\x5D]{0,80}\\x5D{1,2})?[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*boot_se[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:stats::)?sd[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?boot_medians(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*[)]|(?:stats::)?sd[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?boot_medians(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]))\\s*[)]|(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:stats::)?sd[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?boot_medians(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*[)]|(?:stats::)?sd[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?boot_medians(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*boot_ci[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:stats::)?quantile[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?boot_medians[ \\t]*,[ \\t]*(?:probs[ \\t]*=[ \\t]*)?(?:c[ \\t]*[(][ \\t]*(?:0?\\.025|2\\.5[ \\t]*/[ \\t]*100)[ \\t]*,[ \\t]*(?:0?\\.975|97\\.5[ \\t]*/[ \\t]*100)[ \\t]*[)]|c[ \\t]*[(][ \\t]*2\\.5[ \\t]*,[ \\t]*97\\.5[ \\t]*[)][ \\t]*/[ \\t]*100)(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*[)]|(?:stats::)?quantile[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?boot_medians[ \\t]*,[ \\t]*(?:probs[ \\t]*=[ \\t]*)?(?:c[ \\t]*[(][ \\t]*(?:0?\\.025|2\\.5[ \\t]*/[ \\t]*100)[ \\t]*,[ \\t]*(?:0?\\.975|97\\.5[ \\t]*/[ \\t]*100)[ \\t]*[)]|c[ \\t]*[(][ \\t]*2\\.5[ \\t]*,[ \\t]*97\\.5[ \\t]*[)][ \\t]*/[ \\t]*100)(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]))\\s*[)]|(?:(?:(?:base::)?(?:unname|as\\.numeric)[ \\t]*[(][ \\t]*(?:stats::)?quantile[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?boot_medians[ \\t]*,[ \\t]*(?:probs[ \\t]*=[ \\t]*)?(?:c[ \\t]*[(][ \\t]*(?:0?\\.025|2\\.5[ \\t]*/[ \\t]*100)[ \\t]*,[ \\t]*(?:0?\\.975|97\\.5[ \\t]*/[ \\t]*100)[ \\t]*[)]|c[ \\t]*[(][ \\t]*2\\.5[ \\t]*,[ \\t]*97\\.5[ \\t]*[)][ \\t]*/[ \\t]*100)(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)][ \\t]*[)]|(?:stats::)?quantile[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?boot_medians[ \\t]*,[ \\t]*(?:probs[ \\t]*=[ \\t]*)?(?:c[ \\t]*[(][ \\t]*(?:0?\\.025|2\\.5[ \\t]*/[ \\t]*100)[ \\t]*,[ \\t]*(?:0?\\.975|97\\.5[ \\t]*/[ \\t]*100)[ \\t]*[)]|c[ \\t]*[(][ \\t]*2\\.5[ \\t]*,[ \\t]*97\\.5[ \\t]*[)][ \\t]*/[ \\t]*100)(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done. sd(boot_medians) gives the bootstrap SE of 1.91 minutes, and quantile(boot_medians, c(0.025, 0.975)) gives the 95% interval from 9 to 16 minutes.", "no":"Make sure both sd() and quantile() run on boot_medians (not waits), and pass c(0.025, 0.975) with the lower cutoff first."}
+::hint Use sd(boot_medians) for boot_se, measuring the spread of the 2,000 resampled medians.
+::hint Use quantile(boot_medians, c(0.025, 0.975)) for boot_ci to grab the middle 95%.
+::solution
+```r
+# Compute the bootstrap standard error and 95% percentile CI
+waits <- c(5, 6, 7, 7, 8, 9, 9, 10, 11, 11, 12, 13, 14, 16, 19, 24, 29, 36, 44)
+set.seed(42)
+B <- 2000
+boot_medians <- numeric(B)
+for (i in 1:B) {
+  boot_draw <- sample(waits, length(waits), replace = TRUE)
+  boot_medians[i] <- median(boot_draw)
+}
+boot_se <- sd(boot_medians)
+boot_ci <- quantile(boot_medians, c(0.025, 0.975))
+round(boot_se, 2)
+boot_ci
+#> [1] 1.91
+#>  2.5% 97.5% 
+#>     9    16
+```
 
 === step === concept
-## Reading a standard error off the same numbers
+## Works for Almost Any Statistic
 
-The same 2000 bootstrap medians also give you a standard error without a formula. A standard error is the standard deviation of a statistic's distribution across samples. The bootstrap hands you that distribution directly, so you do not have to derive it.
+The payoff of this loop is flexibility. Swap `median(boot_draw)` for almost any other summary, such as the **90th percentile** (`quantile(x, 0.90)`), which marks the wait time that 90% of clinic patients finish within.
+
+Clinic leaders watch the 90th percentile to catch worsening bottlenecks, and no simple textbook SE formula covers it. The exact same loop handles it immediately:
 
 ```r
-# The median's bootstrap standard error: the spread of the 2000 resampled medians themselves
-round(sd(boot_medians), 2)
+# Bootstrap SE and 95% CI for the 90th percentile wait time
+waits <- c(5, 6, 7, 7, 8, 9, 9, 10, 11, 11, 12, 13, 14, 16, 19, 24, 29, 36, 44)
+set.seed(42)
+B <- 2000
+boot_p90 <- numeric(B)
+for (i in 1:B) {
+  boot_draw <- sample(waits, length(waits), replace = TRUE)
+  boot_p90[i] <- quantile(boot_draw, 0.90)
+}
+round(quantile(waits, 0.90), 1)
+round(sd(boot_p90), 2)
+round(quantile(boot_p90, c(0.025, 0.975)), 1)
+#>  90% 
+#> 30.4 
+#> [1] 7.62
+#>  2.5% 97.5% 
+#>    16    44
+```
+
+Tomas's observed 90th percentile is 30.4 minutes, with a huge bootstrap SE of 7.62 minutes and a 95% interval stretching from 16 to 44 minutes. With only 19 patients, the tail is very uncertain, and the bootstrap makes that wide tail uncertainty visible (with the upper end capped at the sample maximum of 44).
+
+=== step === quiz
+## Quick Check: Order the Bootstrap Recipe
+
+Put the five steps of the nonparametric percentile bootstrap in the order you run them.
+
+::reorder {"gate":true, "prompt":"Drag the five steps from first to last.", "ok":"Right order. Compute on the real sample first, then resample with replacement, recompute, repeat B times, and finish with the 2.5% and 97.5% quantiles.", "no":"Think about what you have before any resampling starts, what happens inside one pass of the loop, and what happens after the loop ends."}
+- Compute the statistic on your original sample
+- Draw a same-size sample with replacement using sample()
+- Recompute the statistic on that single resample
+- Repeat the draw-and-recompute step many times (like 2,000)
+- Take the 2.5% and 97.5% quantiles of the resampled statistics
+::hint Before looping, start with the original observed sample.
+::hint Quantiles come last, once all 2,000 resampled statistics are stored.
+
+=== step === quiz
+## Quick Check: Counting the Lower Tail
+
+Imagine 2,000 bootstrap statistics spread smoothly with no repeated ties. Drag the slider to how many fall **below** the 2.5% cutoff of a 95% percentile interval.
+
+::slider-guess {"gate":true, "min":0, "max":200, "step":5, "start":100, "answer":50, "tol":10, "label":"Resamples below the 2.5% cutoff (out of 2,000)", "unit":" draws", "ok":"Correct. 0.025 times 2,000 equals 50 draws in the lower tail, leaving 50 in the upper tail and 1,900 inside.", "no":"Compute 2.5% (that is 0.025) of 2,000 total resamples."}
+::hint Five percent of 2,000 is 100 draws across both tails combined.
+::hint Split those 100 outer draws in half for just the lower tail.
+
+=== step === concept
+## What "95% Confident" Actually Promises
+
+Back at the board meeting, Tomas shares the 9-to-16-minute interval. A board member nods and says, "So there is a 95% chance the clinic's true median wait sits between 9 and 16 minutes."
+
+Pause right there. Once Tomas collects Tuesday's 19 waits and writes down 9 to 16, there is no randomness left in that interval. The clinic's true median wait is one fixed number: this finished interval either traps it or misses it.
+
+<img src="www/lesson-diagrams/Confidence-Intervals-by-Bootstrap/04-coverage-promise.svg" alt="Two-panel diagram comparing one fixed interval against ten repeated intervals, where nine catch the fixed true line and one misses it" class="lesson-diagram">
+
+**Long-run coverage** is what 95% actually promises. It grades the **procedure**, not one interval: if you ran this sampling and bootstrap recipe on 100 fresh afternoons of clinic waits, roughly 95 of those 100 intervals would contain the truth, and roughly 5 would miss.
+
+=== step === concept
+## Watch 60 Intervals Against the Truth
+
+The interactive chart below draws 60 fresh samples from a chosen population and plots one 95% interval per row against the fixed vertical truth line (`0` for bell-shaped, `1` for strongly skewed).
+
+It tracks the **sample mean** across those 60 samples. Leave the method on **Bootstrap** (the other two tabs, **z** and **t**, are textbook formula-based intervals shown only for comparison). Start with `Strongly skewed` at `n = 40`, then drag **Sample size** down to `5`.
+
+::widget ci-coverage {"method":"boot", "parent":"skew", "n":40}
+
+At `n = 40`, **56 of 60** intervals (93%, close to 95%) catch the true mean. Drag down to `n = 5` and coverage drops to **48 of 60** (80%), missing far more often than the 5% miss rate a 95% interval aims for.
+
+=== step === quiz
+## Quick Check: Reading a 95% Interval
+
+Suppose Tomas builds a 95% percentile bootstrap interval of 9 to 16 minutes for the clinic's median wait. Select every statement that is **TRUE**.
+
+::multi-select {"correct":[2,4], "gate":true, "ok":"Exactly right. The 95% figure describes the procedure across many repeated samples, while any single finished interval either contains the truth or misses it.", "no":"Remember two common traps: a 95% CI is about repeated samples of the procedure (not individual patients, and not a probability assigned to one already-computed interval)."}
+- There is a 95% probability the true clinic median sits inside this one fixed interval.
+- Repeating this sampling and bootstrap recipe on many fresh afternoons would catch the true median about 95% of the time.
+- 95% of individual clinic patients wait between 9 and 16 minutes.
+- This single finished interval either contains the true median or misses it.
+::hint A confidence interval estimates a population summary (the median), not individual patient wait times.
+::hint Recall the two-panel contrast from earlier: one finished interval versus many repeated samples.
+
+=== step === concept
+## Checking One Simulated Afternoon
+
+Because coverage is a promise about a **procedure**, you can test it by simulation whenever you know the true value. Below, `rexp(30, rate = 1 / 10)` generates 30 right-skewed wait times from a similar right-skewed setup to the chart above, now scaled to clinic minutes with true mean **10** at `n = 30`.
+
+We lower `B` from `2,000` to `200` resamples so the upcoming 200-afternoon coverage loop runs fast in the browser. After computing `ci`, `ci[1] <= 10 & 10 <= ci[2]` tests whether `10` sits between the lower 2.5% bound (`ci[1]`) and the upper 97.5% bound (`ci[2]`), with `&` requiring both checks to hold.
+
+```r
+# Check whether one simulated bootstrap CI catches the true mean of 10
+set.seed(7)
+samp <- rexp(30, rate = 1 / 10)
+B <- 200
+bm <- numeric(B)
+for (i in 1:B) {
+  bm[i] <- mean(sample(samp, 30, replace = TRUE))
+}
+ci <- quantile(bm, c(0.025, 0.975))
+round(ci, 2)
+ci[1] <= 10 & 10 <= ci[2]
+#>  2.5% 97.5% 
+#>  7.95 14.44 
+#> 2.5% 
+#> TRUE 
+```
+
+This single afternoon produced a 95% interval from 7.95 to 14.44 minutes, which catches 10 (`TRUE`; R keeps the `2.5%` label from `ci[1]` when printing).
+
+=== step === concept
+## Repeating Across 200 Afternoons
+
+One afternoon only tells you whether a single draw hit or missed. To measure coverage, set `sims <- 200` (200 simulated clinic afternoons) and prepare `hits <- logical(sims)` to store one `TRUE` or `FALSE` flag per afternoon.
+
+The outer `s` loop draws a fresh 30-patient afternoon each time, while the inner `i` loop runs the `B = 200` bootstrap on that afternoon. Because R treats `TRUE` as `1` and `FALSE` as `0`, `mean(hits)` gives the fraction of intervals that caught 10.
+
+```r
+# Simulate 95% bootstrap CI coverage for the mean at n = 30
+set.seed(7)
+sims <- 200
+B <- 200
+hits <- logical(sims)
+for (s in 1:sims) {
+  samp <- rexp(30, rate = 1 / 10)
+  bm <- numeric(B)
+  for (i in 1:B) {
+    bm[i] <- mean(sample(samp, 30, replace = TRUE))
+  }
+  ci <- quantile(bm, c(0.025, 0.975))
+  hits[s] <- ci[1] <= 10 & 10 <= ci[2]
+}
+mean(hits)
 #> [1] 0.93
 ```
 
-The median's bootstrap standard error is 0.93 minutes. Compare that with the mean's formula-based standard error from earlier, 1.49 minutes. Both numbers measure how much a statistic would wobble from one batch of 16 customers to the next, one for the median and one for the mean. The mean's standard error came from an algebra formula. The median's came from measuring how much the 2000 resampled medians spread out.
+At `n = 30`, **93%** (186 of 200) of the simulated bootstrap intervals caught the true mean of 10 minutes. Across only 200 runs, a couple of percentage points of simulation wobble is normal, so the recipe is working nearly as advertised.
 
 === step === concept
-## What 95% confidence actually means
+## Failure Mode 1: Tiny Samples
 
-When you call 6 to 10 minutes "the 95% interval," what does that 95% describe?
-
-You might read it as "there is a 95% chance the shop's real median wait is somewhere between 6 and 10." That reading is not quite right. Mo's real median wait, across every customer she will ever see, is some fixed number. The number does not move around, so you cannot give it some probability of being inside 6 to 10 and some probability of being outside. Either it is in that range, or it is not.
-
-The 95% describes the procedure: resample, recompute, cut off the two tails. Run that procedure on sample after sample, and about 95% of the intervals it produces will contain the true value. So 95% is a property of running the recipe again and again, not a probability about the one interval in front of you.
-
-You can check that claim directly. Build a population of customers whose true median wait is known, 7.16 minutes. Draw 200 separate Saturdays of 16 customers from it, build a percentile bootstrap interval for each Saturday, and count how many of those 200 intervals contain 7.16.
+Now let us test three ways this naive bootstrap can fail. First, shrink the sample size from `30` down to `5` patients per clinic afternoon. Everything else in the simulation stays identical.
 
 ```r
-# Simulate 200 Saturdays from a population with a known true median, and count how many
-# bootstrap intervals contain it
-set.seed(123)
-true_median <- 3 + log(2) * 6
-hits <- 0
-for (i in 1:200) {
-  sample_k <- 3 + rexp(16, rate = 1 / 6)
-  boot_k <- replicate(999, median(sample(sample_k, 16, replace = TRUE)))
-  ci_k <- quantile(boot_k, c(0.025, 0.975))
-  if (true_median >= ci_k[1] && true_median <= ci_k[2]) {
-    hits <- hits + 1
+# Same skewed coverage check, now shrunk to n = 5
+set.seed(7)
+sims <- 200
+B <- 200
+hits <- logical(sims)
+for (s in 1:sims) {
+  samp <- rexp(5, rate = 1 / 10)
+  bm <- numeric(B)
+  for (i in 1:B) {
+    bm[i] <- mean(sample(samp, 5, replace = TRUE))
   }
+  ci <- quantile(bm, c(0.025, 0.975))
+  hits[s] <- ci[1] <= 10 & 10 <= ci[2]
 }
-round(true_median, 2)
-#> [1] 7.16
-hits
-#> [1] 187
+mean(hits)
+#> [1] 0.725
 ```
 
-The code fixes `true_median` at 7.16 minutes on purpose, so you can check every one of the 200 simulated Saturdays against the same known answer. Each pass through the loop draws a fresh sample of 16 customers from that population, bootstraps 999 resamples from it, and builds a percentile interval the same way you built one for Mo's real data.
+Coverage plunges to **72.5%**, missing the true mean more than one time in four instead of one in twenty (just like the 80% drop in the interactive chart earlier, both show severe undercoverage despite simulation wobble).
 
-187 of the 200 intervals contain 7.16, which is 93.5%. That is close to 95% but not exactly on it, because 93.5% comes from only 200 trials, and a rate from 200 trials wobbles around whatever the true long-run rate is. Run a different 200 Saturdays and you would get a different count, maybe 184, maybe 191, scattered around the same neighborhood.
-
-That is the whole meaning of 95%. It says what happens when you resample, recompute and cut the tails over and over, on sample after sample, and says nothing special about Mo's one Saturday. For any single sample, including Mo's real Saturday, the interval either caught the true median or it did not, and the data alone cannot tell you which.
-
-=== step === widget
-## Where the bootstrap undercovers
-
-The bootstrap is not magic. It can badly undercover, meaning fewer than 95% of its intervals contain the truth. You can see this most easily with a small sample and the wrong kind of statistic.
-
-On a slower Tuesday, the same cart only saw 5 customers, with wait times of 2, 3, 4, 5 and 20 minutes. This time, bootstrap the maximum instead of the median.
-
-```r
-# Resample Tuesday's 5 wait times with replacement, and bootstrap the maximum 2000 times
-small_sample <- c(2, 3, 4, 5, 20)
-set.seed(42)
-boot_max <- replicate(2000, max(sample(small_sample, 5, replace = TRUE)))
-quantile(boot_max, c(0.025, 0.975))
-#>  2.5% 97.5% 
-#>     4    20 
-sum(boot_max == 20)
-#> [1] 1306
-```
-
-The percentile interval comes out as 4 to 20 minutes. Look closely at that upper end: it is capped at exactly 20, the largest wait time Tuesday had. Resampling with replacement from only 5 numbers can never produce a value bigger than the biggest one already in hand. And 20 shows up in 1306 of the 2000 resamples, 65.3% of them.
-
-Suppose the shop's real longest wait, on an ordinary Tuesday with more customers, is higher than 20, say 30 minutes. This interval could never catch it. Bad luck is not the reason. The maximum of a resample can never exceed the maximum of the original sample, and no amount of bootstrapping fixes that.
-
-::widget bootstrap-sample {"n": 5, "tail": "Only five distinct waits to draw from. Twenty comes back in most resamples; nothing goes higher."}
-
-Press "Draw again" a few times here. With only 5 original waits to choose from, 20 keeps reappearing, and no resample can ever beat it. The same limit caps the interval above. When you bootstrap a statistic like the maximum from a small sample, the interval badly undercovers, because the original sample boxes in every resample.
+Why? Five picks from a skewed queue almost never capture the rare long delays, and resampling those five values cannot invent tail delays the sample never saw.
 
 === step === quiz
-## Quick check: the interval's meaning against the coverage number
+## Quick Check: What About the Maximum?
 
-187 of 200 simulated intervals caught the true median, 93.5%. Tuesday's bootstrap interval for the maximum came up capped at 20, short of whatever the shop's real longest wait might be. What do those two results show?
+Suppose Tomas logs four clinic waits (`12, 24, 38, 54` minutes) and wants to estimate the **worst possible wait** using `max()`. Predict what `max()` can produce across 10,000 bootstrap resamples.
 
-::quiz {"correct": 1, "gate": true, "difficulty": "intermediate"}
-- 95% describes how often the procedure catches the truth across many samples, not the chance that one particular interval is right, and the bootstrap can badly undercover for a statistic like a maximum drawn from a small sample. ::ok Right. 95% promises a long-run catch rate, and 93.5% is how often resample, recompute and cut-the-tails caught the truth across 200 tries. The maximum on Tuesday's 5 wait times shows where that promise can fail: a small sample boxes the resampled statistic in.
-- There was a 95% chance that each of the 200 intervals contained the true median, and the maximum's interval only came up short because of bad luck in that one Tuesday sample. ::no
-- Both results describe the same thing: a percentile interval always reaches close to 95% coverage, no matter which statistic or sample size built it. ::no Neither reading holds up. 95% is a rate measured across many intervals, never a probability attached to one interval you have already built. And the maximum's interval on Tuesday fell short because a resample drawn from only 5 numbers can never beat the largest one already there. That cap comes from principle, not chance.
-
-=== step === tryit
-## Your turn: build a percentile interval for a new sample
-
-A different coffee cart down the street shares its wait times, in minutes: 3, 4, 4, 5, 6, 6, 7, 9, 10, 15. The code below resamples and recomputes the median the same way as before. Add the one line that reads the 95% percentile interval off the result.
-
-```r
-# A different coffee cart's wait times, in minutes
-new_waits <- c(3, 4, 4, 5, 6, 6, 7, 9, 10, 15)
-
-# Resample with replacement and recompute the median, 2000 times
-set.seed(7)
-boot_new <- replicate(2000, median(sample(new_waits, length(new_waits), replace = TRUE)))
-
-# Write the line that reads the 95% percentile interval off boot_new:
-
-```
-::check {"regex": "quantile[(]\\s*boot_new\\s*,\\s*c[(]\\s*0.025\\s*,\\s*0.975\\s*[)]\\s*[)]", "gate": true, "difficulty": "intermediate", "ok": "Right: 4 to 9 minutes. The quantile() line from earlier, pointed at the bootstrap medians for the new cart, reads the 95% percentile interval for that cart straight off.", "no": "Reuse the earlier quantile line and point it at boot_new: quantile(boot_new, c(0.025, 0.975))"}
-::solution
-```r
-# The 95% percentile interval for the new cart's median wait
-quantile(boot_new, c(0.025, 0.975))
-#>  2.5% 97.5% 
-#>     4     9 
-```
+::predict {"correct":1, "gate":true, "code":"max(sample(c(12, 24, 38, 54), 4, replace = TRUE))", "ok":"Exactly right. Resampling only draws numbers already in the sample, so the largest possible resample maximum is 54, never higher.", "no":"Remember what values sample() is allowed to pick from when given c(12, 24, 38, 54)."}
+- Always 54 or smaller, never 55 or higher
+- Often between 55 and 70 once you run 10,000 resamples
+- Centered evenly above and below 54
+::hint Can sample() ever return a number that is not already inside c(12, 24, 38, 54)?
+::hint If every single ticket in the jar is 54 or less, what is the biggest ticket you can possibly draw?
 
 === step === concept
-::prose-only the sources are text, not a visual
+## Failure Mode 2: Boundary Statistics Like max()
+
+Confirm that prediction with a quick simulation. Here `runif(20, min = 0, max = 60)` draws 20 equally likely wait times anywhere between 0 and 60 minutes, so the true population maximum is exactly **60**.
+
+```r
+# Check 95% bootstrap CI coverage for the maximum on runif(20, 0, 60)
+set.seed(7)
+sims <- 200
+B <- 200
+hits <- logical(sims)
+for (s in 1:sims) {
+  samp <- runif(20, min = 0, max = 60)
+  bm <- numeric(B)
+  for (i in 1:B) bm[i] <- max(sample(samp, 20, replace = TRUE))
+  ci <- quantile(bm, c(0.025, 0.975))
+  hits[s] <- ci[1] <= 60 & 60 <= ci[2]
+}
+mean(hits)
+#> [1] 0
+```
+
+Coverage is literally **0%**. Every single sample of 20 continuous values lands slightly below 60, and no bootstrap resample can ever step past that sample's largest observed value. The exact same boundary trap hits `min()` at the bottom end.
+
+=== step === concept
+## Failure Mode 3: Dependent or Clustered Data
+
+There is a third trap that has nothing to do with sample size or `max()`. Suppose Tomas logs 20 pickup waits from 4 clinic van arrivals (5 riders per van), or during a single afternoon when an insurance-portal outage stalled everyone at once.
+
+Resampling **individual wait times** assumes every observation is an independent draw from the same jar. All 5 riders on the same van share that van's delay, so you really observed closer to 4 independent arrival times, not 20. Treating 20 linked wait times as 20 independent clues makes the bootstrap interval **too narrow** and overconfident.
+
+<img src="www/lesson-diagrams/Confidence-Intervals-by-Bootstrap/05-three-failures.svg" alt="Three-panel summary showing why naive bootstrap fails: tiny sample misses the tail, boundary max cannot pass the largest observed value, and clustered rows act like fewer independent points" class="lesson-diagram">
+
+All three failures share one root cause: resampling only knows what is inside your sample and assumes every observation was drawn independently.
+
+=== step === quiz
+## Quick Check: Match Each Failure Mode
+
+Match each real clinic scenario to the reason the naive percentile bootstrap undercovers.
+
+::match {"gate":true, "prompt":"Pair each scenario on the left with its root cause on the right.", "pairs":[["Estimating the single longest pickup wait with max()","Resamples can never exceed your largest observed value"],["Only 5 waits logged from a skewed afternoon queue","Too few points to represent the long right tail"],["20 waits collected from 4 busloads during shared delays","Observations are clustered rather than independent draws"]], "ok":"Clean sweep. Spotting which assumption broke tells you right away whether the naive bootstrap interval can be trusted.", "no":"Look closely at what each scenario breaks: a hard boundary, missing tail information, or independence between observations."}
+::hint Match max() to the hard ceiling imposed by the observed sample.
+::hint Linked busloads break independence, while n = 5 leaves the long tail unrepresented.
+
+=== step === quiz
+## Quick Check: Can More Resamples Save max()?
+
+Tomas asks whether raising `B` from 2,000 to 100,000 bootstrap resamples will fix the 0% coverage for `max()` on the 20 simulated waits. What should you tell him?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right call. Raising B only shrinks simulation noise within the same observed sample; it can never create values above your sample maximum.", "no":"Think about what raising B changes (how smoothly you estimate the resampling distribution) versus what it cannot change (the data values inside the jar)."}
+- Yes, 100,000 resamples gives the bootstrap enough draws to project past the observed maximum.
+- No, raising B only smooths out resampling noise from the same 20 values, and no resample can exceed the sample maximum.
+- Yes, as long as you switch replace to FALSE.
+::hint Does drawing more tickets from a jar whose largest ticket is 54 ever reveal a 60?
+::hint Switching replace to FALSE stops resampling altogether and gives the same max every single time.
+
+=== step === concept
+## When to Trust the Percentile Bootstrap
+
+Use this quick checklist before trusting a plain percentile bootstrap interval:
+
+| Situation | Naive percentile bootstrap | Why |
+| --- | --- | --- |
+| Moderate or large sample (n at least 30), independent observations, non-extreme statistic (like mean or median; tail quantiles like the 90th percentile need larger n on skewed data) | Works well | Resamples reflect the center and spread honestly; far tails need more data |
+| Tiny sample (like n = 5 to 10) on skewed data | Undercovers | Few points rarely capture the long tail |
+| Boundary statistic (`min()`, `max()`) | Fails on continuous data (0% coverage); undercovers rare discrete extremes | Resamples cannot step outside observed extremes |
+| Dependent or clustered observations (time series, shared outages, grouped vans) | Undercovers (too narrow) | Individual draws fake more independent data than you have |
+
+For Tomas's own `n = 19` afternoon, his median CI of 9 to 16 minutes is a practical starting range on a moderate-small skewed sample, while his 90th-percentile CI of 16 to 44 minutes flags thin tail data and hits the sample maximum.
+
+When a real project runs into tiny skewed samples or clustered data, more specialized resampling adjustments in a later course address what the plain percentile bootstrap cannot.
+
+=== step === concept
 ## References
 
-- [Efron, B. (1979). Bootstrap methods: another look at the jackknife](https://doi.org/10.1214/aos/1176344552). *Annals of Statistics*, 7(1), 1-26.
-- [Efron, B. and Tibshirani, R. (1993). An Introduction to the Bootstrap](https://www.routledge.com/product/isbn/9780412042317). Chapman and Hall/CRC.
-- [Davison, A.C. and Hinkley, D.V. (1997). Bootstrap Methods and Their Application](https://www.cambridge.org/core/books/bootstrap-methods-and-their-application/ED2FD043579F27952363566DC09CBD6A). Cambridge University Press.
-- [R documentation for sample(), replicate() and quantile()](https://search.r-project.org/R/refmans/base/html/sample.html)
-- [Canty, A. and Ripley, B. boot: Bootstrap R (S-Plus) Functions](https://cran.r-project.org/package=boot)
+::prose-only the sources are text, not a visual
+
+- [R Documentation: Random Samples and Permutations](https://stat.ethz.ch/R-manual/R-devel/library/base/html/sample.html) covers `sample()` and `replace = TRUE`.
+- [R Documentation: Sample Quantiles](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/quantile.html) documents how `quantile()` computes percentile cutoffs.
+- [Hesterberg (2015), What Teachers Should Know About the Bootstrap](https://doi.org/10.1080/00031305.2015.1089789) explains why bootstrap works, how to interpret intervals, and where naive percentile intervals fall short.
+- [Efron and Tibshirani (1993), An Introduction to the Bootstrap](https://doi.org/10.1201/9780429246593) is the classic reference on resampling methods and standard errors.
+- [OpenIntro Statistics](https://www.openintro.org/book/os/) offers clear background on confidence intervals and long-run coverage.
 
 === step === complete
-## The bootstrap in three lines
+## Lesson Complete
 
-With Mo's 16 wait times, you built a recipe that works on almost any statistic:
+You built a nonparametric percentile bootstrap in base R using `sample(..., length(x), replace = TRUE)` inside a `for` loop, then pulled the bootstrap SE (`sd()`) and 95% interval (`quantile(..., c(0.025, 0.975))`).
 
-- Resample the original data with replacement, same size as the original.
-- Recompute the statistic on that resample, and repeat both steps 2000 times or more.
-- Read the interval straight off the percentiles of those recomputed values, no formula required.
-
-That recipe gave Mo both a 95% interval for her median, 6 to 10 minutes, and a standard error, 0.93 minutes, with no algebra anywhere.
-
-But 95% describes the recipe run over and over, not any one interval it produces, and the recipe can fail. When you bootstrap a statistic like a maximum from a small sample, whatever happened to be in that one sample boxes the statistic in, and no number of resamples fixes that.
-
-The percentile interval you built here is also not the only version of a bootstrap interval. Other versions correct for a resampled distribution that is skewed rather than symmetric. Whichever version you reach for, check its actual coverage rather than assuming the label on it is right.
+You also tested 95% confidence as long-run coverage of the procedure and learned to spot its three classic failure modes: tiny skewed samples, boundary statistics like `max()`, and clustered observations.
