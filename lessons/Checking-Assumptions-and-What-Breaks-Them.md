@@ -1,249 +1,485 @@
 ---
 title: "Choosing Statistical Tests Lesson 2: Test Assumptions and Violations"
-catalog_blurb: "Which assumptions actually damage your interval, and which barely matter at all."
-description: "A tutoring study, simulated 2,000 times per severity, shows unequal variance and dependent students wreck an interval while normal errors barely touch it."
-keywords: "hypothesis test assumptions, normality assumption, equal variance, heteroskedasticity, independence assumption, intraclass correlation, design effect, Shapiro-Wilk test, residual plot, confidence interval coverage, R"
+description: "Test whether normality, equal variance, or independence breaks t.test() coverage most, diagnose each violation in R, and pick the practical safeguard."
+catalog_blurb: "Rank test assumptions by damage, diagnose violations, and pick safeguards."
+slug: "Checking-Assumptions-and-What-Breaks-Them"
 post_type: "LESSON"
 curriculum_id: "4.40.2"
 webr: true
 mathjax: false
 lesson_access: "pro"
+target_minutes: "12"
 course_id: "res-test-selection"
 course_title: "Choosing Statistical Tests"
 course_lesson: "2"
 course_total: "6"
 course_landing: "Choosing-Statistical-Tests-Course.html"
-course_next: "Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis.html"
 course_prev: "Choosing-the-Right-Test.html"
+course_next: "Nonparametric-Tests-Wilcoxon-and-Kruskal-Wallis.html"
 ---
 
 === step === cover
 ## Test Assumptions and Violations
 
-Today let's understand why a statistical test's assumptions are not all equally risky to break.
+<img src="www/lesson-scenes/Checking-Assumptions-and-What-Breaks-Them.webp" alt="Two greenhouse basil watering trays side by side, an emerald tray with four uneven white pots and a tan tray with four uniform tan pots, each tray fed by its own separate amber irrigation pipe, valve, and four drip tubes" class="lesson-scene-img">
 
-A school district wants to know if more tutoring helps. It picks 12 classrooms of 5 students each, 60 students in total, and gives each classroom a different number of weekly tutoring hours, from 0 up to 10. At the end of term it records every student's gain on a final exam, then fits a regression line through the 60 points: tutoring hours on one axis, exam gain on the other.
+A commercial basil greenhouse tests a new nutrient mix against plain water by weighing 60 potted plants (30 treated, 30 standard). Because one irrigation line feeds a whole tray, those 60 pots actually sit on just 12 shared watering trays (5 pots per tray).
 
-That line has a slope, and the slope comes with a standard error and a 95% confidence interval. The test behind that interval uses the same t machinery as an ordinary t-test, and it rests on three assumptions: the errors around the line are normally distributed, they spread out by the same amount regardless of tutoring hours, and every student's result is independent of every other student's.
+A standard two-sample t-test prints a reassuringly tight interval and calls the new mix a clear winner. Yet the weights are lopsided, the two mixes have very different spreads, and the win vanishes on a fresh batch of trays the next month.
 
-::widget process-flow {"steps":[{"title":"Normal errors","sub":"the mildest of the three"},{"title":"Equal error variance","sub":"coverage slips while the fit looks fine"},{"title":"Independent observations","sub":"the one that does the most damage"}]}
-
-Those three assumptions are not equally dangerous to break, as the labels above hint: one barely registers, one does real damage, and one sits in between.
+Which bent rule actually broke the test's promise: lopsided weights, unequal spreads, or shared trays?
 
 === step === concept
-## The classroom tutoring study, and the test riding on it
+## What a broken test looks like
 
-Let's build that tutoring study in R, so you can see where the numbers come from.
+To test which bent rule breaks the interval hardest, we first need a baseline for what a healthy test looks like when two mixes are identical.
 
-Twelve classrooms of five students each get a different number of weekly tutoring hours: classroom 1 gets 0 hours, classroom 12 gets 10 hours, and the ten classrooms in between get hours spread evenly across that range. Every student's exam gain is the classroom's tutoring hours times a fixed effect, plus ordinary random noise.
+Suppose two nutrient mixes are really **identical** (true difference equals `0`). If you run 20 separate trials and compute a 95% confidence interval each time, a healthy test catches `0` in **19 of 20** trials and raises a false alarm in only **1 of 20**.
 
-Press Run.
+We track that health with two mirrored numbers: **coverage** (how often the 95% interval traps the true difference of `0`) and **false-positive rate** (how often the two-sided p-value falls below `0.05`). Because `t.test()` skips `0` exactly when `p` falls below `0.05`, the two numbers always add up to 100%.
+
+| Test health (out of 20 null trials) | Intervals containing 0 (coverage) | False alarms below p = 0.05 |
+|---|---|---|
+| Healthy test | 19 of 20 (95%) | 1 of 20 (5%) |
+| Strained test | 15 of 20 (75%) | 5 of 20 (25%) |
+| Collapsed test | 12 of 20 (60%) | 8 of 20 (40%) |
+
+Next, we will bend each of the three classic test assumptions one at a time: **normality**, **equal variance**, and **independence**.
+
+=== step === concept
+## Test 1: Skewed weights (normality)
+
+Imagine four basil harvest weights from one tray: `18, 20, 21, 52` grams. Most pots cluster near 20 g, while one giant pot pulls the tail far to the right. That lopsided shape is **right-skewed** data, unlike **normality** (a symmetric **bell curve**, where weights gather near the middle and taper evenly on both sides).
+
+To mimic lopsided pots, we use `rexp(6, rate = 1) * 8 + 14`: `rexp()` draws random right-skewed values starting at `0`, `* 8` stretches their spread, and `+ 14` shifts the floor to 14 g.
+
+Here `set.seed(42)` locks the random draws so everyone sees the same numbers, `sort()` orders them smallest to largest, and `round(..., 1)` keeps one decimal place.
 
 ```r
-# Build the tutoring study: 12 classrooms of 5 students, hours 0 to 10 by classroom
+# Preview 6 right-skewed pot weights drawn from one generator (in grams)
 set.seed(42)
-classroom <- rep(1:12, each = 5)
-hours     <- rep(seq(0, 10, length.out = 12), each = 5)
-examGain  <- round(2 + 1.8 * hours + rnorm(60, mean = 0, sd = 4), 2)
-study     <- data.frame(classroom, hours, examGain)
-
-fit <- lm(examGain ~ hours, data = study)
-round(summary(fit)$coefficients["hours", ], 3)
-#>   Estimate Std. Error    t value   Pr(>|t|) 
-#>      1.603      0.189      8.467      0.000 
-
-round(confint(fit)["hours", ], 3)
-#>  2.5 % 97.5 % 
-#>  1.224  1.981 
-
-round(summary(fit)$r.squared, 3)
-#> [1] 0.553
+round(sort(rexp(6, rate = 1) * 8 + 14), 1)
+#> [1] 14.3 15.6 16.3 17.8 19.3 25.7
 ```
 
-Read the first line. Every extra hour of tutoring raises exam gain by about 1.6 points, with a standard error of 0.19. The t value is 8.47 and the p-value is far below the usual 0.05 cutoff, small enough to round to 0.000 at three decimals.
-
-The second line is the 95% confidence interval for that slope: 1.22 to 1.98. Keep your eye on that interval and the test behind it. Do they still mean what they claim once you break the assumptions under them? The third line, an R-squared of 0.553, says the fitted line explains about 55% of the variation in exam gain. Hold onto that number, because you will watch R-squared stay almost this calm even while the interval falls apart.
-
-Every one of those three numbers, the slope's standard error, the confidence interval, and R-squared, is computed assuming the errors around the line are normally distributed, equally spread out, and independent of each other.
+Five pots cluster between 14.3 and 19.3 g, while one heavier pot stretches out to 25.7 g. In the simulation next, both mixes draw from this exact same generator, so the true difference between them equals `0`.
 
 === step === concept
-## Coverage: the number this lesson watches
-::prose-only defines coverage and contrasts it with R-squared before any dial is dragged; the dial widgets that measure both arrive in the next three steps
+## Does skew break t.test() coverage?
 
-Before you drag any dial, pin down what the "95%" in that confidence interval promises.
+Now run 1,000 no-effect trials where both mixes draw 25 pots from that exact right-skewed generator (true difference = `0`). Before the loop, `set.seed(42)` locks the draws and `logical()` reserves TRUE/FALSE slots (filled with `FALSE` until overwritten); `seq_len()` then drives the `for` loop from `1` to `1000`.
 
-Imagine running the same 60-student study thousands of times: the same 12 classrooms, the same tutoring hours assigned to each, but a fresh batch of students and a fresh draw of random noise every time. Each run gives a slope and a 95% interval around that slope. Coverage is the share of those thousands of intervals that contain the true slope, the one built into the simulation. When every assumption holds, coverage should land close to 95%, which is what "95% confidence" means.
-
-R-squared measures something different: how well the fitted line matches the data in front of it. A violated assumption can break coverage without touching R-squared, because a confidence interval and a fitted line are two separate readings of the same data.
-
-You will measure both on three dials, one for each assumption. Each dial runs 2,000 of these simulated studies at every setting and plots coverage and R-squared side by side as you move from no violation to a severe one.
-
-=== step === widget
-## Dragging non-normality: the mildest violation
-
-Start with the assumption that is easiest to picture: the errors scattered around the regression line are shaped like a bell curve.
-
-The dial below takes the tutoring study's 60 students, reruns the study 2,000 times at every setting, and lets you skew the noise. At the left, the noise is normal and nothing is broken. Drag the dial all the way to the right and the noise becomes heavily skewed, with a skewness of 4.18, where a normal distribution has 0.
-
-::widget assumption-dial {"assumption":"normality","n":60,"levels":11,"seed":17}
-
-Watch the two numbers on the plot, not just the dial. With no skew, coverage sits at about 95.1%, where 95% confidence says it should. Drag to the most severe skew and coverage barely moves, down to about 95.0%, while R-squared creeps up a little, from about 0.504 to 0.549.
-
-Why does the interval hold up? A slope estimate is an average taken over many rows of data, and the Central Limit Theorem says an average gets close to normal as the sample grows, almost regardless of what each row's error looks like. So the interval survives errors that look nothing like a bell, which makes non-normal errors the mildest of the three violations.
-
-=== step === widget
-## Dragging unequal variance: the interval slips while the fit stays calm
-
-The second assumption is that the errors around the line keep the same spread no matter how many tutoring hours a classroom gets. Break that assumption, and the spread grows or shrinks across the range of hours. Statisticians call this pattern heteroskedasticity, literally "different spread."
-
-::widget assumption-dial {"assumption":"heteroskedasticity","n":60,"levels":11,"seed":17}
-
-At the dial's baseline the spread is constant and coverage sits at about 94.7%, close to the promised 95%. Drag to the middle, where the widest spread is about 9 times the narrowest, and coverage falls to 88.6%. Push the dial to the far end, an 81-fold spread, and coverage drops further, to 70.9%. Through all of that, R-squared barely moves: about 0.506 at the baseline, 0.513 in the middle, 0.546 at the far end.
-
-Why does coverage fall while R-squared holds steady? The ordinary standard error formula assumes one constant spread for every row. Once the real spread varies, that formula understates how uncertain the slope estimate is, and the interval built from it comes out too narrow. The fit is not wrong: the line still sits through the middle of the data, which is why R-squared does not notice. To repair the interval, you keep the model and change the standard error, usually to Welch's correction or a heteroskedasticity-robust standard error, both built to handle spread that is not constant.
-
-=== step === widget
-## Dragging dependence: the worst of the three
-
-The third assumption is independence: once you account for tutoring hours, one student's result tells you nothing extra about another's. The tutoring study makes that assumption shaky by construction. Students inside the same classroom share a teacher, a room, and a dozen other things a simple regression never measures, so two students in classroom 7 are likely to be more alike than two students picked from different classrooms.
-
-The dial below is built around that structure: 60 students split into 12 clusters of 5, the same shape as the tutoring study's classrooms. The dial moves a number called the intraclass correlation, written ICC, which measures how much students inside one cluster resemble each other compared to students in different clusters. An ICC of 0 means classroom membership tells you nothing extra; an ICC of 1 would mean every student in a classroom gives the identical result.
-
-::widget assumption-dial {"assumption":"independence","n":60,"levels":11,"seed":17}
-
-At the baseline, ICC is 0 and coverage sits at about 95.2%, as it should. Drag the dial to its middle, ICC = 0.3, a realistic value for classrooms, and coverage falls to 79.0%. Push the dial to ICC = 0.6 and coverage falls further still, to 68.6%, the worst damage any of the three violations did. R-squared barely flinches again: about 0.504, 0.511, and 0.526 at the same three settings.
-
-The design effect puts a number on that damage. It is the factor by which clustering inflates the variance of the slope estimate beyond what 60 independent students would give. You compute it as `1 + (m - 1) * rho`, where m is the cluster size (5 students per classroom here) and rho is the intraclass correlation. At ICC 0.3, the design effect is 1 + 4 * 0.3 = 2.2. At ICC 0.6, it is 1 + 4 * 0.6 = 3.4. Divide the real sample size by the design effect and you get the effective sample size, the number of independent students' worth of information the data carries. At ICC 0.3, that is 60 / 2.2, about 27 students. At ICC 0.6, it is 60 / 3.4, about 17.6.
-
-Of the three violations, dependence is the one an ordinary robust standard error does not repair. A robust standard error corrects for unequal spread, but it still assumes every row is a fresh, independent piece of information. Clustering breaks that assumption, so you need a standard error that knows which rows belong to the same classroom, not just one that tolerates unequal spread.
-
-=== step === concept
-## Why a preliminary normality test is unreliable
-
-Normality is the mildest of the three assumptions to break, yet it is the one most people test for before picking a method. A common habit is to run a normality test, usually the Shapiro-Wilk test, before choosing between a t-test and a test that does not assume normal errors. If the normality test comes back significant, you pick the test that does not assume normal errors. If not, you use the t-test. The habit sounds sensible, but it is not reliable, and a simulation shows why.
-
-The Shapiro-Wilk test checks one sample of data and returns a p-value for the null hypothesis that the data came from a normal distribution. A small p-value, conventionally below 0.05, counts as a flag.
-
-Let's test the test by simulation, 4,000 times at each of two sample sizes. You will use the same severe skew as the normality dial, and a milder one.
+Here `var.equal = TRUE` runs **Student's pooled t-test**, which assumes both groups share one common spread (we will contrast it with Welch's safer default, `var.equal = FALSE`, in Test 2). For each trial, `res$conf.int` pulls the two interval endpoints (`[1]` lower, `[2]` upper), `&&` means "and", and `res$p.value` pulls the p-value.
 
 ```r
-# Shapiro-Wilk power and one-sample t coverage, by simulation, against the same
-# skew as the normality dial: severe (skewness 4.18) at n = 10, mild (0.78) at n = 200
-set.seed(11)
-sims <- 4000
+# Simulate 1,000 no-effect trials with skewed weights (n = 25 per group)
+set.seed(42)
+n_sims <- 1000
+covered <- logical(n_sims)
+false_pos <- logical(n_sims)
 
-skewLN <- function(sg) { w <- exp(sg^2); (w + 2) * sqrt(w - 1) }
-sg_severe <- 0.85                                   # skewness 4.18, same as the normality dial's worst case
-sg_mild   <- uniroot(function(sg) skewLN(sg) - 0.78, c(0.01, 0.85))$root
-
-draw_skew <- function(n, sg) {
-  mu  <- exp(sg^2 / 2)
-  sdl <- sqrt((exp(sg^2) - 1) * exp(sg^2))
-  (exp(sg * rnorm(n)) - mu) / sdl                   # standardised lognormal, mean 0, sd 1
+for (i in seq_len(n_sims)) {
+  standard <- rexp(25, rate = 1) * 8 + 14
+  new_mix  <- rexp(25, rate = 1) * 8 + 14
+  res <- t.test(new_mix, standard, var.equal = TRUE)
+  covered[i]   <- res$conf.int[1] <= 0 && 0 <= res$conf.int[2]
+  false_pos[i] <- res$p.value < 0.05
 }
 
-n1 <- 10
-flagged <- logical(sims)
-covered <- logical(sims)
-for (i in seq_len(sims)) {
-  x <- draw_skew(n1, sg_severe)
-  flagged[i] <- shapiro.test(x)$p.value < 0.05
-  ci <- t.test(x)$conf.int
-  covered[i] <- ci[1] < 0 && 0 < ci[2]
-}
-round(c(shapiro_power = mean(flagged), t_coverage = mean(covered)), 3)
-#> shapiro_power    t_coverage 
-#>         0.503         0.872 
-
-n2 <- 200
-flagged2 <- logical(sims)
-for (i in seq_len(sims)) {
-  x <- draw_skew(n2, sg_mild)
-  flagged2[i] <- shapiro.test(x)$p.value < 0.05
-}
-round(c(shapiro_flag_rate = mean(flagged2)), 3)
-#> shapiro_flag_rate 
-#>             0.966 
+c(coverage = mean(covered), false_pos = mean(false_pos))
+#>  coverage false_pos 
+#>     0.951     0.049
 ```
 
-Read the first result. With a small sample of n = 10 and the same severe skew as the normality dial, the Shapiro-Wilk test catches that skew only 50.3% of the time: `shapiro_power` is 0.503, no better than a coin flip. At that same small sample, the damage to a one-sample t-test is real: its coverage drops to 87.2%, because 10 rows is not enough for the Central Limit Theorem to rescue the average yet.
+Calling `mean()` on a TRUE/FALSE vector computes the share of TRUEs. Here coverage is **95.1%** and false positives sit at **4.9%**, right on the promised 95% and 5% targets.
 
-Now read the second result. With a large sample of n = 200, the Shapiro-Wilk test flags a far milder skew of just 0.78 in 96.6% of the runs, even though a skew that mild would barely touch a t-test's coverage.
-
-Put those two results together and the pretest fails in both directions. It misses real trouble when the sample is small, which is when a t-test's coverage is in danger. And it raises a flag on harmless skew once the sample is large, because with enough rows the test can detect a skew too small to matter. So you cannot act on a single pass or fail from a preliminary test.
-
-=== step === widget
-## Reading trouble straight off a residual plot
-
-If a pass or fail test is not reliable, what should you look at instead? Look at a plot, not a single number. A residuals-vs-fitted plot puts each fitted value from the model on the x axis and the matching residual, the gap between the actual and fitted value, on the y axis.
-
-The widget below switches between three fits of built-in data. The data does not come from the tutoring study, so treat the three fits as fresh, small examples rather than a continuation of the classrooms.
-
-::widget residual-plot {"start":"healthy"}
-
-A healthy fit shows residuals scattered in a flat, even band around zero, with no pattern as the fitted value changes. A flat band like that is how the three assumptions look when they hold.
-
-Switch to the funnel view. The spread of the residuals grows as the fitted value increases, which is the visual signature of unequal variance. The model is far less certain about its big predictions than its small ones, and you can see that directly.
-
-Switch to the curved view. Here the residuals bend into a clear U shape instead of scattering flat. That shape points to a different problem from the three you tested on the dials: the straight line is the wrong shape and misses some curve in the real relationship.
-
-Read this plot once after fitting any model, and use it in place of a pass or fail pretest. The plot shows you the shape of the trouble, while a single number can miss that trouble in either direction.
+Why did the test shrug off lopsided pots? Because `t.test()` compares **group averages**, not individual plants, and averaging 25 weights smooths out the right tail.
 
 === step === quiz
-## Quick check: which violation actually matters
+## Check: Skewed pots in a new batch
 
-Suppose an analyst introduces one of the three violations into a regression, checks R-squared, sees that it barely moved, and concludes the confidence interval is still fine. What is wrong with that conclusion?
+A teammate collects 30 basil pots per mix. Both groups are clearly right-skewed with a few heavy pots, but the true mean difference is zero.
 
-::quiz {"correct": 3, "gate": true, "difficulty": "intermediate"}
-- Non-normal errors are usually the assumption most likely to be behind what the analyst saw. ::no Non-normality was the mildest of the three violations: coverage barely moved even at a skewness of 4.18. Unequal variance and dependence did far more damage, while R-squared stayed just as calm.
-- A Shapiro-Wilk test run earlier in the analysis would have caught this. ::no A Shapiro-Wilk test checks only for non-normality, and even there it is unreliable: it is weak at small samples, and at large samples it tends to flag skew too mild to matter. It says nothing about equal variance or independence.
-- A steady R-squared says nothing about whether the interval still covers the true value. ::ok Right. Across all three violations, R-squared barely moved while coverage swung from about 95% down to under 70% in the worst case. Fit and coverage are two separate readings of the same data.
-- Equal variance is the one assumption that never touches a confidence interval. ::no Not quite. Across all three violations, R-squared barely moved while coverage swung from 95% down to below 70% in the worst case. A model's fit and a confidence interval's coverage are two separate things, and a steady fit alone tells you nothing about whether the interval still covers.
+::predict {"correct":2, "gate":true, "code":"t.test(new_mix, standard, var.equal = TRUE)", "ok":"Right. With 30 pots per group, averaging smooths out the skew, so false positives stay very close to 5%.", "no":"Remember what happened at n = 25 per group: averaging individual pots tames moderate skew before the t-test computes its interval."}
+- False positives jump above 25% because the raw weights are not a bell curve
+- False positives stay close to 5% because the test relies on group averages
+- False positives collapse to nearly 0% because the test becomes overly cautious
+::hint Check the simulation output from Test 1: 1,000 trials of skewed weights gave 0.049 false positives.
+::hint Even when single pots are lopsided, the sampling distribution of their average is close to symmetric by n = 25 to 30.
+
+=== step === concept
+## Spot skew visually with a QQ plot
+
+Since moderate skew barely dents `t.test()` at 25 to 30 pots, inspect weight shape visually instead of running formal normality tests.
+
+Compare two sets of 16 basil weights below. On the left, bell-shaped weights stay close to the dashed diagonal line; on the right, a heavy 32.2 g pot bends sharply upward at the high end.
+
+<img src="www/lesson-diagrams/Checking-Assumptions-and-What-Breaks-Them/qq-normality-guide.svg" alt="Side-by-side QQ plots comparing 16 bell-shaped basil pot weights hugging a diagonal reference line against 16 right-skewed weights curving sharply upward at the high end" class="lesson-diagram">
+
+That chart is a **QQ plot**: it lines up your sorted pot weights against where a perfect bell curve would place them. In your own R session, calling `qqnorm(weights)` plots those sorted dots and `qqline(weights)` adds the dashed line.
+
+=== step === concept
+## Why blind normality pre-tests backfire
+
+Many guides instead recommend `shapiro.test()` (a formal **Shapiro-Wilk normality test** whose null hypothesis is an exact bell curve). Watch what happens when we run it on two samples drawn from the **same** skewed distribution.
+
+```r
+# Compare Shapiro-Wilk p-values at n = 15 vs n = 200 (same skewed generator)
+set.seed(7)
+small_skew <- rexp(15, rate = 1) * 6 + 16
+big_skew   <- rexp(200, rate = 1) * 6 + 16
+
+c(small_n15_p = shapiro.test(small_skew)$p.value,
+  big_n200_p  = shapiro.test(big_skew)$p.value)
+#>  small_n15_p   big_n200_p 
+#> 5.088426e-02 7.574329e-14
+```
+
+Read the scientific notation literally: `5.09e-02` is **0.051** (just above 0.05), while `7.57e-14` is **0.000000000000076** (13 zeros after the decimal point).
+
+That is the **Shapiro-Wilk pre-testing trap**: with only 15 pots it misses strong skew, while with 200 pots it screams alarm over skew that barely dents `t.test()` at that sample size. Inspect shape visually for data-entry mistakes or extreme outliers; only at very tiny samples (like 5 to 8 per group) does heavy skew still threaten coverage.
+
+=== step === quiz
+## Check: Should a tiny normality p-value stop you?
+
+You weigh 200 pots per mix with no recording errors. A quick histogram shows mild right skew, and `shapiro.test()` prints `p = 0.002`.
+
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Exactly right. At n = 200 per group, Shapiro-Wilk detects tiny harmless departures from a perfect bell curve while the t-test stays well calibrated.", "no":"Think about what Shapiro-Wilk tests: it asks whether the data is an exact bell curve, not whether a t-test will break at n = 200."}
+- Keep going with the t-test because mild skew at n = 200 barely touches coverage
+- Delete the heaviest pots until the normality p-value climbs above 0.05
+- Throw out the experiment because a p-value below 0.05 proves the t-test is invalid
+::hint Compare what happened at n = 200 in the code block above: a tiny p-value only measures distance from an exact bell curve.
+::hint Deleting real plants distorts your true average weight and hides genuine variation.
+
+=== step === concept
+## Test 2: Unequal spreads and unequal bay sizes
+
+Now suppose the greenhouse compares a large, calm **Bay A** (`32` pots, `sd = 2` g) against a small, drafty **Bay B** (`8` pots, `sd = 6` g). Notice the mismatch: the **smaller** group has **3 times** the spread.
+
+<img src="www/lesson-diagrams/Checking-Assumptions-and-What-Breaks-Them/unequal-spread-bays.webp" alt="Two basil watering trays side by side: a wide emerald tray packed with nine uniform white pots of even medium basil plants next to a narrow tan tray holding three tan pots with a tiny sprout, a medium plant, and a towering overgrown plant beside two amber breeze swirls" data-caption="When pooled together, a large calm bay (emerald) drowns out a small drafty bay (tan), shrinking estimated uncertainty below reality." class="lesson-intuition-img">
+
+R's `t.test()` accepts `var.equal = TRUE` (**Student's pooled t-test**, which averages both groups' spreads into one shared number) or `var.equal = FALSE` (**Welch's t-test**, R's safer default that keeps each group's spread separate). Let's watch Student's pooled test on 2,000 no-difference trials drawn from bell curves with `rnorm()`.
+
+```r
+# Simulate 2,000 no-effect trials: Student's pooled test (var.equal = TRUE)
+set.seed(101)
+n_sims <- 2000
+cov_stu <- logical(n_sims)
+fp_stu  <- logical(n_sims)
+
+for (i in seq_len(n_sims)) {
+  bay_a <- rnorm(32, mean = 22, sd = 2)
+  bay_b <- rnorm(8, mean = 22, sd = 6)
+  res <- t.test(bay_b, bay_a, var.equal = TRUE)
+  cov_stu[i] <- res$conf.int[1] <= 0 && 0 <= res$conf.int[2]
+  fp_stu[i]  <- res$p.value < 0.05
+}
+
+c(student_cov = mean(cov_stu), student_fp = mean(fp_stu))
+#> student_cov  student_fp 
+#>      0.7545      0.2455
+```
+
+Coverage dropped from 95% to **75.5%**, and false positives jumped to **24.6%** (nearly **5 times** the promised 5% rate).
+
+Why? Pooling lets the 32 calm pots in Bay A drown out the 8 wild pots in Bay B, shrinking the estimated uncertainty far below reality.
+
+=== step === concept
+## Safeguard: Welch's t-test fixes unequal spread
+
+Re-run the **exact same** 2,000 trials, changing only one argument: `var.equal = FALSE` (Welch's t-test, which is R's default when you omit `var.equal`).
+
+```r
+# Same 2,000 trials using Welch's t-test (var.equal = FALSE)
+set.seed(101)
+n_sims <- 2000
+cov_wel <- logical(n_sims)
+fp_wel  <- logical(n_sims)
+
+for (i in seq_len(n_sims)) {
+  bay_a <- rnorm(32, mean = 22, sd = 2)
+  bay_b <- rnorm(8, mean = 22, sd = 6)
+  res <- t.test(bay_b, bay_a, var.equal = FALSE)
+  cov_wel[i] <- res$conf.int[1] <= 0 && 0 <= res$conf.int[2]
+  fp_wel[i]  <- res$p.value < 0.05
+}
+
+c(welch_cov = mean(cov_wel), welch_fp = mean(fp_wel))
+#> welch_cov  welch_fp 
+#>    0.9545    0.0455
+```
+
+Coverage snapped back to **95.5%**, and false positives returned to **4.6%**. When the two bays happen to hold the **same** number of pots (say 20 each), unequal spreads hurt far less (keeping Student's coverage near 94%), so unequal spread paired with unequal group size is the dangerous combination.
+
+Because Welch's test loses virtually zero power (the ability to detect a real difference) even when spreads are equal, leaving `var.equal = FALSE` is the safe everyday default.
+
+=== step === concept
+## Diagnose spread differences with tapply()
+
+Before trusting a pooled test, compare each group's **variance** (`var()`, which is simply `sd()` squared). Because squaring amplifies large differences, comparing `var()` makes a spread gap jump right off the screen.
+
+The helper `tapply(values, groups, fn)` splits `values` by `groups` and runs `fn` inside each group. Here `rep()` repeats each bay label so the vector matches the pot count, and `c()` joins the bay labels into one vector and the weights into a matching second vector.
+
+```r
+# Compare group variances for one unbalanced draw from Bay A and Bay B
+set.seed(101)
+bay_label <- c(rep("Bay_A", 32), rep("Bay_B", 8))
+weights   <- c(rnorm(32, mean = 22, sd = 2), rnorm(8, mean = 22, sd = 6))
+
+round(tapply(weights, bay_label, var), 2)
+#> Bay_A Bay_B 
+#>  2.75 56.87
+```
+
+Here Bay B's variance (`56.87`) is more than **20 times** Bay A's variance (`2.75`); in a single random sample of 8 pots, variance easily swings above or below the true value of `6^2 = 36` (versus `2^2 = 4` for Bay A).
+
+Whenever group variances look this lopsided alongside unequal sample sizes, Student's pooled test will distort your interval, and Welch's `var.equal = FALSE` protects you.
 
 === step === tryit
-## Your turn: the real cost of 60 dependent rows
+## Try it: Check variances and run Welch's t-test
 
-The independence dial at its worst setting, ICC = 0.6, did more damage than any other violation. Now compute the price of that clustering yourself.
+You have 12 calm pots from `Bay_A` and 6 noisier pots from `Bay_B`. Complete both blanks:
+
+1. Compute each bay's variance with `tapply()` and store it in `group_vars`.
+2. Run Welch's two-sample `t.test()` with `var.equal = FALSE` explicitly set, storing it in `welch_res`. Use R's formula syntax `weight ~ bay`, which means "compare `weight` across groups of `bay`."
 
 ```r
-# The tutoring study's numbers at the independence dial's worst severity
-m   <- 5     # students per classroom
-rho <- 0.6   # intraclass correlation, the dial's worst severity
-n   <- 60    # students in the tutoring study
+# Compare spread in each bay and run Welch's t-test
+bay <- c(rep("Bay_A", 12), rep("Bay_B", 6))
+weight <- c(20.2, 20.5, 20.8, 21.0, 21.1, 21.2, 21.4, 21.5, 21.6, 21.8, 22.0, 22.3,
+            18.8, 21.2, 23.6, 26.0, 28.4, 30.8)
 
-# Compute the design effect, 1 + (m - 1) * rho, call it design_effect.
-# Then divide n by it to get the effective sample size, call it effective_n.
-# Two lines. Press Check when you have them.
+# 1. Store each bay's variance in group_vars using tapply()
+group_vars <- ____
+group_vars
+
+# 2. Run Welch's two-sample t-test (explicitly set var.equal = FALSE)
+welch_res <- ____
+welch_res
 ```
-::check {"regex": "design_effect\\s*(?:<-|=)\\s*1\\s*[+]\\s*[(]m\\s*-\\s*1[)]\\s*[*]\\s*rho[\\s\\S]*effective_n\\s*(?:<-|=)\\s*n\\s*/\\s*design_effect", "gate": true, "difficulty": "intermediate", "ok": "Right. The design effect is 1 + 4 * 0.6 = 3.4, and 60 / 3.4 is about 17.6. At this severity, the 60 clustered students carry only as much information as about 17.6 independent students.", "no": "The design effect is 1 + (m - 1) * rho, the factor by which clustering inflates the variance. Divide n by the design effect to get the effective sample size. At m = 5 and rho = 0.6 the design effect is 1 + 4 * 0.6 = 3.4, so the data carries as much real information as about 60 / 3.4 = 17.6 students."}
+
+::check {"regex": "^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(group_vars|welch_res)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*group_vars[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:base::)?tapply\\s*[(]\\s*(?:X\\s*=\\s*)?weight\\s*,\\s*(?:INDEX\\s*=\\s*)?bay\\s*,\\s*(?:FUN\\s*=\\s*)?(?:(?:stats::)?var|\"var\"|'var')(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T))?\\s*[)])\\s*[)]|(?:(?:base::)?tapply\\s*[(]\\s*(?:X\\s*=\\s*)?weight\\s*,\\s*(?:INDEX\\s*=\\s*)?bay\\s*,\\s*(?:FUN\\s*=\\s*)?(?:(?:stats::)?var|\"var\"|'var')(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T))?\\s*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*welch_res[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?t\\.test\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?weight\\s*~\\s*bay\\s*,\\s*var\\.equal\\s*=\\s*(?:FALSE|F)|var\\.equal\\s*=\\s*(?:FALSE|F)\\s*,\\s*weight\\s*~\\s*bay)\\s*[)])\\s*[)]|(?:(?:stats::)?t\\.test\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?weight\\s*~\\s*bay\\s*,\\s*var\\.equal\\s*=\\s*(?:FALSE|F)|var\\.equal\\s*=\\s*(?:FALSE|F)\\s*,\\s*weight\\s*~\\s*bay)\\s*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate": true, "ok": "Spot on. Variance is over 50 times larger in the smaller Bay B (20.16 vs 0.37), and Welch's test widens the uncertainty honestly (p = 0.113 vs 0.014 under Student's pooled test).", "no": "Use tapply(weight, bay, var) for group_vars, then t.test(weight ~ bay, var.equal = FALSE) for welch_res. Make sure var.equal is set to FALSE, not TRUE."}
+::hint Pass weight, bay, and var (not sd) into tapply(weight, bay, var).
+::hint Use the formula syntax t.test(weight ~ bay, var.equal = FALSE).
 ::solution
 ```r
-# Complete the two lines: the design effect, then the effective sample size
-design_effect <- 1 + (m - 1) * rho
-effective_n <- n / design_effect
-round(c(design_effect = design_effect, effective_n = effective_n), 1)
-#> design_effect   effective_n 
-#>           3.4          17.6 
+# Compare spread in each bay and run Welch's t-test
+bay <- c(rep("Bay_A", 12), rep("Bay_B", 6))
+weight <- c(20.2, 20.5, 20.8, 21.0, 21.1, 21.2, 21.4, 21.5, 21.6, 21.8, 22.0, 22.3,
+            18.8, 21.2, 23.6, 26.0, 28.4, 30.8)
+
+# 1. Store each bay's variance in group_vars using tapply()
+group_vars <- tapply(weight, bay, var)
+group_vars
+
+# 2. Run Welch's two-sample t-test (explicitly set var.equal = FALSE)
+welch_res <- t.test(weight ~ bay, var.equal = FALSE)
+welch_res
 ```
 
-Once you account for classroom clustering, this study carries a real sample size of 17.6, not the 60 that the raw row count suggests. The 60 students were never 60 independent pieces of information, because students who share a classroom share more than tutoring hours alone.
+=== step === concept
+## Test 3: Shared trays break independence
+
+Now return to the biggest trap in the greenhouse story. The analyst logged **60 pots**, yet those 60 pots did not receive water separately: every 5 pots sit together on one shared watering tray tied to a single valve.
+
+When measurements share a common tray, room, or patient, they violate **independence**: knowing one pot tells you a lot about its 4 tray mates. That hidden grouping is called **clustering**.
+
+<img src="www/lesson-diagrams/Checking-Assumptions-and-What-Breaks-Them/clustered-trays-diagram.svg" alt="Diagram showing 60 basil pots organized into 12 shared watering trays of 5 pots each, 6 standard tan trays and 6 new emerald trays, contrasting naive count of 60 pots with the real independent count of 12 trays" class="lesson-diagram">
+
+Only **12 watering trays** were truly assigned a mix (6 standard, 6 new). Treating 60 linked pots as 60 independent plants fools the test into claiming five times more fresh evidence than actually exists.
+
+=== step === concept
+## Why clustering collapses coverage fastest
+
+To simulate shared trays with **zero true nutrient effect**, we build two label vectors with `rep()`: `tray_id` repeats `1` through `12` five times each, and `mix` labels the first 30 pots `"standard"` and the last 30 `"new"`.
+
+Inside the loop, `tray_shift[tray_id]` copies each tray's shared microclimate swing (`sd = 3` g) onto all 5 of its pots, then adds tiny pot-level noise (`sd = 1` g). As before, `weight ~ mix` compares `weight` across groups of `mix`.
+
+```r
+# Simulate 1,000 no-effect trials: 12 trays x 5 pots, naive pot-level Welch test
+set.seed(202)
+n_sims <- 1000
+tray_id <- rep(1:12, each = 5)
+mix <- rep(c("standard", "new"), each = 30)
+cov_naive <- logical(n_sims)
+fp_naive  <- logical(n_sims)
+
+for (i in seq_len(n_sims)) {
+  tray_shift <- rnorm(12, mean = 0, sd = 3)
+  weight <- 22 + tray_shift[tray_id] + rnorm(60, mean = 0, sd = 1)
+  res <- t.test(weight ~ mix, var.equal = FALSE)
+  cov_naive[i] <- res$conf.int[1] <= 0 && 0 <= res$conf.int[2]
+  fp_naive[i]  <- res$p.value < 0.05
+}
+
+c(naive_cov = mean(cov_naive), naive_fp = mean(fp_naive))
+#> naive_cov  naive_fp 
+#>     0.604     0.396
+```
+
+Coverage **collapsed to 60.4%**, and false positives exploded to **39.6%** (nearly **8 times** the promised 5% rate).
+
+Notice the critical lesson: **Welch's test did NOT save us** (even with `var.equal = FALSE`). It handles unequal spreads, yet it still assumes every single value in `weight` is independent.
+
+=== step === quiz
+## Check: How many independent units?
+
+In a fresh greenhouse trial, you place 4 basil pots onto each of 20 separate watering trays, and each tray receives its own irrigation valve. Every pot on the same tray moves tightly with its tray mates.
+
+::slider-guess {"gate":true, "min":0, "max":80, "step":2, "start":60, "answer":20, "tol":2, "label":"How many truly independent units do you have?", "unit":"units", "ok":"Exactly right. All 4 pots on a tray share one valve, so you have 20 independent trays, not 80 independent pots.", "no":"Look at which level receives the irrigation valve separately: pots share a valve inside a tray, while trays vary independently."}
+::hint Count the total number of separate watering valves assigned to the experiment.
+::hint Divide 80 total pots by 4 pots per shared tray.
+
+=== step === concept
+## Safeguard: Average to the independent unit
+
+When trays have equal numbers of pots and each mix is applied to whole trays, the simplest fix uses `aggregate()`. Writing `aggregate(weight ~ tray + mix, data = pots, mean)` collapses the 60 pot rows into **12 tray averages** (keeping each tray's `mix` label).
+
+```r
+# Same 1,000 clustered trials, averaged to 12 independent tray means first
+set.seed(202)
+tray_id <- rep(1:12, each = 5)
+mix <- rep(c("standard", "new"), each = 30)
+cov_tray <- logical(1000)
+
+for (i in seq_len(1000)) {
+  tray_shift <- rnorm(12, mean = 0, sd = 3)
+  weight <- 22 + tray_shift[tray_id] + rnorm(60, mean = 0, sd = 1)
+  pots <- data.frame(tray = tray_id, mix = mix, weight = weight)
+  tray_means <- aggregate(weight ~ tray + mix, data = pots, mean)
+  ci <- t.test(weight ~ mix, data = tray_means, var.equal = FALSE)$conf.int
+  cov_tray[i] <- ci[1] <= 0 && 0 <= ci[2]
+}
+
+c(tray_cov = mean(cov_tray), tray_fp = 1 - mean(cov_tray))
+#> tray_cov  tray_fp 
+#>    0.951    0.049
+```
+
+Coverage jumped straight back to **95.1%**, and false positives dropped from 39.6% right back to **4.9%**.
+
+One practical boundary: averaging works cleanly when every tray has the same pot count and shares one treatment. For unequal cluster sizes or nested designs, later modeling courses introduce mixed-effects models that keep every row while still respecting the clusters.
+
+=== step === tryit
+## Try it: Collapse pots to tray averages
+
+The `pots` data frame holds 18 basil weights across 6 shared watering trays (3 pots per tray, 3 trays per mix). Complete both blanks:
+
+1. Use `aggregate()` to average `weight` by `tray + mix` from `pots`, saving the 6-row result in `tray_means`.
+2. Run Welch's `t.test()` on `weight ~ mix` using `data = tray_means`, saving the result in `tray_test`.
+
+```r
+# 18 pots across 6 shared watering trays (3 pots per tray)
+pots <- data.frame(
+  tray = rep(1:6, each = 3),
+  mix = rep(c("standard", "new"), each = 9),
+  weight = c(
+    17.8, 18.2, 18.0, 20.8, 21.2, 21.0, 23.8, 24.2, 24.0,
+    21.3, 21.7, 21.5, 24.3, 24.7, 24.5, 27.3, 27.7, 27.5
+  )
+)
+
+# 1. Average weight to one row per tray (keeping tray and mix)
+tray_means <- ____
+tray_means
+
+# 2. Run Welch's t-test on tray_means
+tray_test <- ____
+tray_test
+```
+
+::check {"regex": "^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(tray_means|tray_test)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*tray_test[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*tray_means[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*tray_means[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?aggregate\\s*[(]\\s*(?:(?:x\\s*=\\s*)?weight\\s*~\\s*(?:tray\\s*\\+\\s*mix|mix\\s*\\+\\s*tray)\\s*,\\s*(?:data\\s*=\\s*)?pots\\s*,\\s*(?:FUN\\s*=\\s*)?(?:(?:base::)?mean|\"mean\"|'mean')|(?:x\\s*=\\s*)?weight\\s*~\\s*(?:tray\\s*\\+\\s*mix|mix\\s*\\+\\s*tray)\\s*,\\s*FUN\\s*=\\s*(?:(?:base::)?mean|\"mean\"|'mean')\\s*,\\s*data\\s*=\\s*pots|(?:x\\s*=\\s*)?weight\\s*~\\s*(?:tray\\s*\\+\\s*mix|mix\\s*\\+\\s*tray)\\s*,\\s*FUN\\s*=\\s*(?:(?:base::)?mean|\"mean\"|'mean')\\s*,\\s*pots|data\\s*=\\s*pots\\s*,\\s*(?:x\\s*=\\s*)?weight\\s*~\\s*(?:tray\\s*\\+\\s*mix|mix\\s*\\+\\s*tray)\\s*,\\s*(?:FUN\\s*=\\s*)?(?:(?:base::)?mean|\"mean\"|'mean')|data\\s*=\\s*pots\\s*,\\s*FUN\\s*=\\s*(?:(?:base::)?mean|\"mean\"|'mean')\\s*,\\s*(?:x\\s*=\\s*)?weight\\s*~\\s*(?:tray\\s*\\+\\s*mix|mix\\s*\\+\\s*tray)|FUN\\s*=\\s*(?:(?:base::)?mean|\"mean\"|'mean')\\s*,\\s*(?:x\\s*=\\s*)?weight\\s*~\\s*(?:tray\\s*\\+\\s*mix|mix\\s*\\+\\s*tray)\\s*,\\s*(?:data\\s*=\\s*)?pots|FUN\\s*=\\s*(?:(?:base::)?mean|\"mean\"|'mean')\\s*,\\s*data\\s*=\\s*pots\\s*,\\s*(?:x\\s*=\\s*)?weight\\s*~\\s*(?:tray\\s*\\+\\s*mix|mix\\s*\\+\\s*tray))(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T))?\\s*[)])\\s*[)]|(?:(?:stats::)?aggregate\\s*[(]\\s*(?:(?:x\\s*=\\s*)?weight\\s*~\\s*(?:tray\\s*\\+\\s*mix|mix\\s*\\+\\s*tray)\\s*,\\s*(?:data\\s*=\\s*)?pots\\s*,\\s*(?:FUN\\s*=\\s*)?(?:(?:base::)?mean|\"mean\"|'mean')|(?:x\\s*=\\s*)?weight\\s*~\\s*(?:tray\\s*\\+\\s*mix|mix\\s*\\+\\s*tray)\\s*,\\s*FUN\\s*=\\s*(?:(?:base::)?mean|\"mean\"|'mean')\\s*,\\s*data\\s*=\\s*pots|(?:x\\s*=\\s*)?weight\\s*~\\s*(?:tray\\s*\\+\\s*mix|mix\\s*\\+\\s*tray)\\s*,\\s*FUN\\s*=\\s*(?:(?:base::)?mean|\"mean\"|'mean')\\s*,\\s*pots|data\\s*=\\s*pots\\s*,\\s*(?:x\\s*=\\s*)?weight\\s*~\\s*(?:tray\\s*\\+\\s*mix|mix\\s*\\+\\s*tray)\\s*,\\s*(?:FUN\\s*=\\s*)?(?:(?:base::)?mean|\"mean\"|'mean')|data\\s*=\\s*pots\\s*,\\s*FUN\\s*=\\s*(?:(?:base::)?mean|\"mean\"|'mean')\\s*,\\s*(?:x\\s*=\\s*)?weight\\s*~\\s*(?:tray\\s*\\+\\s*mix|mix\\s*\\+\\s*tray)|FUN\\s*=\\s*(?:(?:base::)?mean|\"mean\"|'mean')\\s*,\\s*(?:x\\s*=\\s*)?weight\\s*~\\s*(?:tray\\s*\\+\\s*mix|mix\\s*\\+\\s*tray)\\s*,\\s*(?:data\\s*=\\s*)?pots|FUN\\s*=\\s*(?:(?:base::)?mean|\"mean\"|'mean')\\s*,\\s*data\\s*=\\s*pots\\s*,\\s*(?:x\\s*=\\s*)?weight\\s*~\\s*(?:tray\\s*\\+\\s*mix|mix\\s*\\+\\s*tray))(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T))?\\s*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*tray_test[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?t\\.test\\s*[(]\\s*(?:weight\\s*~\\s*mix\\s*,\\s*(?:data\\s*=\\s*)?tray_means(?:\\s*,\\s*var\\.equal\\s*=\\s*(?:FALSE|F))?|formula\\s*=\\s*weight\\s*~\\s*mix\\s*,\\s*data\\s*=\\s*tray_means(?:\\s*,\\s*var\\.equal\\s*=\\s*(?:FALSE|F))?|weight\\s*~\\s*mix\\s*,\\s*var\\.equal\\s*=\\s*(?:FALSE|F)\\s*,\\s*(?:data\\s*=\\s*)?tray_means|formula\\s*=\\s*weight\\s*~\\s*mix\\s*,\\s*var\\.equal\\s*=\\s*(?:FALSE|F)\\s*,\\s*data\\s*=\\s*tray_means|data\\s*=\\s*tray_means\\s*,\\s*weight\\s*~\\s*mix(?:\\s*,\\s*var\\.equal\\s*=\\s*(?:FALSE|F))?|data\\s*=\\s*tray_means\\s*,\\s*var\\.equal\\s*=\\s*(?:FALSE|F)\\s*,\\s*weight\\s*~\\s*mix|var\\.equal\\s*=\\s*(?:FALSE|F)\\s*,\\s*weight\\s*~\\s*mix\\s*,\\s*(?:data\\s*=\\s*)?tray_means|var\\.equal\\s*=\\s*(?:FALSE|F)\\s*,\\s*data\\s*=\\s*tray_means\\s*,\\s*weight\\s*~\\s*mix)\\s*[)])\\s*[)]|(?:(?:stats::)?t\\.test\\s*[(]\\s*(?:weight\\s*~\\s*mix\\s*,\\s*(?:data\\s*=\\s*)?tray_means(?:\\s*,\\s*var\\.equal\\s*=\\s*(?:FALSE|F))?|formula\\s*=\\s*weight\\s*~\\s*mix\\s*,\\s*data\\s*=\\s*tray_means(?:\\s*,\\s*var\\.equal\\s*=\\s*(?:FALSE|F))?|weight\\s*~\\s*mix\\s*,\\s*var\\.equal\\s*=\\s*(?:FALSE|F)\\s*,\\s*(?:data\\s*=\\s*)?tray_means|formula\\s*=\\s*weight\\s*~\\s*mix\\s*,\\s*var\\.equal\\s*=\\s*(?:FALSE|F)\\s*,\\s*data\\s*=\\s*tray_means|data\\s*=\\s*tray_means\\s*,\\s*weight\\s*~\\s*mix(?:\\s*,\\s*var\\.equal\\s*=\\s*(?:FALSE|F))?|data\\s*=\\s*tray_means\\s*,\\s*var\\.equal\\s*=\\s*(?:FALSE|F)\\s*,\\s*weight\\s*~\\s*mix|var\\.equal\\s*=\\s*(?:FALSE|F)\\s*,\\s*weight\\s*~\\s*mix\\s*,\\s*(?:data\\s*=\\s*)?tray_means|var\\.equal\\s*=\\s*(?:FALSE|F)\\s*,\\s*data\\s*=\\s*tray_means\\s*,\\s*weight\\s*~\\s*mix)\\s*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate": true, "ok": "Nice work. Collapsing 18 pots to 6 tray averages restores honest degrees of freedom (df = 4), and p rises from 0.012 on naive pots to 0.226 on trays.", "no": "Use aggregate(weight ~ tray + mix, data = pots, mean) to build tray_means, then run t.test(weight ~ mix, data = tray_means, var.equal = FALSE) for tray_test."}
+::hint Include both grouping columns in the formula: aggregate(weight ~ tray + mix, data = pots, mean).
+::hint Pass data = tray_means (not pots) to t.test(weight ~ mix, data = tray_means, var.equal = FALSE).
+::solution
+```r
+# 18 pots across 6 shared watering trays (3 pots per tray)
+pots <- data.frame(
+  tray = rep(1:6, each = 3),
+  mix = rep(c("standard", "new"), each = 9),
+  weight = c(
+    17.8, 18.2, 18.0, 20.8, 21.2, 21.0, 23.8, 24.2, 24.0,
+    21.3, 21.7, 21.5, 24.3, 24.7, 24.5, 27.3, 27.7, 27.5
+  )
+)
+
+# 1. Average weight to one row per tray (keeping tray and mix)
+tray_means <- aggregate(weight ~ tray + mix, data = pots, mean)
+tray_means
+
+# 2. Run Welch's t-test on tray_means
+tray_test <- t.test(weight ~ mix, data = tray_means, var.equal = FALSE)
+tray_test
+```
+
+=== step === concept
+## Slide all three violations on one dial
+
+Our basil loops checked two-group averages. This interactive simulator applies the same three assumptions to a straight-line fit (`lm()`), where **R-squared** measures overall fit (0 to 1) and **ICC** (intraclass correlation) measures how strongly items inside one group move together (0 = independent, 1 = identical).
+
+Switch between normality, heteroskedasticity (shown on the Equal variance tab, the regression label for unequal spreads), and independence, then drag the dial from severe back to none. Watch how **interval coverage** (orange line) behaves while the dashed blue fit line barely budges.
+
+::widget assumption-dial {"assumptions":["normality","heteroskedasticity","independence"],"levels":11,"start":10,"seed":17}
+
+=== step === quiz
+## Check: Rank the damage from mildest to worst
+
+Based on both our basil simulations and the interactive dial, drag the three assumption violations into order from **least damaging** (top) to **most damaging** (bottom) for 95% CI coverage at moderate sample sizes.
+
+::reorder {"gate":true, "prompt":"Order from mildest damage (1) to worst collapse (3):", "ok":"Correct. At moderate sample sizes, skewed weights barely dent coverage, unequal spreads with unequal sizes distort it sharply, and hidden clustering collapses it worst.", "no":"Compare the three simulated coverages: 95.1% for skew, 75.5% for unequal spread with unequal n, and 60.4% for shared trays."}
+- Moderately skewed weights with 25 or more observations per group
+- Unequal spreads paired with unequal group sizes under Student's pooled test
+- Clustered observations that share a tray, valve, or repeated source
+::hint Which violation left coverage sitting right around 95%?
+::hint Shared trays pretend you have 60 independent checks when you really have 12.
+
+=== step === concept
+## Three checks before you trust a test
+
+Before acting on any `t.test()` interval or p-value, run these three checks from most damaging to least damaging (starting with the assumption that can break coverage hardest).
+
+| Assumption | Damage rank | How to spot it in R | Practical safeguard |
+|---|---|---|---|
+| Independence | 1 (most severe) | Check study design for shared trays, rooms, or repeated IDs | Average equal-size clusters with `aggregate()` to the independent unit |
+| Equal variance | 2 (moderate to severe) | Compare group spreads with `tapply(y, group, var)` and group counts | Keep Welch's `t.test(..., var.equal = FALSE)` as your default |
+| Normality | 3 (mild at moderate n) | Inspect a histogram or `qqnorm()` / `qqline()` for extreme skew or errors | Skip blind `shapiro.test()` pre-testing; rely on averages at moderate n |
+
+=== step === quiz
+## Check: Match each symptom to its safeguard
+
+Match each finding from the greenhouse logbook to the single best practical action.
+
+::match {"gate":true, "prompt":"Pair each greenhouse finding with its safeguard:", "pairs":[["60 pots share 12 irrigation trays","Average to the 12 tray means before testing"],["Small bay has 20x the variance of the large bay","Run Welch's t.test with var.equal = FALSE"],["Mild right skew at n = 150 with no data errors","Inspect visually and trust t.test, skip blind Shapiro-Wilk"]],"ok":"All three matched. Respect the independent unit first, guard unequal spreads with Welch, and avoid panicking over mild skew in large samples.", "no":"Ask which mechanism fixes the actual flaw: Welch only adjusts spread, averaging restores independent units, and large samples tame mild skew."}
+::hint Shared trays are an independence problem, not a variance problem.
+::hint Formal normality tests at large n flag tiny, harmless bends from a bell curve.
+
+=== step === quiz
+## Check: Which claims survive our tests?
+
+Select **every** statement supported by the basil simulations and interactive dial.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Well done. Clustering breaks both Student's and Welch's tests, and unequal spread hits hardest when group sizes are also unequal.", "no":"Double-check the skew and Shapiro-Wilk steps: skew barely dented 95% coverage at n = 25, and blind Shapiro-Wilk pre-testing misfires at both small and large n."}
+- Hidden clustering breaks both Student's pooled test and Welch's t-test
+- Running shapiro.test() first is the safest gate before any large-sample t-test
+- Unequal spreads distort Student's false-positive rate most when group sizes are also unequal
+- Right-skewed weights at n = 25 per group collapse coverage below 60%
+::hint Check whether Welch's test saved us in the shared-trays simulation.
+::hint Remember the skewed-weights simulation output at n = 25: coverage was 0.951.
 
 === step === concept
 ## References
 
-- [shapiro.test() documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/shapiro.test.html) - R Core Team. Implements the test from Shapiro, S.S. and Wilk, M.B. (1965), "An analysis of variance test for normality (complete samples)," Biometrika 52(3/4), 591-611, the test you put through the simulation.
-- [t.test() documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/t.test.html) - R Core Team. Its unequal-variance default is Welch's correction, from Welch, B.L. (1947), "The generalization of 'Student's' problem when several different population variances are involved," Biometrika 34(1/2), 28-35, a repair for unequal variance.
-- [lm() documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/lm.html) - R Core Team. The function behind the tutoring study's slope.
-- [confint() documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/confint.html) - R Core Team. The function behind the tutoring study's interval.
-- Kish, L. (1965). Survey Sampling. John Wiley & Sons. The source of the design effect computed for clustered data.
+::prose-only the sources are text, not a visual
+
+- [R stats documentation for t.test](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/t.test.html) - default `var.equal = FALSE` (Welch's adjustment) and pooled Student option.
+- [R stats documentation for shapiro.test](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/shapiro.test.html) - Shapiro-Wilk normality test syntax and sample-size limits.
+- [Delacre, Lakens, and Leys (2017): Why Psychologists Should by Default Use Welch's t-test Instead of Student's t-test](https://doi.org/10.5334/irsp.82) - why unequal spreads and unequal sample sizes make Welch's test the safer default.
+- [Lumley, Diehr, Emerson, and Chen (2002): The Importance of the Normality Assumption in Large Public Health Data Sets](https://doi.org/10.1146/annurev.publhealth.23.100901.140546) - why sample means stay well calibrated despite skewed raw outcomes.
+- [Lazic (2010): The Problem of Pseudoreplication in Neuroscientific Studies](https://doi.org/10.1186/1471-2202-11-5) - why treating clustered observations as independent collapses confidence interval coverage.
 
 === step === complete
-## One rule, three different outcomes
+## You can rank what breaks a test
 
-You tested three assumptions by simulation on the same 60-student study and got three different answers.
+You saw the three classic test assumptions bend under identical no-effect rules: right-skewed weights stayed near **95% coverage**, unequal spreads with unequal bay sizes dragged Student's test down to **75.5%**, and shared watering trays collapsed even Welch's test to **60.4%**.
 
-- Non-normal errors: mild. Even a skewness of 4.18 barely touched the confidence interval's coverage, because an average of many rows is close to normal almost regardless of the shape of each row.
-- Unequal variance: moderate. Coverage fell as the spread grew, down to 70.9% at its worst, while the fit stayed calm. A heteroskedasticity-robust standard error repairs the interval.
-- Dependent observations: the worst of the three. Coverage fell to 68.6% at the dial's worst setting. To fix the interval, you need a standard error that knows which rows belong together, and an ordinary robust standard error does not.
-
-One habit ties these results together: once a model is fit, read a residuals-vs-fitted plot instead of leaning on a single preliminary test that is unreliable in both directions. Next, you will learn what to do when the outcome cannot carry a mean-based test, and ranks are the better tool.
+You also practiced diagnosing each flaw in R and picking its safeguard: inspecting skew visually while skipping blind `shapiro.test()` gates, checking group spreads with `tapply()` and keeping Welch's `var.equal = FALSE`, and collapsing equal-size clusters with `aggregate()` to the independent unit.
