@@ -1,343 +1,519 @@
 ---
 title: "Experimental Design and A/B Testing Lesson 3: Factorial and Split-Plot Designs"
-catalog_blurb: "Why one factorial experiment beats two separate tests, and the error it can hide."
-description: "A bakery's 16-tray factorial test shows why crossing two factors beats testing them apart, and why a hard-to-change factor needs its own, bigger error term."
-keywords: "factorial design, split-plot design, whole-plot error, subplot error, interaction effect, ANOVA, Error term in R, experimental design"
-post_type: "LESSON"
-curriculum_id: "4.120.3"
-webr: true
+description: "Compare balanced 2x2 factorial designs against one-factor-at-a-time tests, simulate the split-plot false-positive trap, and fix it in R with Error(batch)."
+keywords: "factorial design, split-plot design, whole-plot factor, subplot factor, Error stratum, aov Error, one-factor-at-a-time, interaction effect, base R ANOVA, false positive rate"
 mathjax: false
+webr: true
+post_type: "LESSON"
 lesson_access: "pro"
+curriculum_id: "4.120.3"
 course_id: "res-design"
 course_title: "Experimental Design and A/B Testing"
 course_lesson: "3"
 course_total: "8"
 course_landing: "Experimental-Design-and-A-B-Testing-Course.html"
-course_next: "Power-Analysis-by-Simulation-Not-Formula"
 course_prev: "Randomize-What-You-Can-Block-What-You-Cannot"
+course_next: "Power-Analysis-by-Simulation-Not-Formula"
+target_minutes: "14"
+catalog_blurb: "Run balanced 2x2 designs and avoid split-plot false positives."
 ---
 
 === step === cover
 ## Factorial and Split-Plot Designs
 
-Today let's understand how to test two factors at once in a factorial design, and how to analyse the results when one factor is harder to change than the other.
+<img src="www/lesson-scenes/Factorial-Designs-and-the-Split-Plot-Trap.webp" alt="Two industrial dye vats side by side on a low stand, one amber and one steaming emerald, each holding four suspended cloth swatches of alternating colors" class="lesson-scene-img">
 
-Let's say a bakery wants to know what makes its cookies spread more on the tray. It will test two factors: the oven temperature, Standard at 325F or High at 375F, and the recipe, the Original one or a New one with extra butter.
+A textile dye-house wants cotton cloth to hold richer color after washing. They test **vat temperature** (Warm or Hot) and **fabric pre-soak** (Standard or Salt) on 24 swatches.
 
-Temperature is awkward to change. Switching the oven from Standard to High and letting it settle again takes about 20 minutes, so a bakery cannot flip it before every tray. Recipe is easy to change. A baker can put the New dough on one tray and the Original dough on the next tray in the same oven run, with no waiting.
+Heating or cooling a 500-gallon vat takes an hour, so they run 6 vat batches: 3 Warm and 3 Hot, with 4 swatches per vat (2 Standard, 2 Salt).
 
-So recipe is cheap to change tray by tray, and temperature is expensive to change. That difference is your first hint that this design needs more care than a simple one.
+A standard two-way test declares Warm the clear winner by nearly 9 colorfastness points. Yet on fresh batches where temperature truly does nothing, that same test cries wolf nearly four times in ten instead of one in twenty, while burying real pre-soak differences inside each vat.
 
-Before baking a single cookie, the bakery lays out the design it is going to run.
+Why does a standard analysis cry wolf on vat temperature while burying real pre-soak differences inside each vat?
 
-![Eight oven runs, four at Standard and four at High, with one tray of each recipe baked inside every run.](screenshots/Factorial-Designs-and-the-Split-Plot-Trap-cover-design.png)
+=== step === concept
+## Testing One Factor at a Time Wastes Runs
 
-*Eight oven runs, four at Standard and four at High, with one tray of each recipe baked inside every run.*
+Before we solve the dye-vat puzzle, let us see how to set up a two-factor experiment efficiently. Suppose each factor comparison needs 4 swatches per side for steady precision.
 
-Build that same design in R now, and reproduce this picture yourself.
+The old habit runs two separate tests. Test 1 holds pre-soak at Standard and runs 4 Warm swatches against 4 Hot swatches (8 swatches). Test 2 holds temperature at Warm and runs 4 Standard swatches against 4 Salt swatches (8 swatches).
+
+<img src="www/lesson-diagrams/Factorial-Designs-and-the-Split-Plot-Trap/ofat-vs-factorial.svg" alt="Comparison of two separate one-factor-at-a-time tests requiring 16 swatches with the Hot plus Salt corner empty, versus a balanced 2 by 2 factorial design requiring 8 swatches across all four corners" class="lesson-diagram">
+
+That approach is called **one-factor-at-a-time (OFAT)** testing. It burns `8 + 8 = 16` swatches just to test two settings, and look at the empty corner on the left: Hot with Salt is never run once.
+
+=== step === concept
+## Reuse Every Swatch in a 2 x 2 Grid
+
+Now put 2 swatches into every corner of the 2 x 2 table instead. That uses only `4 x 2 = 8` swatches in total, half as many as two separate OFAT tests.
+
+| Temperature | Standard pre-soak | Salt pre-soak | Total swatches |
+|---|---|---|---|
+| Warm | 2 swatches | 2 swatches | 4 swatches |
+| Hot | 2 swatches | 2 swatches | 4 swatches |
+
+Count the comparison sizes again. Comparing Warm against Hot still uses 4 swatches on each side (`2 + 2` vs `2 + 2`). Comparing Standard against Salt also uses 4 swatches on each side.
+
+Every single swatch pulls double duty because it belongs to both comparisons. Placing an equal number of runs in every combination of factor levels is a **balanced 2 x 2 factorial design**.
+
+=== step === quiz
+## Quick Check: Why the Factorial Costs Half as Much
+
+Match each setup detail to what it gives the dye-house.
+
+::match {"gate":true, "prompt":"Match each item on the left with its matching description on the right.", "pairs":[["Two separate OFAT tests (4 per side)","16 swatches, leaves Hot + Salt empty"],["Balanced 2 x 2 factorial (2 per corner)","8 swatches, still 4 per side for each factor"],["Every swatch in a 2 x 2 factorial","Contributes to both temperature and pre-soak comparisons"]], "ok":"Exact match. Reusing every swatch across both comparisons cuts the run count in half while covering all four combinations.", "no":"Count how many swatches sit in each row and column of the 2 x 2 table. Every swatch appears in one temperature group and one pre-soak group."}
+::hint Separate OFAT tests repeat the Warm + Standard baseline instead of sharing rows across both questions.
+::hint In the balanced 2 x 2 table, adding the two cells in a row gives 4 swatches, and adding the two cells in a column also gives 4 swatches.
+
+=== step === concept
+## Estimate Both Effects From 8 Swatches in R
+
+Suppose colorfastness runs on a 0 to 100 scale, where higher scores mean richer color after washing. Here are 8 swatches where Hot adds 6 points over Warm and Salt adds 4 points over Standard:
+
+- Warm + Standard: `68, 70` (mean `69`)
+- Warm + Salt: `72, 74` (mean `73`)
+- Hot + Standard: `74, 76` (mean `75`)
+- Hot + Salt: `78, 80` (mean `79`)
+
+Notice how every single row enters both effect calculations below:
 
 ```r
-# Lay out the design: 8 oven runs, 4 at each temperature, two trays per run
-library(ggplot2)
-trays <- data.frame(
-  Run = factor(rep(1:8, each = 2)),
-  Temp = factor(rep(rep(c("Standard", "High"), each = 4), each = 2), levels = c("Standard", "High")),
-  Recipe = factor(rep(c("Original", "New"), times = 8), levels = c("Original", "New"))
+# Estimate temperature and pre-soak main effects from 8 swatches
+swatch_add <- data.frame(
+  temp = factor(rep(c("Warm", "Hot"), each = 4), levels = c("Warm", "Hot")),
+  soak = factor(rep(c("Standard", "Salt"), times = 4), levels = c("Standard", "Salt")),
+  score = c(68, 72, 70, 74, 74, 78, 76, 80)
 )
-
-ggplot(trays, aes(x = Run, y = Recipe, color = Recipe)) +
-  geom_point(size = 5) +
-  facet_wrap(~ Temp, scales = "free_x") +
-  labs(x = "Oven run", y = "Recipe baked in that run", title = "Eight oven runs, two trays each") +
-  theme_minimal()
+temp_effect <- mean(swatch_add$score[swatch_add$temp == "Hot"]) -
+  mean(swatch_add$score[swatch_add$temp == "Warm"])
+soak_effect <- mean(swatch_add$score[swatch_add$soak == "Salt"]) -
+  mean(swatch_add$score[swatch_add$soak == "Standard"])
+c(temp_effect = temp_effect, soak_effect = soak_effect)
+#> temp_effect soak_effect
+#>           6           4
 ```
 
-Every tray in this design already has one level of each factor before any cookie goes into the oven. Because both factors are crossed on the same trays, testing them together is worth more than testing them apart.
+Both answers are exact from just 8 swatches: `temp_effect` is `6` points (comparing the 4 Hot swatches against the 4 Warm swatches) and `soak_effect` is `4` points (comparing the 4 Salt swatches against the 4 Standard swatches).
 
 === step === concept
-## Why one factorial experiment beats two separate ones
+## The Surprise Corner OFAT Never Ran
 
-Why would the bakery test both factors at once, when it could run two separate, simpler experiments?
+In that first example, the two effects simply added together: Salt added `+4` points at Warm (`73 - 69`) and `+4` points at Hot (`79 - 75`). Real chemistry is not always that neat.
 
-Suppose the bakery settles on 4 replicate trays for every combination it tests. For the factorial design, that means 4 trays times the 2x2 = 4 combinations of temperature and recipe, 16 trays total.
+<img src="www/lesson-diagrams/Factorial-Designs-and-the-Split-Plot-Trap/interaction-swatch-rack.webp" alt="Two-tier metal rack with four draped cotton swatches: top row pairs two nearly matching tan swatches, while the steaming bottom row pairs a tan swatch with a bold emerald-green swatch" data-caption="At Warm (top), Salt barely shifts swatch color. At Hot (bottom), Salt jumps it to rich emerald, an interaction OFAT misses." class="lesson-intuition-img">
 
-```r
-# Count trays a factorial design needs against testing one factor at a time
-reps_per_cell <- 4
-cells_factorial <- 2 * 2
-trays_factorial <- reps_per_cell * cells_factorial
-
-reps_per_level_needed <- reps_per_cell * 2
-levels_per_factor <- 2
-trays_one_factor_alone <- reps_per_level_needed * levels_per_factor
-trays_two_separate_tests <- 2 * trays_one_factor_alone
-
-print(c(factorial = trays_factorial, two_separate_tests = trays_two_separate_tests))
-#>          factorial two_separate_tests 
-#>                 16                  32 
-```
-
-Those 16 trays still compare 8 High trays against 8 Standard trays for temperature's main effect, because every tray serves both factors at once. Each of the 4 Standard-run trays carries Original or New, and so does each of the 4 High-run trays, for 8 trays on each side.
-
-Now suppose the bakery tests the factors one at a time instead. To match that 8-versus-8 precision on temperature alone, it needs 16 trays. To match it again on recipe alone, holding temperature fixed, it needs another 16. So testing the factors apart costs 32 trays for the precision on each factor that the factorial design got from 16.
-
-That extra efficiency has a name, hidden replication: every tray in the factorial design works for the temperature comparison and the recipe comparison at the same time.
-
-There is a second reason testing one factor at a time can never catch up, no matter how many trays the bakery uses. Those separate tests never bake the New recipe at High temperature, so they can never tell whether temperature changes how much the New recipe spreads. That question is about an interaction, and only a design that crosses both factors can answer it.
-
-=== step === concept
-## Reading an interaction from cell means
-
-The bakery measured the cookie spread on each tray, in centimeters, once all 16 trays came out of the oven.
+Now consider a second 8-swatch experiment where Warm + Salt and Hot + Standard both average 71, while Hot + Salt jumps to 85:
 
 ```r
-# Measure the spread each of the 16 trays actually produced
-set.seed(412)
-base_spread <- 6.0
-temp_effect <- 0.5
-recipe_effect <- 0.6
-interaction_effect <- 0.7
-
-spread <- numeric(16)
-k <- 0
-for (run in 1:8) {
-  whole_plot_noise <- rnorm(1, mean = 0, sd = 0.5)    # one draw per oven run
-  subplot_noise <- rnorm(2, mean = 0, sd = 0.25)      # one draw per tray in that run
-  for (tray in 1:2) {
-    k <- k + 1
-    te <- if (trays$Temp[k] == "High") temp_effect else 0
-    re <- if (trays$Recipe[k] == "New") recipe_effect else 0
-    ie <- if (trays$Temp[k] == "High" && trays$Recipe[k] == "New") interaction_effect else 0
-    spread[k] <- round(base_spread + te + re + ie + whole_plot_noise + subplot_noise[tray], 2)
-  }
-}
-trays$spread <- spread
-
-cell_means <- aggregate(spread ~ Temp + Recipe, data = trays, FUN = mean)
-cell_means$spread <- round(cell_means$spread, 2)
-cell_means[order(cell_means$Temp, cell_means$Recipe), ]
-#>       Temp   Recipe spread
-#> 1 Standard Original   5.73
-#> 2 Standard      New   6.25
-#> 3     High Original   5.99
-#> 4     High      New   7.35
+# Check how Salt's lift changes between Warm and Hot vats
+swatch_int <- data.frame(
+  temp = factor(rep(c("Warm", "Hot"), each = 4), levels = c("Warm", "Hot")),
+  soak = factor(rep(c("Standard", "Salt"), times = 4), levels = c("Standard", "Salt")),
+  score = c(68, 70, 70, 72, 70, 84, 72, 86)
+)
+# tapply() computes the mean score inside each (temp, soak) combination
+cell_means <- tapply(swatch_int$score, list(swatch_int$temp, swatch_int$soak), mean)
+cell_means
+#>      Standard Salt
+#> Warm       69   71
+#> Hot        71   85
+salt_at_warm <- cell_means["Warm", "Salt"] - cell_means["Warm", "Standard"]
+salt_at_hot  <- cell_means["Hot", "Salt"]  - cell_means["Hot", "Standard"]
+c(salt_at_warm = salt_at_warm, salt_at_hot = salt_at_hot, interaction = salt_at_hot - salt_at_warm)
+#> salt_at_warm  salt_at_hot  interaction
+#>            2           14           12
 ```
 
-At Standard temperature, switching to the New recipe takes the average spread from 5.73 cm to 6.25 cm, a 0.52 cm bump. At High temperature, the same switch takes the average from 5.99 cm to 7.35 cm, a 1.36 cm bump.
+At Warm, Salt adds only `2` points (`71 - 69`). At Hot, Salt jumps by `14` points (`85 - 71`), a difference of `12` points between the two lifts.
 
-The New recipe adds spread at both temperatures, but it adds far more at High than at Standard. That is what statisticians call an interaction: the effect of one factor, recipe, depends on the level of the other factor, temperature. If the two did not interact, the New recipe would have added roughly the same bump at both temperatures.
-
-The plot below shows all 16 trays together, then split into one chart per temperature so you can compare the two recipe gaps side by side.
-
-::widget facet-grid {"data":[{"x":0.012,"y":5.88,"facet":"Standard"},{"x":0.946,"y":6.18,"facet":"Standard"},{"x":0.026,"y":5.6,"facet":"Standard"},{"x":1.069,"y":6.04,"facet":"Standard"},{"x":0.005,"y":5.02,"facet":"Standard"},{"x":1.065,"y":5.8,"facet":"Standard"},{"x":0.024,"y":6.43,"facet":"Standard"},{"x":0.971,"y":6.99,"facet":"Standard"},{"x":-0.02,"y":6.83,"facet":"High"},{"x":0.955,"y":8.14,"facet":"High"},{"x":0.007,"y":5.75,"facet":"High"},{"x":1.001,"y":7.21,"facet":"High"},{"x":-0.043,"y":6.17,"facet":"High"},{"x":1.019,"y":6.89,"facet":"High"},{"x":0.026,"y":5.22,"facet":"High"},{"x":1.02,"y":7.15,"facet":"High"}],"geom":"point","x":"recipe code","y":"spread in cm","facetVar":"Temp"}
-
-In the combined chart, the New recipe's points already sit a little higher than Original's. Once you split by temperature, the gap between the two recipes is clearly bigger in the High panel than in the Standard panel. That is the interaction you just read from the cell means.
+When the effect of one factor changes depending on the level of the other factor, the two factors have an **interaction**. Two separate OFAT tests starting from Warm + Standard would report a modest `+2` for Hot and `+2` for Salt, walking right past the winning Hot + Salt recipe at `85`.
 
 === step === quiz
-## Quick check: reading an interaction from cell means
+## Quick Check: Predict What OFAT Would Report
 
-The bakery's four cell means: Standard/Original 5.73 cm, Standard/New 6.25 cm, High/Original 5.99 cm, High/New 7.35 cm. The New recipe added 0.52 cm of spread at Standard but 1.36 cm at High. What does that difference in gaps show?
+Look at the cell means from the surprise example: Warm + Standard = `69`, Warm + Salt = `71`, Hot + Standard = `71`, Hot + Salt = `85`.
 
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- New recipe always spreads more regardless of temperature, so the exact size of the gap at each temperature does not matter. ::no
-- Recipe's effect on spread depends on temperature: a small bump at Standard and a much bigger one at High. That dependence is what statisticians call an interaction. ::ok Right. If recipe and temperature did not interact, New would have added roughly the same bump at both temperatures. Here it adds 0.52 cm at Standard and 1.36 cm at High, so the size of the recipe effect depends on the oven temperature.
-- Temperature has no effect on spread, since Original's spread barely moves between temperatures. ::no The two gaps show an interaction: the bump from the New recipe is not one fixed number, because it depends on the oven temperature. Temperature also has an effect, which you can see in the Original trays alone: 5.73 cm at Standard against 5.99 cm at High.
-
-=== step === concept
-## What makes a factor hard to change, and why that forces a split-plot
-
-The bakery assigned temperature and recipe to these 16 trays in two different ways, and each way has a name.
-
-The bakery sets temperature once per oven run. It ran the oven 8 times total, 4 runs at Standard and 4 at High, and every tray baked in a run shares the temperature of that run. Statisticians call an oven run the whole plot: the bigger experimental unit that gets one level of the hard-to-change factor.
-
-The bakery sets recipe once per tray. Inside a single oven run, one tray gets the Original dough and the other gets the New dough. A tray is the subplot, the smaller unit nested inside the whole plot, where the easy-to-change factor gets assigned.
-
-Here are all 16 trays, grouped by the oven run that produced them.
-
-```r
-# Look at the 16 trays grouped by the oven run that produced them
-trays[order(trays$Run), ]
-#>    Run     Temp   Recipe spread
-#> 1    1 Standard Original   5.88
-#> 2    1 Standard      New   6.18
-#> 3    2 Standard Original   5.60
-#> 4    2 Standard      New   6.04
-#> 5    3 Standard Original   5.02
-#> 6    3 Standard      New   5.80
-#> 7    4 Standard Original   6.43
-#> 8    4 Standard      New   6.99
-#> 9    5     High Original   6.83
-#> 10   5     High      New   8.14
-#> 11   6     High Original   5.75
-#> 12   6     High      New   7.21
-#> 13   7     High Original   6.17
-#> 14   7     High      New   6.89
-#> 15   8     High Original   5.22
-#> 16   8     High      New   7.15
-```
-
-Every pair of rows sharing a Run number also shares a Temp value. That's whole-plot structure sitting right in the data: temperature only ever changes between runs, never within one.
-
-This split matters because it creates two separate sources of random noise. Run-to-run noise, called whole-plot error, comes from everything that varies from one oven run to the next: a slightly different oven calibration, a slightly different ambient humidity, the exact way the oven behaved during its 20 minutes of restabilizing. Tray-to-tray noise within the same run, called subplot error, comes from smaller things, like exact dough placement or a slightly uneven spot on the same rack.
-
-In this bakery's data, whole-plot error has a standard deviation of 0.5 cm and subplot error has a standard deviation of 0.25 cm, half as much. That's typical, because more can go wrong from one oven run to the next than between two trays baked side by side in the same run.
-
-So this split-plot design produces two different error terms, and a correct analysis has to test each factor against the right one.
-
-=== step === concept
-## The trap: the same data, two analyses, two different answers for temperature
-
-First fit the naive analysis. It is a plain factorial ANOVA of temperature, recipe and their interaction, and it ignores the whole-plot and subplot structure. Then fit the correct analysis, where `Error(Run)` tells `aov()` to separate the whole-plot error from the subplot error that is left over.
-
-```r
-# Fit the same 16 trays two ways: a plain factorial, then the correct split-plot
-naive_fit <- aov(spread ~ Temp * Recipe, data = trays)
-summary(naive_fit)
-#>             Df Sum Sq Mean Sq F value  Pr(>F)   
-#> Temp         1  1.836   1.836   5.352 0.03922 * 
-#> Recipe       1  3.516   3.516  10.249 0.00761 **
-#> Temp:Recipe  1  0.697   0.697   2.033 0.17945   
-#> Residuals   12  4.116   0.343                   
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-
-correct_fit <- aov(spread ~ Temp * Recipe + Error(Run), data = trays)
-summary(correct_fit)
-#> 
-#> Error: Run
-#>           Df Sum Sq Mean Sq F value Pr(>F)
-#> Temp       1  1.836  1.8360   2.993  0.134
-#> Residuals  6  3.681  0.6135               
-#> 
-#> Error: Within
-#>             Df Sum Sq Mean Sq F value   Pr(>F)    
-#> Recipe       1  3.516   3.516  48.441 0.000437 ***
-#> Temp:Recipe  1  0.697   0.697   9.607 0.021130 *  
-#> Residuals    6  0.435   0.073                     
-#> ---
-#> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-```
-
-Read the naive analysis first. Temp comes back with F = 5.35 and p = 0.039, comfortably under the usual 0.05 cutoff. By this analysis, temperature's effect on spread looks statistically significant.
-
-Now look inside the `Error: Run` block of the correct analysis. Temp gets F = 2.99 and p = 0.134. The same data, analysed correctly, says temperature is not significant.
-
-Only the denominator changed. The naive analysis divides temperature's effect by one pooled error term built from all 12 leftover degrees of freedom, mean square 0.343. The correct analysis divides the same effect by the whole-plot error alone, mean square 0.6135 on 6 degrees of freedom, nearly twice as large. The bakery tested temperature on only 8 oven runs, 4 per level, not on 16 trays, and the correct error term reflects that smaller effective sample size.
-
-The mistake runs the other way for recipe and its interaction with temperature. The correct analysis tests both against the subplot error, mean square 0.073 on 6 degrees of freedom, far smaller than the naive analysis's pooled 0.343. The naive analysis gives the interaction F = 2.03, p = 0.179, not significant, while the correct analysis gives it F = 9.61, p = 0.021, significant. So the same pooled error term was too small for temperature and too big for the interaction.
-
-That is one dataset. To check that it is not just an unlucky draw, simulate the same 16-tray design 1000 times with the temperature, recipe and interaction effects all set to zero. Any analysis that rejects the null hypothesis in this simulation is wrong.
-
-```r
-# Simulate the same design 1000 times under a true null, and compare the two analyses
-set.seed(2026)
-n_reps <- 1000
-naive_reject <- logical(n_reps)
-correct_reject <- logical(n_reps)
-
-for (trial in 1:n_reps) {
-  sim_spread <- numeric(16)
-  k2 <- 0
-  for (run in 1:8) {
-    whole_plot_noise <- rnorm(1, mean = 0, sd = 0.5)
-    subplot_noise <- rnorm(2, mean = 0, sd = 0.25)
-    for (tray in 1:2) {
-      k2 <- k2 + 1
-      sim_spread[k2] <- base_spread + whole_plot_noise + subplot_noise[tray]   # no true effect at all
-    }
-  }
-  sim_trays <- trays
-  sim_trays$spread <- sim_spread
-
-  naive_p <- summary(aov(spread ~ Temp * Recipe, data = sim_trays))[[1]][["Pr(>F)"]][1]
-  correct_p <- summary(aov(spread ~ Temp * Recipe + Error(Run), data = sim_trays))[["Error: Run"]][[1]][["Pr(>F)"]][1]
-
-  naive_reject[trial] <- naive_p < 0.05
-  correct_reject[trial] <- correct_p < 0.05
-}
-
-round(100 * c(naive = mean(naive_reject), correct = mean(correct_reject)), 1)
-#>   naive correct 
-#>    13.4     5.5 
-```
-
-Across the 1000 simulated experiments with no true effect, the naive analysis called temperature significant 13.4% of the time. It should have done that about 5% of the time, the usual false-positive rate for a 0.05 cutoff. The correct split-plot analysis called temperature significant only 5.5% of the time, right where it should be.
-
-A naive factorial ANOVA on a split-plot design is not just unlucky on one p-value. It errs in a predictable direction, every time, because it tests the hard-to-change factor against the wrong error term.
-
-=== step === widget
-## The intraclass correlation sets how much the two error terms disagree
-
-One number sets how far apart the naive and the correct analysis land: the share of the total noise that sits between oven runs rather than between trays within the same run. Statisticians call that share the intraclass correlation.
-
-For this bakery, whole-plot variance is 0.5 squared, 0.25, and subplot variance is 0.25 squared, 0.0625. The intraclass correlation is the whole-plot share of the total: 0.25 divided by (0.25 + 0.0625), which is 0.8. Eighty percent of the total noise in a tray's spread comes from the oven run it was baked in, not from the tray itself.
-
-The widget below runs the same comparison with the intraclass correlation on a dial, so you can watch four different standard errors for one effect pull apart as the dial rises from 0. In the widget, a "cluster" is an oven run and an "observation" is a tray, the same whole-plot and subplot pairing as in the bakery's design.
-
-::widget cluster-icc-sim {"k": 8, "m": 2, "tau": 0.9, "iccMax": 0.8, "levels": 11, "start": 0, "sims": 3000, "seed": 412}
-
-At an intraclass correlation of 0 there is nothing to correct for, so every standard error agrees. Drag the dial up toward 0.8, the bakery's value, and the ordinary and robust standard errors stay flat and wrong while the cluster-aware ones climb to match the truth. The further you move the dial, the more a naive analysis understates the uncertainty in the effect of the hard-to-change factor.
-
-=== step === quiz
-## Quiz: which error term is right
-
-Suppose a different bakery runs the same oven-run and tray design, 8 runs of 2 trays each, and gets a promising naive p-value for temperature. Which analysis gives the effect of temperature the right standard error?
-
-::quiz {"correct": 2, "gate": true, "difficulty": "advanced"}
-- A plain aov(spread ~ Temp * Recipe, data = trays), since it fits every row of the data and nothing is left out. ::no
-- aov(spread ~ Temp * Recipe + Error(Run), data = trays), so temperature's effect is tested against the whole-plot error instead of one error term pooled across every row. ::ok Right. Temperature changed only between oven runs, so you have to judge its effect against how much oven runs vary from each other, not against how much trays vary within the same run.
-- It does not matter which call you use, since both give the same p-value for temperature here. ::no On the 16 cookie trays, the pooled analysis gave temperature p = 0.039 and the split-plot analysis gave p = 0.134, so the two calls do not agree, and they are not supposed to. The pooled analysis tests temperature against an error term built mostly out of tray-to-tray noise, instead of the bigger run-to-run noise that temperature varied with.
+::predict {"correct":3, "gate":true, "code":"salt_at_warm <- 71 - 69; hot_at_std <- 71 - 69; salt_at_hot <- 85 - 71", "ok":"Spot on. An OFAT test anchored at Warm + Standard only sees +2 for Hot and +2 for Salt, missing the +14 Salt jump at Hot (an interaction of 12 points).", "no":"OFAT never tests the Hot + Salt corner. It can only read the two lifts starting from Warm + Standard, which are both 2 points."}
+- OFAT reports +14 for Salt because it checks Hot + Salt automatically.
+- OFAT detects the 12-point interaction using the Warm + Standard baseline.
+- OFAT reports only +2 for Hot and +2 for Salt, missing the jump to 85 in the Hot + Salt corner.
+::hint Remember which cell stayed empty on the left side of our OFAT vs factorial diagram.
+::hint Compare 71 minus 69 against 85 minus 71: OFAT sees only the first pair of differences.
 
 === step === tryit
-## Your turn: write the split-plot formula
+## Try It: Measure an Interaction in R
 
-The 16-row `trays` data frame, spread column included, is still in memory. Fill in the blank so this call analyses the trays as a split-plot design rather than a plain factorial.
+A fresh 8-swatch test is loaded in `swatch_test`. Complete the two `____` blanks to compute Salt's lift inside Hot (`salt_at_hot`), keeping the `mean(swatch_test$score[...])` pattern shown for `salt_at_warm`, and then set `interaction` to subtract `salt_at_warm` from `salt_at_hot`.
 
 ```r
-# Analyse the 16 trays with the correct split-plot structure
-summary(aov(spread ~ Temp * Recipe + ____, data = trays))
+# Compute Salt's lift at Warm and at Hot, then their difference
+swatch_test <- data.frame(
+  temp = factor(rep(c("Warm", "Hot"), each = 4), levels = c("Warm", "Hot")),
+  soak = factor(rep(c("Standard", "Salt"), times = 4), levels = c("Standard", "Salt")),
+  score = c(66, 70, 68, 72, 72, 82, 74, 84)
+)
+salt_at_warm <- mean(swatch_test$score[swatch_test$temp == "Warm" & swatch_test$soak == "Salt"]) -
+  mean(swatch_test$score[swatch_test$temp == "Warm" & swatch_test$soak == "Standard"])
+salt_at_hot <- ____
+interaction <- ____
+c(salt_at_warm = salt_at_warm, salt_at_hot = salt_at_hot, interaction = interaction)
 ```
 
-Press Check when you have it.
-
-::check {"regex": "Error\\s*[(]\\s*Run\\s*[)]", "gate": true, "difficulty": "intermediate", "ok": "Right. Error(Run) tells aov() that Run is the whole-plot unit. So aov() tests Temp against run-to-run variation, and tests Recipe and the interaction against the smaller tray-to-tray variation within a run.", "no": "Add Error(Run) after Temp * Recipe. The bakery assigned temperature to whole runs, so Run is the whole-plot unit and needs an error term separate from the trays."}
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(salt_at_warm|salt_at_hot|interaction)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:interaction[ \\t]*(?:<-|=)(?![=])[^#;]*\\bsalt_at_hot\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*salt_at_hot[ \\t]*(?:<-|=)(?![=])|interaction[ \\t]*(?:<-|=)(?![=])[^#;]*\\bsalt_at_warm\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*salt_at_warm[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*salt_at_hot[ \\t]*(?:<-|=)\\s*(?:[(]\\s*(?:[(]\\s*(?:base::)?mean\\s*[(]\\s*swatch_test\\$score\\s*\\x5B\\s*(?:swatch_test\\$temp\\s*==\\s*(?:\"Hot\"|\\x27Hot\\x27)\\s*&\\s*swatch_test\\$soak\\s*==\\s*(?:\"Salt\"|\\x27Salt\\x27)|swatch_test\\$soak\\s*==\\s*(?:\"Salt\"|\\x27Salt\\x27)\\s*&\\s*swatch_test\\$temp\\s*==\\s*(?:\"Hot\"|\\x27Hot\\x27))\\s*\\x5D(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T))?\\s*[)]\\s*[)]|(?:base::)?mean\\s*[(]\\s*swatch_test\\$score\\s*\\x5B\\s*(?:swatch_test\\$temp\\s*==\\s*(?:\"Hot\"|\\x27Hot\\x27)\\s*&\\s*swatch_test\\$soak\\s*==\\s*(?:\"Salt\"|\\x27Salt\\x27)|swatch_test\\$soak\\s*==\\s*(?:\"Salt\"|\\x27Salt\\x27)\\s*&\\s*swatch_test\\$temp\\s*==\\s*(?:\"Hot\"|\\x27Hot\\x27))\\s*\\x5D(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T))?\\s*[)])\\s*-\\s*(?:[(]\\s*(?:base::)?mean\\s*[(]\\s*swatch_test\\$score\\s*\\x5B\\s*(?:swatch_test\\$temp\\s*==\\s*(?:\"Hot\"|\\x27Hot\\x27)\\s*&\\s*swatch_test\\$soak\\s*==\\s*(?:\"Standard\"|\\x27Standard\\x27)|swatch_test\\$soak\\s*==\\s*(?:\"Standard\"|\\x27Standard\\x27)\\s*&\\s*swatch_test\\$temp\\s*==\\s*(?:\"Hot\"|\\x27Hot\\x27))\\s*\\x5D(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T))?\\s*[)]\\s*[)]|(?:base::)?mean\\s*[(]\\s*swatch_test\\$score\\s*\\x5B\\s*(?:swatch_test\\$temp\\s*==\\s*(?:\"Hot\"|\\x27Hot\\x27)\\s*&\\s*swatch_test\\$soak\\s*==\\s*(?:\"Standard\"|\\x27Standard\\x27)|swatch_test\\$soak\\s*==\\s*(?:\"Standard\"|\\x27Standard\\x27)\\s*&\\s*swatch_test\\$temp\\s*==\\s*(?:\"Hot\"|\\x27Hot\\x27))\\s*\\x5D(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T))?\\s*[)])\\s*[)]|(?:[(]\\s*(?:base::)?mean\\s*[(]\\s*swatch_test\\$score\\s*\\x5B\\s*(?:swatch_test\\$temp\\s*==\\s*(?:\"Hot\"|\\x27Hot\\x27)\\s*&\\s*swatch_test\\$soak\\s*==\\s*(?:\"Salt\"|\\x27Salt\\x27)|swatch_test\\$soak\\s*==\\s*(?:\"Salt\"|\\x27Salt\\x27)\\s*&\\s*swatch_test\\$temp\\s*==\\s*(?:\"Hot\"|\\x27Hot\\x27))\\s*\\x5D(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T))?\\s*[)]\\s*[)]|(?:base::)?mean\\s*[(]\\s*swatch_test\\$score\\s*\\x5B\\s*(?:swatch_test\\$temp\\s*==\\s*(?:\"Hot\"|\\x27Hot\\x27)\\s*&\\s*swatch_test\\$soak\\s*==\\s*(?:\"Salt\"|\\x27Salt\\x27)|swatch_test\\$soak\\s*==\\s*(?:\"Salt\"|\\x27Salt\\x27)\\s*&\\s*swatch_test\\$temp\\s*==\\s*(?:\"Hot\"|\\x27Hot\\x27))\\s*\\x5D(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T))?\\s*[)])\\s*-\\s*(?:[(]\\s*(?:base::)?mean\\s*[(]\\s*swatch_test\\$score\\s*\\x5B\\s*(?:swatch_test\\$temp\\s*==\\s*(?:\"Hot\"|\\x27Hot\\x27)\\s*&\\s*swatch_test\\$soak\\s*==\\s*(?:\"Standard\"|\\x27Standard\\x27)|swatch_test\\$soak\\s*==\\s*(?:\"Standard\"|\\x27Standard\\x27)\\s*&\\s*swatch_test\\$temp\\s*==\\s*(?:\"Hot\"|\\x27Hot\\x27))\\s*\\x5D(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T))?\\s*[)]\\s*[)]|(?:base::)?mean\\s*[(]\\s*swatch_test\\$score\\s*\\x5B\\s*(?:swatch_test\\$temp\\s*==\\s*(?:\"Hot\"|\\x27Hot\\x27)\\s*&\\s*swatch_test\\$soak\\s*==\\s*(?:\"Standard\"|\\x27Standard\\x27)|swatch_test\\$soak\\s*==\\s*(?:\"Standard\"|\\x27Standard\\x27)\\s*&\\s*swatch_test\\$temp\\s*==\\s*(?:\"Hot\"|\\x27Hot\\x27))\\s*\\x5D(?:\\s*,\\s*na\\.rm\\s*=\\s*(?:TRUE|T))?\\s*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*interaction[ \\t]*(?:<-|=)\\s*(?:[(]\\s*salt_at_hot\\s*-\\s*salt_at_warm\\s*[)]|salt_at_hot\\s*-\\s*salt_at_warm)[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Nice work. Salt adds 4 points at Warm and 10 points at Hot, so the interaction gap is 6 points.", "no":"Copy the exact pattern from salt_at_warm, changing Warm to Hot to get salt_at_hot. Then set interaction to salt_at_hot minus salt_at_warm."}
+::hint For salt_at_hot, subtract the mean Standard score at Hot from the mean Salt score at Hot.
+::hint For interaction, compute salt_at_hot - salt_at_warm using the variable names already set up.
 ::solution
 ```r
-# Analyse the 16 trays with the correct split-plot structure
-summary(aov(spread ~ Temp * Recipe + Error(Run), data = trays))
-#> 
-#> Error: Run
-#>           Df Sum Sq Mean Sq F value Pr(>F)
-#> Temp       1  1.836  1.8360   2.993  0.134
-#> Residuals  6  3.681  0.6135               
-#> 
-#> Error: Within
-#>             Df Sum Sq Mean Sq F value   Pr(>F)    
-#> Recipe       1  3.516   3.516  48.441 0.000437 ***
-#> Temp:Recipe  1  0.697   0.697   9.607 0.021130 *  
-#> Residuals    6  0.435   0.073                     
+# Compute Salt's lift at Warm and at Hot, then their difference
+swatch_test <- data.frame(
+  temp = factor(rep(c("Warm", "Hot"), each = 4), levels = c("Warm", "Hot")),
+  soak = factor(rep(c("Standard", "Salt"), times = 4), levels = c("Standard", "Salt")),
+  score = c(66, 70, 68, 72, 72, 82, 74, 84)
+)
+salt_at_warm <- mean(swatch_test$score[swatch_test$temp == "Warm" & swatch_test$soak == "Salt"]) -
+  mean(swatch_test$score[swatch_test$temp == "Warm" & swatch_test$soak == "Standard"])
+salt_at_hot <- mean(swatch_test$score[swatch_test$temp == "Hot" & swatch_test$soak == "Salt"]) -
+  mean(swatch_test$score[swatch_test$temp == "Hot" & swatch_test$soak == "Standard"])
+interaction <- salt_at_hot - salt_at_warm
+c(salt_at_warm = salt_at_warm, salt_at_hot = salt_at_hot, interaction = interaction)
+```
+
+=== step === concept
+## How the Dye-House Actually Runs 24 Swatches
+
+Now bring in the real-world snag from Slide 1. In a textbook, you change temperature independently for every single swatch.
+
+In a dye-house, heating a 500-gallon vat takes an hour. So the team runs 6 vat batches (`W1`, `W2`, `W3` set to Warm; `H1`, `H2`, `H3` set to Hot) and dips 4 swatches into each vat: 2 Standard and 2 Salt.
+
+<img src="www/lesson-diagrams/Factorial-Designs-and-the-Split-Plot-Trap/split-plot-structure.svg" alt="Dye-house split-plot layout with 6 vat batches (3 Warm vats W1 to W3 and 3 Hot vats H1 to H3), each containing 2 Standard and 2 Salt swatches, with full-width summary bars for whole-plot factor temp across all 6 vats and subplot factor soak inside every vat" class="lesson-diagram">
+
+That structure has a name: a **split-plot design** (borrowed from farming, where big fields got one irrigation setting and smaller strips inside got different seeds).
+
+- **Whole-plot factor** (`temp`): hard to change, applied once to an entire vat batch.
+- **Subplot factor** (`soak`): easy to change, assigned separately to swatches inside each vat.
+
+=== step === concept
+## Two Different Kinds of Noise
+
+Every vat run carries its own quirks: slight shifts in water minerals, dye mixing, or room temperature. Those batch quirks move all 4 swatches in the same vat up or down together (**batch noise**). Individual cloth variation inside a vat adds much smaller **swatch noise**.
+
+Toggle between `point` and `boxplot` below to inspect all 24 swatches from a study where neither temperature nor pre-soak has any true effect (standard deviation `6` across vats, `2` inside a vat): compare the tight vertical spread inside each vat against the big jumps between vat centers.
+
+::widget chart-plotter {"data":[{"x":"W1","y":79.5},{"x":"W1","y":78.1},{"x":"W1","y":75.9},{"x":"W1","y":81.3},{"x":"W2","y":70.7},{"x":"W2","y":70.4},{"x":"W2","y":70.4},{"x":"W2","y":67.3},{"x":"W3","y":88.4},{"x":"W3","y":85.1},{"x":"W3","y":84.9},{"x":"W3","y":87.4},{"x":"H1","y":63.0},{"x":"H1","y":63.9},{"x":"H1","y":62.1},{"x":"H1","y":62.5},{"x":"H2","y":67.0},{"x":"H2","y":68.5},{"x":"H2","y":69.8},{"x":"H2","y":66.2},{"x":"H3","y":76.4},{"x":"H3","y":79.7},{"x":"H3","y":77.0},{"x":"H3","y":79.9}],"geoms":["point","boxplot"],"x":"batch","y":"score","code":{"point":"ggplot(df, aes(factor(batch, levels = c(\"W1\", \"W2\", \"W3\", \"H1\", \"H2\", \"H3\")), score)) +\n  geom_point(size = 2.5) +\n  labs(x = \"batch\")","boxplot":"ggplot(df, aes(factor(batch, levels = c(\"W1\", \"W2\", \"W3\", \"H1\", \"H2\", \"H3\")), score)) +\n  geom_boxplot() +\n  labs(x = \"batch\")"}}
+
+Look how tightly the 4 swatches cluster inside each vat (a spread of `1.8` to `5.4` points), while vat averages leap from `62.9` (`H1`) to `86.4` (`W3`). That `23.5`-point gap between rounded vat means (`23.6` exact) is driven almost entirely by batch noise.
+
+=== step === quiz
+## Quick Check: Name the Split-Plot Roles
+
+Fill in the three blanks describing the dye-house layout you just inspected.
+
+::fill-blank {"gate":true, "prompt":"Vat temperature is the ___ factor, fabric pre-soak is the ___ factor, and vat-to-vat quirks add ___ noise shared by all four swatches in a vat.", "blanks":["whole-plot","subplot","batch"], "bank":["whole-plot","subplot","batch","additive","constant"], "ok":"Exactly right. Whole-plot settings change once per batch, subplot settings vary inside each batch, and batch noise shifts every swatch in that vat together.", "no":"Think about what moves together: vat temperature applies to the whole vat, pre-soak applies to smaller swatches inside it, and shared vat quirks create batch noise."}
+::hint The hard-to-change setting applied to an entire vat shares its name with the larger unit.
+::hint The third blank names the noise that shifts W3 up to 86.4 and H1 down to 62.9.
+
+=== step === concept
+## Naive `aov()` Pretends You Ran 24 Independent Vats
+
+Here is the exact 24-swatch null dataset from the chart above, where true temperature and pre-soak effects are both zero. Let us see what happens if we ignore `batch` and run standard `aov(score ~ temp * soak)`:
+
+```r
+# Fit a naive two-way ANOVA ignoring vat batches (true effects are 0)
+batch <- factor(rep(c("W1", "W2", "W3", "H1", "H2", "H3"), each = 4),
+                levels = c("W1", "W2", "W3", "H1", "H2", "H3"))
+temp  <- factor(rep(c("Warm", "Hot"), each = 12), levels = c("Warm", "Hot"))
+soak  <- factor(rep(c("Standard", "Salt"), times = 12), levels = c("Standard", "Salt"))
+score <- c(79.5, 78.1, 75.9, 81.3, 70.7, 70.4, 70.4, 67.3,
+           88.4, 85.1, 84.9, 87.4, 63.0, 63.9, 62.1, 62.5,
+           67.0, 68.5, 69.8, 66.2, 76.4, 79.7, 77.0, 79.9)
+dyehouse <- data.frame(batch = batch, temp = temp, soak = soak, score = score)
+round(tapply(dyehouse$score, dyehouse$batch, mean), 1)
+#>   W1   W2   W3   H1   H2   H3
+#> 78.7 69.7 86.4 62.9 67.9 78.2
+summary(aov(score ~ temp * soak, data = dyehouse))
+#>             Df Sum Sq Mean Sq F value Pr(>F)
+#> temp         1  445.5   445.5   8.075 0.0101 *
+#> soak         1    1.1     1.1   0.020 0.8878
+#> temp:soak    1    1.3     1.3   0.024 0.8792
+#> Residuals   20 1103.3    55.2
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
+
+Look at that `temp` row: Warm averages `78.3` versus Hot at `69.7` (an `8.6`-point gap, echoing the "nearly 9 colorfastness points" from Slide 1), so naive `aov()` reports `F = 8.075` and `Pr(>F) = 0.0101`, screaming that temperature made a huge difference even though it was generated with zero true effect.
+
+Notice the giveaway in `Residuals`: `Df` says `20` (`24` swatches minus `4` cells), treating all 4 swatches inside `W3` as 4 independent proofs that Warm works.
+
+=== step === concept
+## Why the F-Test Yardstick Breaks
+
+An F-test divides a factor's `Mean Sq` (signal) by a residual `Mean Sq` (the noise yardstick). Ignoring `batch` dumps both huge vat-to-vat swings and tiny swatch-to-swatch wiggles into one pooled `Residuals` row (`Mean Sq = 55.2`).
+
+<img src="www/lesson-diagrams/Factorial-Designs-and-the-Split-Plot-Trap/pooled-yardstick-mismatch.webp" alt="Two round riveted dye vats on uneven stands, amber low and steaming emerald high, each holding four nearly level swatches, with a plain tan measuring bar too short between dashed rod lines" data-caption="One pooled yardstick sits in the middle: too short for big vat-to-vat shifts, yet too wide for tiny within-vat swatch differences." class="lesson-intuition-img">
+
+When we split the two error levels in a few slides, this dataset yields `263.6` for vat-to-vat noise and `3.07` for within-vat swatch noise, which naive `aov()` pools awkwardly to `55.2` in the middle (nearly `5x` too small for `temp`, yet about `18x` too large for `soak` and `temp:soak`).
+
+Comparing `Salt - Standard` inside each vat cancels out that vat's shared batch shift before averaging or comparing Warm versus Hot lifts, which is why both `soak` and `temp:soak` are judged against tiny within-vat swatch noise.
+
+| Term | What it actually compares | True noise yardstick | What naive `Residuals` does |
+|---|---|---|---|
+| `temp` | 3 Warm vats vs 3 Hot vats | Big vat-to-vat noise | Too small (false alarms jump) |
+| `soak` | Standard vs Salt inside each vat | Tiny swatch-to-swatch noise | Too large (real effects get buried) |
+| `temp:soak` | Does Salt lift differ inside Warm vs Hot vats? | Tiny swatch-to-swatch noise | Too large (real effects get buried) |
+
+That mismatch is the **split-plot trap**: one pooled error yardstick is simultaneously too small for the whole-plot factor (`temp`) and too large for the subplot factor (`soak`) and interaction (`temp:soak`).
+
+=== step === quiz
+## Quick Check: Diagnose the Split-Plot Trap
+
+Select every statement that accurately explains why naive `aov()` breaks on the dye-house data.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. Naive ANOVA counts 4 correlated swatches inside each vat as 4 independent temperature checks, and measures temperature swings against a pooled yardstick pulled down by small within-vat swatch noise.", "no":"Look back at the comparison table. Temperature needs vat-to-vat noise as its yardstick, while pre-soak happens inside each vat where batch shifts cancel out."}
+- It treats 4 swatches from the same vat as 4 independent temperature checks.
+- Adding 20 more swatches inside the same 6 vats fixes the temperature test.
+- It judges vat-to-vat temperature swings against a pooled yardstick dragged down by quiet within-vat noise.
+- It always inflates the false-positive rate on the easy-to-change pre-soak too.
+::hint Ask yourself how many independent temperature changes the team actually ran: 24 or 6?
+::hint Putting batch noise into the pooled residual makes the yardstick smaller than vat noise, yet larger than pure swatch noise.
+
+=== step === concept
+## Simulate 500 Null Dye-House Runs
+
+One dataset (`p = 0.0101`) could just be an unlucky draw. Let us repeat the exact same null dye-house experiment 500 times in base R, where true effects are all zero (`temp = 0`, `soak = 0`), batch noise has `sd = 6`, and swatch noise has `sd = 2`.
+
+We define `batch` now to reuse the same setup when we fix the model shortly. Inside the loop, `summary(fit)[[1]][["Pr(>F)"]][1:3]` unwraps the single ANOVA table to grab its 3 `Pr(>F)` p-values, and `colMeans(p_naive < 0.05)` treats `TRUE`/`FALSE` as `1`/`0` to compute the false-positive share in each column.
+
+```r
+# Measure naive aov() false-positive rates across 500 null experiments
+set.seed(2026)
+batch <- factor(rep(c("W1", "W2", "W3", "H1", "H2", "H3"), each = 4))
+temp  <- factor(rep(c("Warm", "Hot"), each = 12))
+soak  <- factor(rep(c("Standard", "Salt"), times = 12))
+n_sim <- 500
+p_naive <- matrix(NA, nrow = n_sim, ncol = 3)
+colnames(p_naive) <- c("temp", "soak", "interaction")
+for (i in 1:n_sim) {
+  vat_shift <- rep(rnorm(6, 0, 6), each = 4)
+  sim_score <- 72 + vat_shift + rnorm(24, 0, 2)
+  fit <- aov(sim_score ~ temp * soak)
+  p_naive[i, ] <- summary(fit)[[1]][["Pr(>F)"]][1:3]
+}
+round(colMeans(p_naive < 0.05), 3)
+#>        temp        soak interaction
+#>       0.368       0.000       0.000
+```
+
+An honest test at the 5% cutoff should hit a false positive around `0.05` (1 time in 20). Instead, naive `aov()` fires a false alarm on `temp` in `0.368` of runs: **36.8%**, over seven times too often.
+
+Meanwhile, `soak` and `interaction` drop all the way to `0.000` (zero out of 500 runs). That is not good news: big vat noise polluted the pooled yardstick, crushing their sensitivity.
+
+=== step === quiz
+## Quick Check: Why Did `soak` Drop to `0.000`?
+
+In the 500-run null simulation, naive `aov()` gave a `0.368` false-positive rate for `temp`, but `0.000` for `soak` and `interaction`. Why did `soak` drop below `0.05`?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Because vat-to-vat variance sits inside the pooled Residuals row, the error yardstick becomes far bigger than true within-vat swatch noise, making soak and interaction overly conservative.", "no":"Remember how big vat noise is compared with swatch noise. When both get pooled into Residuals, soak gets divided by a much larger number than its true within-vat noise."}
+- Because `soak` never has random noise inside a vat.
+- Because huge vat noise leaked into the pooled residual yardstick, making it way too big for within-vat comparisons.
+- Because `aov()` skips testing `soak` whenever `temp` already has a small p-value.
+::hint Compare the pure swatch noise (`sd = 2`, variance `4`) to the pooled `Mean Sq` we saw earlier (`55.2`).
+::hint Dividing a tiny within-vat difference by a bloated yardstick makes its F value artificially small.
+
+=== step === concept
+## The One-Line Fix: `+ Error(batch)`
+
+To fix the yardsticks, tell `aov()` which column defines the whole-plot batches by adding `+ Error(batch)`. Make sure `batch` is a factor or character label (never a raw numeric ID `1` to `6`, otherwise R treats `batch` as a numeric slope instead of separate vats).
+
+```r
+# Fit the split-plot ANOVA with separate batch and within-vat error strata
+batch <- factor(rep(c("W1", "W2", "W3", "H1", "H2", "H3"), each = 4),
+                levels = c("W1", "W2", "W3", "H1", "H2", "H3"))
+temp  <- factor(rep(c("Warm", "Hot"), each = 12), levels = c("Warm", "Hot"))
+soak  <- factor(rep(c("Standard", "Salt"), times = 12), levels = c("Standard", "Salt"))
+score <- c(79.5, 78.1, 75.9, 81.3, 70.7, 70.4, 70.4, 67.3,
+           88.4, 85.1, 84.9, 87.4, 63.0, 63.9, 62.1, 62.5,
+           67.0, 68.5, 69.8, 66.2, 76.4, 79.7, 77.0, 79.9)
+dyehouse <- data.frame(batch = batch, temp = temp, soak = soak, score = score)
+fit_sp <- aov(score ~ temp * soak + Error(batch), data = dyehouse)
+summary(fit_sp)
+#>
+#> Error: batch
+#>           Df Sum Sq Mean Sq F value Pr(>F)
+#> temp       1  445.5   445.5    1.69  0.263
+#> Residuals  4 1054.2   263.6
+#>
+#> Error: Within
+#>           Df Sum Sq Mean Sq F value Pr(>F)
+#> soak       1   1.13   1.127   0.367  0.553
+#> temp:soak  1   1.31   1.307   0.426  0.523
+#> Residuals 16  49.12   3.070
+```
+
+Look how the exact same data splits cleanly into two **error strata**:
+
+- `Error: batch` tests `temp` against vat-to-vat noise (`Mean Sq = 263.6`). The fake alarm vanishes: `F` drops from `8.075` to `1.69`, and `p` rises from `0.0101` to `0.263`.
+- `Error: Within` tests `soak` (`p = 0.553`) and `temp:soak` (`p = 0.523`) against true within-vat swatch noise (`Mean Sq = 3.070`).
+
+=== step === concept
+## Read the Two Strata Side by Side
+
+Check the `Sum Sq` numbers to see what `Error(batch)` unscrambled. Naive `Residuals` (`Sum Sq = 1103.3`, `Df = 20`) was literally the sum of two completely different piles:
+
+`1054.2` (`4 df`, huge vat noise) `+ 49.12` (`16 df`, tiny swatch noise) `= 1103.32` (`20 df`).
+
+| Stratum | Terms tested | Residual `Df` formula | Dye-house `Df` | Noise `Mean Sq` |
+|---|---|---|---|---|
+| `Error: batch` | `temp` | batches minus whole-plot levels | `6 - 2 = 4` | `263.6` |
+| `Error: Within` | `soak`, `temp:soak` | within-vat df minus subplot terms | `18 - 2 = 16` | `3.07` |
+
+Read that `Error: batch` rule again: with 2 temperature levels (`Warm` and `Hot`), residual degrees of freedom equals `batches - 2`. Extra swatches inside an existing vat only feed `Error: Within`; they add zero `df` to `temp`.
+
+For `Error: Within`, each of the 6 vats has `4 - 1 = 3` within-vat df (`6 vats x (4 - 1) = 18`, or `24` swatches minus `6` vats), and subtracting `1 df` for `soak` and `1 df` for `temp:soak` leaves `16` residual df.
+
+=== step === quiz
+## Quick Check: Count the Whole-Plot Residual df
+
+Suppose the dye-house expands to **10 vats** (5 Warm and 5 Hot), still with 4 swatches inside each vat (40 swatches total).
+
+::slider-guess {"gate":true, "min":2, "max":36, "step":1, "start":20, "answer":8, "tol":0, "label":"Residual df left in Error: batch to test vat temperature", "unit":" df", "ok":"Exact. With 10 batches split across 2 temperature levels, Error: batch has 10 minus 2 = 8 residual df, no matter how many swatches sit inside each vat.", "no":"Ignore the 40 swatches for the whole-plot stratum. Use batches minus whole-plot levels: 10 vats minus 2 temperature levels."}
+::hint Swatches inside a vat only affect Error: Within, not Error: batch.
+::hint Subtract the number of temperature levels (2) from the number of vats (10).
+
+=== step === tryit
+## Try It: Fit the Split-Plot Model Yourself
+
+Replace the `____` blank inside `aov()` so that `fit_sp` tests `temp`, `soak`, and their interaction while placing vat `batch` in its own whole-plot error stratum, then prints `summary(fit_sp)`.
+
+```r
+# Fit the split-plot ANOVA with vat batch as the whole-plot error stratum
+batch <- factor(rep(c("W1", "W2", "W3", "H1", "H2", "H3"), each = 4),
+                levels = c("W1", "W2", "W3", "H1", "H2", "H3"))
+temp  <- factor(rep(c("Warm", "Hot"), each = 12), levels = c("Warm", "Hot"))
+soak  <- factor(rep(c("Standard", "Salt"), times = 12), levels = c("Standard", "Salt"))
+score <- c(79.5, 78.1, 75.9, 81.3, 70.7, 70.4, 70.4, 67.3,
+           88.4, 85.1, 84.9, 87.4, 63.0, 63.9, 62.1, 62.5,
+           67.0, 68.5, 69.8, 66.2, 76.4, 79.7, 77.0, 79.9)
+dyehouse <- data.frame(batch = batch, temp = temp, soak = soak, score = score)
+fit_sp <- aov(____, data = dyehouse)
+summary(fit_sp)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(fit_sp)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_sp[ \\t]*(?:<-|=)\\s*(?:[(]\\s*(?:stats::)?aov\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?score\\s*~\\s*(?:(?:temp\\s*\\*\\s*soak|soak\\s*\\*\\s*temp|(?:temp\\s*\\+\\s*(?:soak\\s*\\+\\s*(?:temp:soak|soak:temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*soak)|soak\\s*\\+\\s*(?:temp\\s*\\+\\s*(?:temp:soak|soak:temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*(?:temp\\s*\\+\\s*soak|soak\\s*\\+\\s*temp)))\\s*\\+\\s*(?:stats::)?Error\\s*[(]\\s*(?:(?:base::)?(?:as\\.)?factor\\s*[(]\\s*batch\\s*[)]|batch)\\s*[)]|(?:stats::)?Error\\s*[(]\\s*(?:(?:base::)?(?:as\\.)?factor\\s*[(]\\s*batch\\s*[)]|batch)\\s*[)]\\s*\\+\\s*(?:temp\\s*\\*\\s*soak|soak\\s*\\*\\s*temp|(?:temp\\s*\\+\\s*(?:soak\\s*\\+\\s*(?:temp:soak|soak:temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*soak)|soak\\s*\\+\\s*(?:temp\\s*\\+\\s*(?:temp:soak|soak:temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*(?:temp\\s*\\+\\s*soak|soak\\s*\\+\\s*temp))))\\s*,\\s*(?:data\\s*=\\s*)?dyehouse|data\\s*=\\s*dyehouse\\s*,\\s*(?:formula\\s*=\\s*)?score\\s*~\\s*(?:(?:temp\\s*\\*\\s*soak|soak\\s*\\*\\s*temp|(?:temp\\s*\\+\\s*(?:soak\\s*\\+\\s*(?:temp:soak|soak:temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*soak)|soak\\s*\\+\\s*(?:temp\\s*\\+\\s*(?:temp:soak|soak:temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*(?:temp\\s*\\+\\s*soak|soak\\s*\\+\\s*temp)))\\s*\\+\\s*(?:stats::)?Error\\s*[(]\\s*(?:(?:base::)?(?:as\\.)?factor\\s*[(]\\s*batch\\s*[)]|batch)\\s*[)]|(?:stats::)?Error\\s*[(]\\s*(?:(?:base::)?(?:as\\.)?factor\\s*[(]\\s*batch\\s*[)]|batch)\\s*[)]\\s*\\+\\s*(?:temp\\s*\\*\\s*soak|soak\\s*\\*\\s*temp|(?:temp\\s*\\+\\s*(?:soak\\s*\\+\\s*(?:temp:soak|soak:temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*soak)|soak\\s*\\+\\s*(?:temp\\s*\\+\\s*(?:temp:soak|soak:temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*(?:temp\\s*\\+\\s*soak|soak\\s*\\+\\s*temp)))))\\s*[)]\\s*[)]|(?:stats::)?aov\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?score\\s*~\\s*(?:(?:temp\\s*\\*\\s*soak|soak\\s*\\*\\s*temp|(?:temp\\s*\\+\\s*(?:soak\\s*\\+\\s*(?:temp:soak|soak:temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*soak)|soak\\s*\\+\\s*(?:temp\\s*\\+\\s*(?:temp:soak|soak:temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*(?:temp\\s*\\+\\s*soak|soak\\s*\\+\\s*temp)))\\s*\\+\\s*(?:stats::)?Error\\s*[(]\\s*(?:(?:base::)?(?:as\\.)?factor\\s*[(]\\s*batch\\s*[)]|batch)\\s*[)]|(?:stats::)?Error\\s*[(]\\s*(?:(?:base::)?(?:as\\.)?factor\\s*[(]\\s*batch\\s*[)]|batch)\\s*[)]\\s*\\+\\s*(?:temp\\s*\\*\\s*soak|soak\\s*\\*\\s*temp|(?:temp\\s*\\+\\s*(?:soak\\s*\\+\\s*(?:temp:soak|soak:temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*soak)|soak\\s*\\+\\s*(?:temp\\s*\\+\\s*(?:temp:soak|soak:temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*(?:temp\\s*\\+\\s*soak|soak\\s*\\+\\s*temp))))\\s*,\\s*(?:data\\s*=\\s*)?dyehouse|data\\s*=\\s*dyehouse\\s*,\\s*(?:formula\\s*=\\s*)?score\\s*~\\s*(?:(?:temp\\s*\\*\\s*soak|soak\\s*\\*\\s*temp|(?:temp\\s*\\+\\s*(?:soak\\s*\\+\\s*(?:temp:soak|soak:temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*soak)|soak\\s*\\+\\s*(?:temp\\s*\\+\\s*(?:temp:soak|soak:temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*(?:temp\\s*\\+\\s*soak|soak\\s*\\+\\s*temp)))\\s*\\+\\s*(?:stats::)?Error\\s*[(]\\s*(?:(?:base::)?(?:as\\.)?factor\\s*[(]\\s*batch\\s*[)]|batch)\\s*[)]|(?:stats::)?Error\\s*[(]\\s*(?:(?:base::)?(?:as\\.)?factor\\s*[(]\\s*batch\\s*[)]|batch)\\s*[)]\\s*\\+\\s*(?:temp\\s*\\*\\s*soak|soak\\s*\\*\\s*temp|(?:temp\\s*\\+\\s*(?:soak\\s*\\+\\s*(?:temp:soak|soak:temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*soak)|soak\\s*\\+\\s*(?:temp\\s*\\+\\s*(?:temp:soak|soak:temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*temp)|(?:temp:soak|soak:temp)\\s*\\+\\s*(?:temp\\s*\\+\\s*soak|soak\\s*\\+\\s*temp)))))\\s*[)])(?:[ \\t]*;(?:[^#\\n]*;)?[ \\t]*|[ \\t]*(?:#[^\\n]*)?\\n(?:[^\\n]*\\n)*(?:[^#\\n]*;)?[ \\t]*)(?:(?:base::)?print\\s*[(]\\s*(?:(?:base::)?summary\\s*[(]\\s*fit_sp\\s*[)]|fit_sp\\s*\\|>\\s*(?:base::)?summary\\s*[(]\\s*[)])\\s*[)]|(?:[A-Za-z.][\\w.]*[ \\t]*(?:<-|=)\\s*)?(?:(?:base::)?summary\\s*[(]\\s*fit_sp\\s*[)]|fit_sp\\s*\\|>\\s*(?:base::)?summary\\s*[(]\\s*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done. You should see two strata in the output: Error: batch with temp at p = 0.263, and Error: Within with soak at p = 0.553 and temp:soak at p = 0.523.", "no":"Include the interaction formula (temp times soak) plus Error(batch) on the right side of score ~, then keep summary(fit_sp)."}
+::hint Start with the standard interaction formula: score ~ temp + soak + temp:soak (or the shorthand using the multiplication sign between temp and soak).
+::hint Add + Error(batch) inside the formula so aov() separates whole-plot noise from within-vat noise.
+::solution
+```r
+# Fit the split-plot ANOVA with vat batch as the whole-plot error stratum
+batch <- factor(rep(c("W1", "W2", "W3", "H1", "H2", "H3"), each = 4),
+                levels = c("W1", "W2", "W3", "H1", "H2", "H3"))
+temp  <- factor(rep(c("Warm", "Hot"), each = 12), levels = c("Warm", "Hot"))
+soak  <- factor(rep(c("Standard", "Salt"), times = 12), levels = c("Standard", "Salt"))
+score <- c(79.5, 78.1, 75.9, 81.3, 70.7, 70.4, 70.4, 67.3,
+           88.4, 85.1, 84.9, 87.4, 63.0, 63.9, 62.1, 62.5,
+           67.0, 68.5, 69.8, 66.2, 76.4, 79.7, 77.0, 79.9)
+dyehouse <- data.frame(batch = batch, temp = temp, soak = soak, score = score)
+fit_sp <- aov(score ~ temp * soak + Error(batch), data = dyehouse)
+summary(fit_sp)
+```
+
+=== step === concept
+## Pull P-Values Out of Both Strata
+
+Before we re-run our 500-run simulation, we need one quick R detail: `summary(fit_sp)` is a list with two slots, one per stratum.
+
+- Slot `[[1]]` holds the `Error: batch` table, where `temp` is row `1`.
+- Slot `[[2]]` holds the `Error: Within` table, where `soak` is row `1` and `temp:soak` is row `2`.
+
+```r
+# Extract the three p-values from a two-stratum aov() summary
+batch <- factor(rep(c("W1", "W2", "W3", "H1", "H2", "H3"), each = 4),
+                levels = c("W1", "W2", "W3", "H1", "H2", "H3"))
+temp  <- factor(rep(c("Warm", "Hot"), each = 12), levels = c("Warm", "Hot"))
+soak  <- factor(rep(c("Standard", "Salt"), times = 12), levels = c("Standard", "Salt"))
+score <- c(79.5, 78.1, 75.9, 81.3, 70.7, 70.4, 70.4, 67.3,
+           88.4, 85.1, 84.9, 87.4, 63.0, 63.9, 62.1, 62.5,
+           67.0, 68.5, 69.8, 66.2, 76.4, 79.7, 77.0, 79.9)
+dyehouse <- data.frame(batch = batch, temp = temp, soak = soak, score = score)
+s_sp <- summary(aov(score ~ temp * soak + Error(batch), data = dyehouse))
+p_temp <- s_sp[[1]][[1]][["Pr(>F)"]][1]
+p_soak <- s_sp[[2]][[1]][["Pr(>F)"]][1]
+p_int  <- s_sp[[2]][[1]][["Pr(>F)"]][2]
+round(c(temp = p_temp, soak = p_soak, interaction = p_int), 4)
+#>        temp        soak interaction
+#>      0.2634      0.5532      0.5234
+```
+
+Those three values (`0.2634`, `0.5532`, `0.5234`) match the rounded `Pr(>F)` columns we read straight from `summary(fit_sp)` (`0.263`, `0.553`, `0.523`). The extra `[[1]]` inside each stratum simply unwraps the single ANOVA table stored inside that slot.
+
+=== step === concept
+## Verify the Fix Over 500 Null Runs
+
+Now run both models side by side on the exact same 500 simulated null dye-house datasets (`temp = 0`, `soak = 0`, `batch_sd = 6`, `swatch_sd = 2`).
+
+```r
+# Compare naive vs split-plot false-positive rates on identical null data
+set.seed(2026)
+batch <- factor(rep(c("W1", "W2", "W3", "H1", "H2", "H3"), each = 4))
+temp  <- factor(rep(c("Warm", "Hot"), each = 12))
+soak  <- factor(rep(c("Standard", "Salt"), times = 12))
+cols <- c("temp", "soak", "interaction")
+p_naive <- matrix(NA, 500, 3, dimnames = list(NULL, cols))
+p_sp    <- matrix(NA, 500, 3, dimnames = list(NULL, cols))
+for (i in 1:500) {
+  sim_score <- 72 + rep(rnorm(6, 0, 6), each = 4) + rnorm(24, 0, 2)
+  p_naive[i, ] <- summary(aov(sim_score ~ temp * soak))[[1]][["Pr(>F)"]][1:3]
+  s_b <- summary(aov(sim_score ~ temp * soak + Error(batch)))
+  p_sp[i, ] <- c(s_b[[1]][[1]][["Pr(>F)"]][1], s_b[[2]][[1]][["Pr(>F)"]][1:2])
+}
+round(rbind(naive = colMeans(p_naive < 0.05), split_plot = colMeans(p_sp < 0.05)), 3)
+#>             temp  soak interaction
+#> naive      0.368 0.000       0.000
+#> split_plot 0.050 0.052       0.046
+```
+
+That single `+ Error(batch)` term fixed every single column at once:
+
+- `temp` dropped from `0.368` (36.8%) right back to `0.050` (5.0%).
+- `soak` climbed from `0.000` right back to `0.052` (5.2%).
+- `interaction` climbed from `0.000` right back to `0.046` (4.6%).
+
+Every test is calibrated back to the promised 5% false-positive rate.
+
+=== step === quiz
+## Quick Check: Order the Split-Plot Workflow
+
+Arrange these four steps in the right order for designing and analyzing a split-plot study.
+
+::reorder {"gate":true, "prompt":"Drag or click the steps into order from planning to analysis.", "ok":"Clean workflow. Identify the hard-to-change factor first, randomize at both levels, track batch as a factor, and analyze with Error(batch).", "no":"Start with physical planning (which factor is hard to change), then randomize batches and units, record batch as a factor, and fit the model last."}
+- Identify which factor is hard to change (whole-plot) and which is easy to change (subplot).
+- Randomize whole-plot levels across batches, then randomize subplot levels inside each batch.
+- Record the batch ID for every row and make sure it is stored as a factor.
+- Fit the interaction model with Error(batch) and read each test from its own error stratum.
+::hint Physical randomization always happens before recording columns and running aov().
+::hint Storing batch as a factor comes right before passing Error(batch) to aov().
+
+=== step === concept
+## Before You Heat the Vat: Practical Checks
+
+Three quick habits prevent the split-plot trap before and after data reaches R:
+
+- **Spot hidden batches early:** oven trays, hospital clinics, school classrooms, test rigs, and cloud server racks all share quirks across units inside the same group.
+- **Invest in more batches for hard-to-change factors:** adding extra swatches inside 6 vats sharpens `soak` and `temp:soak`, but only running more vats adds residual df for `temp`.
+- **Check your strata before trusting any p-value:** verify `batch` is a factor and confirm the whole-plot term appears inside `Error: batch`, never pooled inside `Error: Within`.
 
 === step === concept
 ## References
 
-- [Split-Plot Designs: What, Why, and How](https://www.jmp.com/content/dam/jmp/documents/en/white-papers/split-plot-designs-what-why-and-how.pdf) - Jones, B. and Nachtsheim, C.J. (2009), Journal of Quality Technology 41(4). The practical warning against analysing a split-plot as a full factorial.
-- [Design and Analysis of Experiments, 10th edition](https://www.wiley.com/en-us/Design+and+Analysis+of+Experiments%2C+10th+Edition-p-9781119722106) - Montgomery, D.C. (2019), Wiley. The standard text covering both factorial and split-plot designs.
-- [Statistics for Experimenters: Design, Innovation, and Discovery, 2nd edition](https://www.wiley-vch.de/de/fachgebiete/mathematik-und-statistik/statistics-for-experimenters-978-0-471-71813-0) - Box, G.E.P., Hunter, W.G. and Hunter, J.S. (2005), Wiley. The hidden-replication argument for factorial design.
-- [The Design and Analysis of Factorial Experiments](https://repository.rothamsted.ac.uk/id/eprint/31748) - Yates, F. (1937), Imperial Bureau of Soil Science, Technical Communication No. 35. The original agricultural split-plot structure.
-- [aov: Fit an Analysis of Variance Model](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/aov.html) - R Core Team, the documentation for aov() and the Error() term.
+::prose-only the sources are text, not a visual
+
+- [R Core Team, aov() Documentation (stats package)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/aov.html) - official syntax and multistratum `Error()` behavior in base R.
+- [NIST/SEMATECH e-Handbook of Statistical Methods, Section 5.3.3.3: Full Factorial Designs](https://www.itl.nist.gov/div898/handbook/pri/section3/pri333.htm) - overview of balanced two-level factorial layouts and interactions.
+- [Penn State STAT 503: Design of Experiments](https://online.stat.psu.edu/stat503/) - Lesson 14 walks through nested and split-plot designs and their error strata.
+- [Gary W. Oehlert, A First Course in Design and Analysis of Experiments](https://www.stat.umn.edu/~gary/book/fcdae.html) - free Creative Commons textbook covering factorial structure, restricted randomization, and split-plot analysis.
 
 === step === complete
-## What a split-plot buys you, and what it costs
+## Lesson Complete
 
-Two results are worth holding onto past this one bakery.
+You can now explain why a balanced 2 x 2 factorial design matches two separate one-factor-at-a-time tests in half the runs while catching interactions OFAT leaves blank.
 
-One factorial experiment answers two questions, and shows how they interact, for close to the price of testing one question twice. Sixteen trays here did the work that would have taken 32 trays run one factor at a time. And the one-at-a-time version could never have shown that the New recipe's extra spread depends on temperature.
-
-You get a split-plot design any time one factor is harder to change than another, and it hands you two different error terms whether you ask for them or not. If you analyse it as a plain factorial, you borrow the wrong error term for at least one factor, usually the hard-to-change one. Then you cannot trust that factor's p-value, no matter how carefully you did everything else.
-
-The next time an ANOVA table crosses your desk, ask one question before you trust any of its p-values: was every factor easy to change from one row to the next, or did one of them come from a bigger, harder-to-change unit?
-
-Next, you will use the same approach, simulating a study many times and counting what happens, on a different question: how many runs a study needs before you collect a single row.
+You also saw how batch noise pushes naive `aov()` to cry wolf on a hard-to-change whole-plot factor (`36.8%` false positives instead of `5%`) while hiding within-batch effects, and you fixed every stratum cleanly with `aov(y ~ A * B + Error(batch))`.
