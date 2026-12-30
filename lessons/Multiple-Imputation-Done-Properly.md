@@ -1,8 +1,7 @@
 ---
 title: "Multivariate Measurement and Missing Data Lesson 7: Multiple Imputation"
-catalog_blurb: "See why one imputed dataset is not enough, and how Rubin's rules fix it."
-description: "See why filling in a missing value just once gives too narrow a confidence interval, then build multiple imputation by hand with Rubin's rules to fix it."
-keywords: "multiple imputation, Rubin's rules, missing data, imputation model, pooled estimate, within-imputation variance, between-imputation variance, degrees of freedom, fraction of missing information, MAR"
+description: "Learn why single imputation yields overconfident intervals under MAR missingness, then build proper multiple imputation and Rubin's rules in base R."
+catalog_blurb: "Pool multiple plausible imputations to report honest missing-data uncertainty."
 post_type: "LESSON"
 curriculum_id: "4.150.7"
 webr: true
@@ -13,381 +12,670 @@ course_title: "Multivariate Measurement and Missing Data"
 course_lesson: "7"
 course_total: "7"
 course_landing: "Multivariate-Measurement-and-Missing-Data-Course.html"
-course_next: ""
 course_prev: "MCAR-MAR-and-MNAR-Told-Apart.html"
+course_next: ""
+target_minutes: "13"
 ---
 
 === step === cover
 ## Multiple Imputation
 
-Today let's understand why filling in a missing value just once is not enough, and what filling it in several times actually buys you.
+<img src="www/lesson-scenes/Multiple-Imputation-Done-Properly.svg" alt="Two smaller solid houses with warm amber windows and one larger hollow dashed house with a question mark, spanned by a rigid caliper jaw that stops too narrow" class="lesson-scene-img">
 
-Here is the example we will use for the whole lesson. A company surveys 400 customers. num_purchases, how many times each customer has bought something, is recorded for every one of them. income_k, each customer's income in thousands of dollars, is missing for 155 of them, 38.8% of the sample.
+A county weatherization analyst collects floor area and January heating bills for 120 homes. About a third of the bills are missing, mostly from larger homes on flat-budget utility plans that skip itemized monthly slips.
 
-That 38.8% is not spread evenly. Customers who bought less are more likely to be the ones with a missing income, so the chance a value is missing depends on something we did observe, num_purchases, rather than on nothing at all. Statisticians call this MAR, missing at random: not missing for no reason, but missing for a reason that is itself sitting in the data.
+The analyst predicts each missing bill from square footage, adds realistic random scatter, saves one filled-in table of 120 homes, and reports a tight 95% confidence interval for the average bill. When repeated across hundreds of similar neighborhood samples, that interval misses the true average far more often than 5% of the time.
 
-The matrix below shows exactly that gap. Two patterns only: 245 customers complete on both variables, and 155 missing income_k and nothing else.
-
-::widget missingness-pattern {"vars":["num_purchases","income_k"],"patterns":[{"mask":[1,1],"n":245},{"mask":[1,0],"n":155}],"mechanism":"MAR"}
-
-Every step from here works on exactly that gap, those 155 missing values, and what it takes to fill them in honestly.
-
-=== step === widget
-## Building the fill model
-
-A single imputation starts with a fill model: something that predicts what each missing income_k would have been, using whatever we do know about that customer. Here, the only thing we know about every customer, missing or not, is num_purchases. So the fill model has to work from that alone.
-
-First, let's build the 400 customers and confirm the gap matches what the matrix showed.
-
-```r
-# Build 400 customers: num_purchases is known for everyone, income_k goes missing for some
-set.seed(42)
-num_purchases <- rpois(400, 8) + 1
-income_k      <- 40 + 1.5 * num_purchases + rnorm(400, 0, 10)
-total_spend   <- 200 + 3 * income_k + rnorm(400, 0, 90)
-missing_income <- rbinom(400, 1, plogis(-0.55 - 0.22 * (num_purchases - mean(num_purchases)))) == 1
-
-customers <- data.frame(num_purchases, income_k, total_spend)
-customers$income_k_obs <- ifelse(missing_income, NA, income_k)
-
-cat("customers with income_k missing:", sum(missing_income), "\n")
-cat("share missing:", round(100 * mean(missing_income), 1), "%\n")
-cat("correlation with num_purchases:", round(cor(num_purchases, as.integer(missing_income)), 3), "\n")
-#> customers with income_k missing: 155 
-#> share missing: 38.8 %
-#> correlation with num_purchases: -0.252 
-```
-
-total_spend, each customer's total spend in dollars, becomes the outcome of a downstream regression on income_k.
-
-The correlation, -0.252, is negative. Customers with more purchases are less likely to be missing income_k, and customers with fewer purchases are more likely to be missing it. That is the MAR mechanism again, this time written as a number instead of just a picture.
-
-Now fit the fill model, on the 245 customers whose income_k we actually have.
-
-```r
-# Fit the fill model on the 245 customers whose income_k we do have
-observed <- customers[!missing_income, ]
-imp_model <- lm(income_k ~ num_purchases, data = observed)
-round(coef(imp_model), 3)
-#>   (Intercept) num_purchases 
-#>        38.377         1.695 
-round(summary(imp_model)$sigma, 3)
-#> [1] 10.191
-round(cor(observed$num_purchases, observed$income_k), 3)
-#> [1] 0.433
-```
-
-So the fill model says: predicted income_k equals 38.377 plus 1.695 times num_purchases. It is far from a perfect predictor. The residual standard deviation is 10.191, meaning a typical observed income_k sits about $10,191 away from what the line predicts, and the correlation between the two variables is a moderate 0.433.
-
-The chart below plots income_k against num_purchases for exactly those 245 observed customers, with the same Pearson r computed live alongside the points.
-
-::widget chart-plotter {"data":[{"x":14,"y":64.3},{"x":11,"y":49.4},{"x":6,"y":38.5},{"x":10,"y":48.5},{"x":10,"y":53.1},{"x":9,"y":41.5},{"x":11,"y":76.9},{"x":13,"y":60.6},{"x":9,"y":58.5},{"x":14,"y":61.4},{"x":15,"y":61.2},{"x":6,"y":63.8},{"x":13,"y":63.4},{"x":6,"y":45.5},{"x":16,"y":58.8},{"x":14,"y":50.3},{"x":5,"y":51.8},{"x":8,"y":57.2},{"x":13,"y":57.2},{"x":11,"y":53.8},{"x":11,"y":66},{"x":8,"y":40},{"x":10,"y":50.3},{"x":12,"y":54.1},{"x":7,"y":50.3},{"x":13,"y":61.9},{"x":10,"y":45.6},{"x":8,"y":62},{"x":15,"y":75},{"x":14,"y":81.5},{"x":10,"y":54.7},{"x":15,"y":69.5},{"x":10,"y":45.3},{"x":8,"y":40},{"x":4,"y":59},{"x":11,"y":46.2},{"x":10,"y":47.6},{"x":6,"y":49.5},{"x":7,"y":40.3},{"x":9,"y":49.7},{"x":10,"y":63.7},{"x":16,"y":73.7},{"x":11,"y":60.3},{"x":9,"y":35},{"x":12,"y":57.5},{"x":6,"y":59.6},{"x":7,"y":58.6},{"x":12,"y":56.1},{"x":10,"y":28},{"x":6,"y":49.5},{"x":9,"y":57.8},{"x":7,"y":46.5},{"x":11,"y":69.6},{"x":9,"y":67.3},{"x":9,"y":61.7},{"x":8,"y":46.3},{"x":10,"y":61.4},{"x":11,"y":56.9},{"x":9,"y":57},{"x":7,"y":75.1},{"x":5,"y":26.4},{"x":7,"y":53.2},{"x":7,"y":42.4},{"x":13,"y":81.6},{"x":13,"y":58.3},{"x":8,"y":50.3},{"x":9,"y":62.1},{"x":11,"y":57.5},{"x":10,"y":38.7},{"x":10,"y":55},{"x":7,"y":58.1},{"x":14,"y":59.5},{"x":14,"y":60.4},{"x":11,"y":46.2},{"x":8,"y":53.6},{"x":12,"y":68.5},{"x":8,"y":47.2},{"x":8,"y":53.9},{"x":9,"y":54},{"x":11,"y":74.6},{"x":13,"y":71},{"x":14,"y":61.3},{"x":7,"y":42.1},{"x":11,"y":55.8},{"x":13,"y":67},{"x":10,"y":50.7},{"x":10,"y":47.3},{"x":14,"y":62.5},{"x":12,"y":67.9},{"x":12,"y":44.1},{"x":6,"y":35.9},{"x":11,"y":48.8},{"x":10,"y":49.7},{"x":6,"y":48.8},{"x":5,"y":54.2},{"x":9,"y":49.2},{"x":11,"y":45.4},{"x":11,"y":62.6},{"x":6,"y":60.6},{"x":11,"y":63.8},{"x":8,"y":43.3},{"x":10,"y":50.5},{"x":11,"y":68.4},{"x":13,"y":51},{"x":10,"y":50.2},{"x":9,"y":52},{"x":8,"y":70.9},{"x":6,"y":44.9},{"x":11,"y":72.8},{"x":8,"y":52.9},{"x":8,"y":64.4},{"x":9,"y":37.1},{"x":8,"y":66.5},{"x":12,"y":55.2},{"x":9,"y":42.4},{"x":11,"y":74.4},{"x":13,"y":83.7},{"x":8,"y":56.9},{"x":11,"y":54.5},{"x":13,"y":56.5},{"x":11,"y":62.5},{"x":6,"y":63},{"x":11,"y":53.5},{"x":6,"y":54},{"x":6,"y":43.5},{"x":5,"y":44.7},{"x":9,"y":57.9},{"x":11,"y":65.8},{"x":12,"y":71.3},{"x":12,"y":58.6},{"x":8,"y":52.5},{"x":15,"y":62.5},{"x":9,"y":60.1},{"x":7,"y":31.4},{"x":10,"y":51.9},{"x":8,"y":35.4},{"x":5,"y":40},{"x":8,"y":44.2},{"x":12,"y":50.8},{"x":8,"y":54.1},{"x":13,"y":74.7},{"x":9,"y":61.5},{"x":6,"y":34.5},{"x":14,"y":55.1},{"x":12,"y":58.5},{"x":7,"y":48.9},{"x":8,"y":72.2},{"x":6,"y":43.7},{"x":4,"y":30.5},{"x":18,"y":66.6},{"x":5,"y":26.8},{"x":12,"y":55.5},{"x":9,"y":56.8},{"x":5,"y":61.8},{"x":7,"y":41.8},{"x":9,"y":47.6},{"x":9,"y":50.7},{"x":14,"y":66.5},{"x":8,"y":39},{"x":7,"y":52.2},{"x":4,"y":47},{"x":11,"y":53.3},{"x":9,"y":83.2},{"x":10,"y":47},{"x":10,"y":63.1},{"x":6,"y":70},{"x":7,"y":53.5},{"x":14,"y":50.2},{"x":9,"y":43.4},{"x":6,"y":48.6},{"x":7,"y":58},{"x":13,"y":38.1},{"x":11,"y":41.9},{"x":12,"y":59.4},{"x":8,"y":48.1},{"x":9,"y":51.2},{"x":5,"y":28.3},{"x":6,"y":34.6},{"x":15,"y":47.8},{"x":6,"y":46.6},{"x":4,"y":30.4},{"x":8,"y":46.6},{"x":12,"y":56.2},{"x":11,"y":55.3},{"x":8,"y":51.3},{"x":8,"y":64.1},{"x":8,"y":45.9},{"x":5,"y":54.3},{"x":10,"y":43.1},{"x":9,"y":63.8},{"x":5,"y":47.5},{"x":8,"y":53.4},{"x":12,"y":50.8},{"x":13,"y":57.5},{"x":6,"y":39.3},{"x":6,"y":60.1},{"x":5,"y":46.6},{"x":13,"y":79.9},{"x":7,"y":33.3},{"x":10,"y":51.4},{"x":13,"y":74.8},{"x":9,"y":85.8},{"x":12,"y":52},{"x":11,"y":60.2},{"x":13,"y":41.5},{"x":8,"y":64.4},{"x":10,"y":52.3},{"x":9,"y":55.1},{"x":9,"y":52.9},{"x":8,"y":44.9},{"x":7,"y":39.5},{"x":5,"y":44},{"x":11,"y":61.8},{"x":8,"y":68.1},{"x":4,"y":59.8},{"x":14,"y":68.6},{"x":11,"y":57.3},{"x":13,"y":73.3},{"x":5,"y":45.9},{"x":10,"y":69.9},{"x":14,"y":45.7},{"x":10,"y":55.9},{"x":7,"y":60.2},{"x":15,"y":63.3},{"x":10,"y":39.3},{"x":9,"y":33.4},{"x":10,"y":60.4},{"x":13,"y":58.8},{"x":8,"y":46.3},{"x":8,"y":50.4},{"x":11,"y":47.2},{"x":10,"y":52.8},{"x":15,"y":73},{"x":7,"y":69.3},{"x":12,"y":67.6},{"x":5,"y":58},{"x":14,"y":47.5},{"x":6,"y":47.1},{"x":5,"y":47.5},{"x":9,"y":55},{"x":10,"y":61},{"x":11,"y":54},{"x":9,"y":55.1},{"x":14,"y":56.7},{"x":5,"y":57.8}],"geoms":["point"],"x":"num_purchases (observed)","y":"income_k (observed, $1,000s)","code":{"point":"ggplot(observed, aes(x = num_purchases, y = income_k)) +\n  geom_point(alpha = 0.6)"}}
-
-That scatter is wide, and the fill model only explains part of it. That gap between each point and the line is exactly where added randomness will have to come from later. First, though, filling in the 155 missing values with exactly this model, once each, and asking what that single fill actually buys, is worth trying plainly.
+Why does filling in missing bills just once produce an overconfident interval, and how do we report uncertainty honestly when a third of the data is gone?
 
 === step === concept
-## Single imputation, filled in once
+## Meet the Missing Heating Bills
 
-A single imputation takes the fill model's prediction for each of the 155 missing customers and drops it straight in. No randomness, no acknowledgment anywhere in the data that it is a guess rather than a measurement.
+Here are the first five homes from the county weatherization records. Floor area (`sqft`) comes from tax rolls and is never blank, while the January heating bill (`bill`) drops out mostly for bigger homes.
+
+| home | sqft | bill (USD) |
+|---|---|---|
+| 1 | 1132 | 229 |
+| 2 | 2330 | NA |
+| 3 | 1317 | 215 |
+| 4 | 1792 | NA |
+| 5 | 1117 | 118 |
+
+In the full neighborhood simulation below, the true population mean January bill is $260 (`100 + 0.10 * 1600`, with average size 1,600 sq ft).
+
+Three R helpers create the blanks: `plogis()` (from `stats`) maps a score to a probability between 0 and 1, `rbinom()` (from `stats`) flips a biased coin per home, and `ifelse()` (from `base`) inserts `NA` wherever that coin lands 1.
+
+In R, `TRUE` counts as 1 and `FALSE` counts as 0, so `sum(is_miss)` counts the missing homes and `mean(is_miss)` gives the missing fraction.
 
 ```r
-# Fill the 155 missing values once, using only the fill model's prediction
-single_fill <- customers$income_k_obs
-single_fill[missing_income] <- predict(imp_model, newdata = customers[missing_income, ])
-
-n <- length(single_fill)
-completed_mean <- mean(single_fill)
-se_naive <- sd(single_fill) / sqrt(n)
-ci_naive <- completed_mean + c(-1, 1) * qt(0.975, n - 1) * se_naive
-
-cat("completed mean:", round(completed_mean, 3), "\n")
-cat("naive 95% CI:", round(ci_naive, 3), "\n")
-cat("width:", round(diff(ci_naive), 3), "\n")
-#> completed mean: 53.576 
-#> naive 95% CI: 52.658 54.494 
-#> width: 1.835 
+# Build 120 neighborhood homes with MAR missing heating bills
+set.seed(423)
+sqft <- round(rnorm(120, 1600, 380))
+bill_full <- round(100 + 0.10 * sqft + rnorm(120, 0, 65))
+is_miss <- rbinom(120, 1, plogis(-0.82 + 0.0035 * (sqft - 1600))) == 1
+bill_obs <- ifelse(is_miss, NA, bill_full)
+homes <- data.frame(sqft = sqft, bill = bill_obs)
+c(missing_n = sum(is_miss), missing_pct = round(100 * mean(is_miss), 1),
+  sqft_obs = round(mean(sqft[!is_miss]), 1), sqft_miss = round(mean(sqft[is_miss]), 1))
+#>   missing_n missing_pct    sqft_obs   sqft_miss 
+#>        43.0        35.8      1457.5      1856.2 
 ```
 
-The completed mean, 53.576, lands close to 53.5, which is 40 plus 1.5 times the true average of 9 purchases, the population mean income_k was built around. As a point estimate, the single fill did fine.
+Out of 120 homes, 43 bills are missing (35.8%). The observed homes average 1,457.5 sq ft, while the homes missing bills average 1,856.2 sq ft, nearly 400 sq ft larger.
 
-But look at how the standard error was computed. `sd(single_fill) / sqrt(n)` treats every one of the 400 values, the 245 real ones and the 155 filled-in guesses, as equally solid data. That is the problem. The 155 filled values carry none of the uncertainty that went into guessing them, so the resulting interval, 52.658 to 54.494, a width of 1.835, is built as if the whole sample had actually been measured.
+Because missingness tracks the observed `sqft` column rather than hidden bills directly, this is **Missing at Random (MAR)**.
 
 === step === concept
-## Coverage measured
+## Why Dropping or Averaging Fails Here
 
-One interval from one sample does not prove the width is wrong. So let's redraw the whole survey 1000 times, with the same generating process, and check how often that single-imputation 95% CI actually contains the true mean, 53.5.
+Before using regression to fill the blanks, compare three baselines on the 120 homes: the hidden full dataset (`full_hidden`), dropping blank rows (`complete_case`), and replacing blanks with the observed average (`mean_fill`).
+
+Here `na.rm = TRUE` tells `mean()` to skip `NA`s, `sd()` measures spread, `sqrt()` takes a square root, and `rbind()` stacks the summary rows.
 
 ```r
-# Redraw the survey 1000 times, impute once each time, and check coverage
-set.seed(42)
-reps <- 1000
-true_mean <- 53.5
-covered <- logical(reps)
-widths <- numeric(reps)
+# Compare full data, complete-case, and mean imputation on 120 homes
+set.seed(423)
+sqft <- round(rnorm(120, 1600, 380))
+bill_full <- round(100 + 0.10 * sqft + rnorm(120, 0, 65))
+is_miss <- rbinom(120, 1, plogis(-0.82 + 0.0035 * (sqft - 1600))) == 1
+bill_obs <- ifelse(is_miss, NA, bill_full)
+b_mean <- ifelse(is_miss, mean(bill_obs, na.rm = TRUE), bill_obs)
 
-for (i in seq_len(reps)) {
-  np <- rpois(400, 8) + 1
-  ik <- 40 + 1.5 * np + rnorm(400, 0, 10)
-  ms <- rbinom(400, 1, plogis(-0.55 - 0.22 * (np - mean(np)))) == 1
-  obs_i <- data.frame(num_purchases = np, income_k = ik)[!ms, ]
-  fit_i <- lm(income_k ~ num_purchases, data = obs_i)
-  fill_i <- ifelse(ms, NA, ik)
-  fill_i[ms] <- predict(fit_i, newdata = data.frame(num_purchases = np[ms]))
-  m_i <- mean(fill_i)
-  se_i <- sd(fill_i) / sqrt(400)
-  ci_i <- m_i + c(-1, 1) * qt(0.975, 399) * se_i
-  widths[i] <- diff(ci_i)
-  covered[i] <- ci_i[1] <= true_mean & true_mean <= ci_i[2]
+summarize_mean <- function(x) {
+  se <- sd(x) / sqrt(length(x))
+  c(mean = mean(x), sd = sd(x), se = se, lo = mean(x) - 1.96 * se, hi = mean(x) + 1.96 * se)
 }
-
-cat("coverage:", round(100 * mean(covered), 1), "%\n")
-cat("mean width:", round(mean(widths), 3), "\n")
-#> coverage: 80.4 %
-#> mean width: 1.759 
+round(rbind(full_hidden = summarize_mean(bill_full),
+            complete_case = summarize_mean(bill_obs[!is_miss]),
+            mean_fill = summarize_mean(b_mean)), 2)
+#>                 mean    sd   se     lo     hi
+#> full_hidden   250.07 71.01 6.48 237.37 262.78
+#> complete_case 234.36 65.55 7.47 219.72 249.01
+#> mean_fill     234.36 52.39 4.78 224.99 243.74
 ```
 
-A 95% confidence interval is supposed to contain the truth 95 times out of 100, by construction. This one covers it just 80.4% of the time, so roughly one sample in five misses the true mean entirely. The average width across all 1000 samples, 1.759, is barely different from the single width you just saw.
+The hidden full sample averages $250.07, and its 95% interval (`$237.37` to `$262.78`) covers the true population mean of $260. Dropping the 43 mostly larger homes drags `complete_case` down to $234.36, missing $260 entirely (`$219.72` to `$249.01`).
 
-That gap, between the claimed 95% and the measured 80.4%, is the too-narrow interval, now measured rather than asserted. The point estimate was never the problem. Treating a guess as if it were data is the problem.
-
-=== step === concept
-## Multiple imputation, built by hand as a loop
-
-A single fill hides the fact that there is real uncertainty in each prediction. Multiple imputation keeps the fill model's prediction as the center, but adds back some of the noise it actually carries. That noise is drawn from the model's own residual spread, repeated m times, so instead of one guess you get m slightly different, equally plausible completed datasets.
-
-```r
-# Fill the 155 missing values 20 times, each time adding noise drawn from
-# the fill model's own residual spread
-set.seed(42)
-m <- 20
-resid_sd <- summary(imp_model)$sigma
-pred_missing <- predict(imp_model, newdata = customers[missing_income, ])
-
-Q <- numeric(m)
-U <- numeric(m)
-for (k in seq_len(m)) {
-  fill_k <- customers$income_k_obs
-  fill_k[missing_income] <- pred_missing + rnorm(sum(missing_income), 0, resid_sd)
-  Q[k] <- mean(fill_k)
-  U[k] <- (sd(fill_k) / sqrt(n))^2
-}
-
-round(Q, 3)
-#>  [1] 53.436 53.588 53.561 53.429 52.987 53.582 53.482 53.753 53.346 53.319
-#> [11] 54.413 53.485 53.132 53.710 53.603 53.865 53.917 53.470 53.101 53.528
-round(range(Q), 3)
-#> [1] 52.987 54.413
-```
-
-Q holds the 20 completed-data means, one per imputation. They range from 52.987 to 54.413, a spread of about 1.4, from nothing more than which particular noise values happened to land on the 155 missing customers that time. U holds the within-imputation variance of each completed dataset: the ordinary squared standard error you would compute if that one dataset were the only one you had.
-
-Notice that m, resid_sd, and this loop are the whole method. There is no separate algorithm to learn beyond repeating the single imputation with noise, m times.
-
-=== step === widget
-## Combining the 20 estimates: Rubin's rules
-
-Twenty numbers are not an answer. They are 20 point estimates. Rubin's rules turn them into one pooled estimate and one honest interval, by separately counting two sources of uncertainty: the uncertainty within each completed dataset, averaged across the 20 values of U, and the uncertainty between the 20 completed datasets, which is how much Q itself varies.
-
-```r
-# Pool the 20 completed-data means and variances with Rubin's rules
-Qbar <- mean(Q)
-Ubar <- mean(U)
-B <- var(Q)
-T <- Ubar + (1 + 1 / m) * B
-SE <- sqrt(T)
-df <- (m - 1) * (1 + Ubar / ((1 + 1 / m) * B))^2
-ci_mi <- Qbar + c(-1, 1) * qt(0.975, df) * SE
-
-cat("Qbar:", round(Qbar, 3), " Ubar:", round(Ubar, 4), " B:", round(B, 4), "\n")
-cat("T:", round(T, 4), " SE:", round(SE, 3), " df:", round(df, 1), "\n")
-cat("95% CI:", round(ci_mi, 3), " width:", round(diff(ci_mi), 3), "\n")
-#> Qbar: 53.535  Ubar: 0.3172  B: 0.0988 
-#> T: 0.4209  SE: 0.649  df: 312.8 
-#> 95% CI: 52.259 54.812  width: 2.553 
-```
-
-Qbar, 53.535, the plain average of the 20 Q values, is the pooled point estimate. Ubar, 0.3172, is the within variance, averaged across the 20 datasets. B, 0.0988, is the between variance, how much the 20 Q values themselves scatter around Qbar.
-
-T, the total variance, adds Ubar and B, but multiplies B by (1 plus 1 divided by m) first. That extra factor is a correction for running only a finite number of imputations rather than infinitely many. SE is just the square root of T, and df, 312.8, comes from a formula that shrinks the usual large-sample degrees of freedom whenever B is large relative to Ubar, since that signals the imputations disagree with each other a lot, which should cost some confidence.
-
-The pooled 95% CI, 52.259 to 54.812, is 2.553 wide, noticeably wider than the single imputation's 1.835. Rubin's rules did not make the estimate worse. They made the stated uncertainty honest.
-
-::widget styled-table {"cols":["imputation","Q (completed mean)","U (within variance)"],"rows":[["1",53.436,0.3148],["2",53.588,0.3113],["3",53.561,0.3034],["4",53.429,0.3193],["5",52.987,0.3120],["6",53.582,0.3179],["7",53.482,0.3359],["8",53.753,0.3093],["9",53.346,0.3037],["10",53.319,0.3233],["11",54.413,0.3162],["12",53.485,0.3234],["13",53.132,0.2977],["14",53.710,0.3287],["15",53.603,0.3301],["16",53.865,0.2914],["17",53.917,0.3187],["18",53.470,0.3249],["19",53.101,0.3498],["20",53.528,0.3119]],"title":"Twenty imputations of mean income","note":"Qbar averages the Q column. B is how much that column scatters around its own average."}
-
-Switch to the report view and the same 20 rows read the same way, just more cleanly, which is the point: Rubin's rules need nothing more than the arithmetic already done on this table.
-
-But does any of this actually fix the coverage problem? Let's redraw the survey 1000 times again, exactly as before, and check how often the pooled interval contains the truth.
-
-=== step === concept
-## Does the fix actually work?
-
-Run the exact same 1000-resample study as before, but pool m = 20 imputations with Rubin's rules inside each repeat, instead of filling once.
-
-```r
-# Same 1000-resample study, but pooling m = 20 imputations with
-# Rubin's rules each time instead of filling once
-set.seed(42)
-covered_mi <- logical(reps)
-widths_mi <- numeric(reps)
-
-for (i in seq_len(reps)) {
-  np <- rpois(400, 8) + 1
-  ik <- 40 + 1.5 * np + rnorm(400, 0, 10)
-  ms <- rbinom(400, 1, plogis(-0.55 - 0.22 * (np - mean(np)))) == 1
-  obs_i <- data.frame(num_purchases = np, income_k = ik)[!ms, ]
-  fit_i <- lm(income_k ~ num_purchases, data = obs_i)
-  rsd_i <- summary(fit_i)$sigma
-  pred_i <- predict(fit_i, newdata = data.frame(num_purchases = np[ms]))
-
-  Qi <- numeric(m); Ui <- numeric(m)
-  for (k in seq_len(m)) {
-    fill_ik <- ifelse(ms, NA, ik)
-    fill_ik[ms] <- pred_i + rnorm(sum(ms), 0, rsd_i)
-    Qi[k] <- mean(fill_ik)
-    Ui[k] <- (sd(fill_ik) / sqrt(400))^2
-  }
-  Qbar_i <- mean(Qi); Ubar_i <- mean(Ui); B_i <- var(Qi)
-  T_i <- Ubar_i + (1 + 1 / m) * B_i
-  df_i <- (m - 1) * (1 + Ubar_i / ((1 + 1 / m) * B_i))^2
-  ci_i <- Qbar_i + c(-1, 1) * qt(0.975, df_i) * sqrt(T_i)
-  widths_mi[i] <- diff(ci_i)
-  covered_mi[i] <- ci_i[1] <= true_mean & true_mean <= ci_i[2]
-}
-
-cat("coverage:", round(100 * mean(covered_mi), 1), "%\n")
-cat("mean width:", round(mean(widths_mi), 3), "\n")
-#> coverage: 91.6 %
-#> mean width: 2.466 
-```
-
-Coverage rises from 80.4% to 91.6%, and the mean width grows from 1.759 to 2.466. That is still short of the nominal 95%, because this fill model is a simple one and residual noise is only one source of imperfection in it. But a 91.6% interval gets you far closer to the truth than an 80.4% one that, on paper, looked almost identical in width to an interval built from real data.
-
-=== step === concept
-## What goes into the fill model matters as much as the loop
-
-Pooling m imputations correctly does not save you from a bad fill model. Here is total_spend, each customer's total spend, which has not been used yet. If you had every customer's real income_k, with nothing missing, regressing total_spend on income_k gives one slope. The question is whether a downstream regression on the imputed income_k recovers that slope, and whether it matters if the fill model itself used total_spend.
-
-```r
-# Compare two fill models by pooling the slope of total_spend on income_k,
-# m = 20 times each
-run_mi_slope <- function(fit_model) {
-  rsd <- summary(fit_model)$sigma
-  pred_m <- predict(fit_model, newdata = customers[missing_income, ])
-  slopes <- numeric(m)
-  for (k in seq_len(m)) {
-    fill_k <- customers$income_k_obs
-    fill_k[missing_income] <- pred_m + rnorm(sum(missing_income), 0, rsd)
-    dd <- customers
-    dd$income_k_filled <- fill_k
-    fit_k <- lm(total_spend ~ income_k_filled, data = dd)
-    slopes[k] <- coef(fit_k)[["income_k_filled"]]
-  }
-  mean(slopes)
-}
-
-set.seed(42)
-imp_model_wide <- lm(income_k ~ num_purchases + total_spend, data = observed)
-
-slope_true   <- coef(lm(total_spend ~ income_k, data = customers))[["income_k"]]
-slope_narrow <- run_mi_slope(imp_model)
-slope_wide   <- run_mi_slope(imp_model_wide)
-
-cat("true slope:", round(slope_true, 3), "\n")
-cat("pooled slope, fill model WITHOUT the outcome:", round(slope_narrow, 3), "\n")
-cat("pooled slope, fill model WITH the outcome:", round(slope_wide, 3), "\n")
-#> true slope: 2.738 
-#> pooled slope, fill model WITHOUT the outcome: 1.887 
-#> pooled slope, fill model WITH the outcome: 2.711 
-```
-
-The true slope, 2.738, comes from the full, uncensored data. The fill model that predicts income_k from num_purchases alone pools a slope of 1.887, badly attenuated toward zero. The fill model that also uses total_spend to predict the missing income_k values pools a slope of 2.711, close to the true 2.738.
-
-This is the surprising part. Using total_spend to help predict missing income_k, even though total_spend is the very outcome of the regression you ultimately care about, is not circular and not cheating. Leaving the outcome out of the fill model is what breaks the downstream estimate.
-
-Here is why. The narrow fill model predicts income_k purely from num_purchases, and that correlation is only a moderate 0.433, so num_purchases explains just part of income_k. Whatever relationship exists between the part of income_k that num_purchases cannot explain and total_spend gets thrown away every time a missing value is filled from that narrow model, and throwing it away again and again flattens the slope you measure afterward. Including total_spend in the fill model preserves exactly the part of that relationship the narrow model was destroying.
-
-=== step === concept
-## How many imputations is enough
-
-m = 20 was a choice, not a rule. Rubin's rules make the right number computable, from the fraction of missing information, called lambda.
-
-```r
-# How much precision is lost at a given m, compared with running infinitely
-# many imputations
-lambda <- (B + B / m) / T
-efficiency <- function(m_) 1 / (1 + lambda / m_)
-
-for (m_try in c(3, 5, 10, 20)) {
-  cat("m =", m_try, " efficiency =", round(100 * efficiency(m_try), 1), "%\n")
-}
-cat("lambda (fraction of missing information):", round(lambda, 3), "\n")
-#> m = 3  efficiency = 92.4 %
-#> m = 5  efficiency = 95.3 %
-#> m = 10  efficiency = 97.6 %
-#> m = 20  efficiency = 98.8 %
-#> lambda (fraction of missing information): 0.246 
-```
-
-Lambda, 0.246, measures how much of the total variance in Qbar comes from the imputations disagreeing with each other, rather than from ordinary sampling noise, roughly a quarter here. That is not the same number as the 38.8% of values that went missing. The two measure different things, and mixing them up is a common and costly confusion.
-
-Efficiency climbs fast and then flattens. m = 5 already recovers 95.3% of the precision you would get from infinitely many imputations, and m = 10 gets you to 97.6%. Past m = 10, you are trading a lot more computing for very little more precision in the point estimate.
-
-But efficiency is about the point estimate alone. The standard error itself is more variable at small m, since B is estimated from only m values of Q. A commonly used rule of thumb is to run m close to the percentage of missing values, here close to 39, when a stable standard error matters more than squeezing out that last percent of efficiency.
+Mean imputation keeps that same biased $234.36 average and makes the interval worse. Plugging the same constant into 43 rows crushes `sd` from $65.55 to $52.39 and shrinks `se` to $4.78.
 
 === step === quiz
-## Quick check: reading a multiple-imputation report
+## Quick Check: Mean Imputation
 
-A colleague describes their approach like this: "I ran the imputation three times (m = 3), each time predicting the missing income_k from num_purchases alone. Since all three completed datasets gave close to the same mean, I just reported the first one's result and its ordinary standard error." Which description names every real problem with this approach?
+When 43 missing heating bills are replaced with the single observed mean ($234.36), why does the standard error drop from $7.47 to $4.78?
 
-::quiz {"correct": 1, "gate": true, "difficulty": "advanced"}
-- Reporting one run's result, never pooled with Rubin's rules, keeps the interval exactly as narrow as single imputation no matter how many times the loop ran. The fill model also leaves out total_spend, which can attenuate a downstream estimate the same way any outcome-blind fill model does. And m = 3, while not the most damaging issue, is on the low side for a sample missing nearly 40% of one variable, where a stable standard error favours a larger m. ::ok Right. Running the loop three times bought nothing here, because only one of the three results was ever used. You have to pool with Rubin's rules to get the wider, honest interval. Even with pooling, a fill model missing a variable that matters downstream biases what you compute next, and m = 3 is efficient enough for the point estimate alone but low for a stable standard error at this much missingness.
-- m = 3 is far too few imputations. Raising it to m = 20 or more is the whole fix. ::no
-- The fill model should have included the outcome variable, since leaving it out always introduces bias no matter how the imputations are pooled. ::no
-- Nothing is wrong here. Three completed datasets agreeing closely is itself evidence that the result is reliable. ::no Three datasets agreeing does not mean the report used them correctly. The colleague still reported a single run's standard error, which is exactly the too-narrow interval the coverage study measured, no matter how similar the three means happened to be. Raising m alone, or fixing only the fill model, repairs just one of the three problems here.
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Right. Replacing 43 missing homes with one identical constant cuts spread and pretends we observed 120 real meter readings instead of 77.", "no":"Look at both sd and sample size n. Mean fill keeps the biased average, adds zero scatter for the 43 filled rows, and divides by sqrt(120) instead of sqrt(77)."}
+- It fixes the bias from dropping large homes.
+- It adds zero spread for the 43 filled rows while pretending n equals 120.
+- It switches from a 95% interval to a 90% interval.
+::hint Check what happens to the numerator (`sd`) and denominator (`sqrt(n)`) of `se` when 43 rows equal the mean.
+
+=== step === concept
+## One Filled-In Table: Regression vs Scatter
+
+Now use the observed `sqft` column to repair the bias. Fit `lm(bill ~ sqft, data = homes)` on the 77 observed homes (`lm()` automatically drops the 43 `NA` rows) and predict the 43 missing bills.
+
+Picture one missing 1,900 sq ft home: it sits on the regression line at $280, whereas a real bill with residual scatter might land at $265 or $312.
+
+**Deterministic regression imputation** plugs in each home's line prediction (`preds`). **Single stochastic regression imputation** adds random normal scatter using `summary(fit0)$sigma`, the typical vertical miss around the fitted line (about $58 here).
+
+```r
+# Compare deterministic and single stochastic regression imputation
+set.seed(423)
+sqft <- round(rnorm(120, 1600, 380))
+bill_full <- round(100 + 0.10 * sqft + rnorm(120, 0, 65))
+is_miss <- rbinom(120, 1, plogis(-0.82 + 0.0035 * (sqft - 1600))) == 1
+homes <- data.frame(sqft = sqft, bill = ifelse(is_miss, NA, bill_full))
+
+fit0 <- lm(bill ~ sqft, data = homes)
+preds <- predict(fit0, newdata = homes[is_miss, ])
+b_det <- homes$bill
+b_stoch <- homes$bill
+b_det[is_miss] <- preds
+b_stoch[is_miss] <- preds + rnorm(sum(is_miss), 0, summary(fit0)$sigma)
+
+summarize_mean <- function(x) {
+  se <- sd(x) / sqrt(length(x))
+  c(mean = mean(x), sd = sd(x), se = se, lo = mean(x) - 1.96 * se, hi = mean(x) + 1.96 * se)
+}
+round(rbind(deterministic = summarize_mean(b_det), single_stoch = summarize_mean(b_stoch)), 2)
+#>                 mean    sd   se     lo     hi
+#> deterministic 249.19 58.91 5.38 238.64 259.73
+#> single_stoch  247.55 64.63 5.90 235.98 259.11
+```
+
+Both methods fix the downward bias: the averages climb to $249.19 and $247.55, right near the full-data sample mean of $250.07. Adding scatter lifts `sd` back up from $58.91 to $64.63.
+
+Yet look at the confidence intervals. Deterministic regression gives `$238.64` to `$259.73` (`se` = $5.38), and single stochastic regression gives `$235.98` to `$259.11` (`se` = $5.90). Both are tighter than the hidden full-data `se` of $6.48, and both miss $260.
+
+=== step === concept
+## Two Uncertainties Single Imputation Hides
+
+Suppose three identical missing homes all measure 1,900 sq ft, and the fitted line predicts $280 for each. Compare what single stochastic imputation writes down versus what could plausibly happen across fresh draws.
+
+<img src="www/lesson-diagrams/Multiple-Imputation-Done-Properly/two-uncertainties.webp" alt="Two small tan-and-green houses beside a larger dashed hollow house crossed by a solid sloped line, two dashed tilted green lines, and five amber dots scattered vertically." data-caption="One saved table hides both line tilt across samples (dashed green lines) and vertical bill scatter inside the missing home (amber dots)." class="lesson-intuition-img">
+
+| Home (1,900 sq ft) | Deterministic fill | One noisy draw | Another plausible draw |
+|---|---|---|---|
+| Home A | $280 | $265 | $301 |
+| Home B | $280 | $312 | $242 |
+| Home C | $280 | $251 | $289 |
+
+Even those two noisy columns keep the line pinned at $280; on another 77-home sample, a slightly shifted line might predict $268 or $292 instead of $280 for that same 1,900 sq ft home.
+
+Once you freeze a single filled-in table, `mean()` and `sd()` cannot tell a guessed bill ($265) apart from a real meter reading. Even worse, single stochastic imputation hides **two separate uncertainties**:
+
+- **Missing-value uncertainty:** each blank bill could plausibly land anywhere in a wide range around the line, not just on the one random draw you saved.
+- **Parameter uncertainty:** the regression intercept and slope were estimated from only 77 observed homes, so the entire prediction line itself could sit higher or lower.
+
+Because both uncertainties disappear when you keep only one table, standard errors stay too small and 95% intervals under-cover.
+
+=== step === quiz
+## Quick Check: Why Scatter Alone Still Under-Covers
+
+Select the two reasons a single stochastic regression table still produces an artificially narrow 95% confidence interval.
+
+::multi-select {"correct":[1,3], "gate":true, "ok":"Correct. One noisy table still treats filled-in guesses as real observed rows (n = 120) and locks in a single estimated regression line with zero wobble.", "no":"Look for the two missing pieces of uncertainty when you save only one filled-in table using one fixed lm() fit."}
+- It treats the 43 filled-in guesses as real observed meter readings.
+- It always biases the mean downward to the observed average.
+- It ignores uncertainty in the regression line fitted from only 77 homes.
+- It refuses to use the observed square-footage column.
+::hint Deterministic and stochastic regression both fix the MAR mean bias using `sqft`. Think about what is still frozen after one draw.
+
+=== step === widget
+## Watch Coverage Drop as Missingness Grows
+
+How badly does single stochastic imputation miss the true mean as more heating bills go blank? Each bar below comes from 1,000 simulated neighborhoods of 120 homes under this same heating-bill setup as missingness climbs evenly from 10% to 50%.
+
+Toggle between `bar` and `point`, or press **Run** inside the **Run this chart** box to inspect the drop from 93.8% down to 79.4%.
+
+::widget chart-plotter {"data":[{"x":10,"y":93.8},{"x":20,"y":88.6},{"x":30,"y":87.1},{"x":40,"y":81.6},{"x":50,"y":79.4}],"geoms":["bar","point"],"x":"missing_pct","y":"coverage_pct"}
+
+At 10% missing bills, single stochastic imputation almost hits the promised 95% mark (93.8%). By 30% to 40% missingness, coverage drops into the low-to-upper 80s, and at 50% it misses one out of five times (79.4%).
+
+Every interval is still labeled "95%", yet treating guesses as real data breaks that promise more sharply as missingness grows.
+
+=== step === concept
+## Keep Multiple Plausible Tables
+
+If saving one guess hides how much the answer moves, the fix is direct: **do not save just one table.** Save `m` plausible completed tables (for example `m = 10`).
+
+<img src="www/lesson-diagrams/Multiple-Imputation-Done-Properly/mi-three-stages.svg" alt="Three-stage multiple imputation workflow: impute m complete datasets using bootstrap fit and residual noise, analyze each table to get Q and U pairs, then pool them with Rubin rules" class="lesson-diagram">
+
+Every **multiple imputation** workflow follows the same three stages:
+
+1. **Impute** (`m` times): fill the missing bills `m` separate times so each table holds different plausible values.
+2. **Analyze each table:** run the same formula on all `m` tables, saving estimate `Q` (here, the mean bill) and its sampling variance `U` (the estimate's squared standard error, `SE^2`, not the raw variance of individual bills).
+3. **Pool with Rubin's rules:** combine the `m` pairs into one estimate and one wider, honest variance.
+
+When the 10 completed tables disagree noticeably with each other, that disagreement directly measures the extra uncertainty caused by missing data.
+
+=== step === quiz
+## Quick Check: Order the MI Workflow
+
+Drag these four steps into the order a proper multiple imputation analysis runs them, from raw data with `NA`s to the final pooled interval.
+
+::reorder {"gate":true, "prompt":"Put the workflow steps in order from first to last:", "ok":"Exactly right: impute m complete tables, analyze each one for Q and U, combine within and between variance, then build the pooled confidence interval.", "no":"Start with creating the m completed tables before computing any estimates or pooling variances."}
+- Generate m completed datasets with fresh uncertainty in every draw.
+- Compute the estimate Q and its variance U inside each completed dataset.
+- Combine average within-table variance with between-table disagreement.
+- Build one pooled 95% confidence interval from the combined standard error.
+::hint Remember the three-stage diagram: Impute first, Analyze each table second, and Pool last.
+
+=== step === concept
+## Stage 1: Why the Regression Line Must Move
+
+If you add fresh residual noise around the same frozen `fit0` line over and over, a 1,900 sq ft home's predicted center stays stuck at $280.3. Refitting `lm()` on a resampled copy of the 77 observed homes lets that line tilt and shift from draw to draw.
+
+Keeping one frozen line across `m` tables is **improper imputation**. Letting the line move too is **proper imputation**.
+
+To build each **bootstrap** resample, `sample(nrow(obs_homes), replace = TRUE)` draws 77 random row indices from the observed homes with replacement (some homes appear twice, others are skipped). The loop below refits `lm()` on two such resamples and checks how the predicted bill at 1,900 sq ft moves.
+
+```r
+# Compare one frozen line against two bootstrap-refit lines
+set.seed(423)
+sqft <- round(rnorm(120, 1600, 380))
+bill_full <- round(100 + 0.10 * sqft + rnorm(120, 0, 65))
+is_miss <- rbinom(120, 1, plogis(-0.82 + 0.0035 * (sqft - 1600))) == 1
+homes <- data.frame(sqft = sqft, bill = ifelse(is_miss, NA, bill_full))
+obs_homes <- homes[!is_miss, ]
+
+fit0 <- lm(bill ~ sqft, data = obs_homes)
+lines_tbl <- data.frame(
+  fit = c("frozen_fit0", "boot_draw_1", "boot_draw_2"),
+  intercept = c(coef(fit0)[1], NA, NA),
+  slope = c(coef(fit0)[2], NA, NA),
+  pred_1900 = c(predict(fit0, data.frame(sqft = 1900)), NA, NA)
+)
+for (k in 1:2) {
+  idx <- sample(nrow(obs_homes), replace = TRUE)
+  fit_k <- lm(bill ~ sqft, data = obs_homes[idx, ])
+  lines_tbl$intercept[k + 1] <- coef(fit_k)[1]
+  lines_tbl$slope[k + 1] <- coef(fit_k)[2]
+  lines_tbl$pred_1900[k + 1] <- predict(fit_k, data.frame(sqft = 1900))
+}
+transform(lines_tbl, intercept = round(intercept, 1),
+          slope = round(slope, 3), pred_1900 = round(pred_1900, 1))
+#>           fit intercept slope pred_1900
+#> 1 frozen_fit0      83.1 0.104     280.3
+#> 2 boot_draw_1     133.4 0.075     275.0
+#> 3 boot_draw_2      34.0 0.141     302.4
+```
+
+Across just two bootstrap draws, the slope swings from `0.075` to `0.141`, shifting the predicted center at 1,900 sq ft from $275.0 to $302.4 instead of staying locked at $280.3.
+
+=== step === concept
+## Stages 1 & 2 Together: Loop m = 10 Times
+
+Now run the full proper imputation step `m = 10` times: resample and refit `lm()`, predict the 43 blanks (`miss_homes`), add fresh residual noise with `rnorm()`, and save each table's analysis pair (`Q` and `U`) inside the same loop.
+
+Here `numeric(m)` creates a numeric vector of `m` zeros, and `var(b_k) / n` computes the squared standard error (`SE^2`) of the sample mean across all `n = 120` homes in table `k`.
+
+```r
+# Generate m = 10 proper imputations (bootstrap fit + residual noise)
+set.seed(423)
+n <- 120
+sqft <- round(rnorm(n, 1600, 380))
+bill_full <- round(100 + 0.10 * sqft + rnorm(n, 0, 65))
+is_miss <- rbinom(n, 1, plogis(-0.82 + 0.0035 * (sqft - 1600))) == 1
+bill_obs <- ifelse(is_miss, NA, bill_full)
+homes <- data.frame(sqft = sqft, bill = bill_obs)
+obs_homes <- homes[!is_miss, ]
+miss_homes <- homes[is_miss, ]
+
+m <- 10
+Q <- U <- numeric(m)
+for (k in 1:m) {
+  idx <- sample(nrow(obs_homes), replace = TRUE)
+  fit_k <- lm(bill ~ sqft, data = obs_homes[idx, ])
+  imp_k <- predict(fit_k, newdata = miss_homes) + rnorm(nrow(miss_homes), 0, summary(fit_k)$sigma)
+  b_k <- bill_obs
+  b_k[is_miss] <- imp_k
+  Q[k] <- mean(b_k)
+  U[k] <- var(b_k) / n
+}
+data.frame(imp = 1:m, Q = round(Q, 2), U = round(U, 2), SE = round(sqrt(U), 2))
+#>    imp      Q     U   SE
+#> 1    1 246.53 31.94 5.65
+#> 2    2 256.81 47.71 6.91
+#> 3    3 249.40 41.65 6.45
+#> 4    4 244.07 36.53 6.04
+#> 5    5 252.24 48.33 6.95
+#> 6    6 247.64 39.61 6.29
+#> 7    7 253.34 36.32 6.03
+#> 8    8 253.33 38.93 6.24
+#> 9    9 250.26 35.18 5.93
+#> 10  10 241.27 33.97 5.83
+```
+
+Every row represents one completed 120-home table. The 10 estimated mean bills (`Q`) range from $241.27 (imputation 10) up to $256.81 (imputation 2), a spread of over $15.
+
+Meanwhile, the single-table sampling variances (`U`) hover around 32 to 48, corresponding to single-table standard errors (`SE`) between $5.65 and $6.95.
+
+=== step === quiz
+## Quick Check: Proper Imputation Ingredients
+
+Complete the sentence below describing the two random draws inside each pass of a proper imputation loop.
+
+::fill-blank {"gate":true, "prompt":"To capture parameter uncertainty, refit the regression on a ___ sample of observed homes; to capture missing-value scatter, add random residual ___ to each prediction.", "blanks":["bootstrap","noise"], "bank":["bootstrap","noise","average","median","constant"], "ok":"Nice work. Resampling observed rows lets the regression line wobble, and adding residual noise keeps each imputed bill from hugging the line.", "no":"Think about the two sources of randomness inside the loop: resampling observed rows with replacement, plus drawing from rnorm()."}
+::hint The first blank comes from `sample(..., replace = TRUE)`, and the second blank comes from `rnorm(...)`.
 
 === step === tryit
-## Your turn: compute Rubin's total variance
+## Try It: Build One Proper Imputation Draw
 
-Here is a smaller case to practice the one formula that matters most. A separate study pooled m = 10 imputations and got Ubar = 0.42 (the within variance) and B = 0.08 (the between variance). Compute T, the total variance the pooling formula calls for.
+Fill in the two blanks so this single imputation draw: (1) samples the observed rows **with replacement**, and (2) draws random residual noise using the fitted model's residual standard deviation (`sigma`).
+
+Then run the code to verify it prints the first table's mean bill (`246.53`).
 
 ```r
-# Ubar is the within-imputation variance, B is the between-imputation
-# variance, and m is how many imputations were pooled.
-# Compute T, the total variance.
-Ubar <- 0.42
-B <- 0.08
-m <- 10
+# Complete one proper imputation draw for the 43 missing heating bills
+set.seed(423)
+sqft <- round(rnorm(120, 1600, 380))
+bill_full <- round(100 + 0.10 * sqft + rnorm(120, 0, 65))
+is_miss <- rbinom(120, 1, plogis(-0.82 + 0.0035 * (sqft - 1600))) == 1
+bill_obs <- ifelse(is_miss, NA, bill_full)
+homes <- data.frame(sqft = sqft, bill = bill_obs)
+obs_homes <- homes[!is_miss, ]
+miss_homes <- homes[is_miss, ]
+
+idx <- sample(nrow(obs_homes), replace = ____)
+fit_k <- lm(bill ~ sqft, data = obs_homes[idx, ])
+imp_k <- predict(fit_k, newdata = miss_homes) + rnorm(nrow(miss_homes), 0, summary(fit_k)$____)
+b_k <- bill_obs
+b_k[is_miss] <- imp_k
+round(mean(b_k), 2)
 ```
-::check {"regex": "(?=.*Ubar)(?=.*B)(?=.*1\\s*[+]\\s*1\\s*/\\s*10)", "gate": true, "difficulty": "intermediate", "ok": "Right: T = 0.508. Ubar plus 1 plus 1 over m, times B, pools the two variances into one.", "no": "Add Ubar to B multiplied by (1 + 1 / 10): T <- Ubar + (1 + 1 / 10) * B"}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(bill_obs|obs_homes|miss_homes|is_miss|idx|fit_k|preds|imp_k|b_k)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:fit_k[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bidx\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*idx[ \\t]*(?:<-|=)(?![=])|imp_k[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bfit_k\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*fit_k[ \\t]*(?:<-|=)(?![=])|b_k[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bimp_k\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*imp_k[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*idx[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:base::)?sample[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?(?:nrow[ \\t]*[(][ \\t]*obs_homes[ \\t]*[)]|1[ \\t]*:[ \\t]*nrow[ \\t]*[(][ \\t]*obs_homes[ \\t]*[)]|(?:base::)?seq_len[ \\t]*[(][ \\t]*nrow[ \\t]*[(][ \\t]*obs_homes[ \\t]*[)][ \\t]*[)])(?:[ \\t]*,[ \\t]*(?:size[ \\t]*=[ \\t]*)?nrow[ \\t]*[(][ \\t]*obs_homes[ \\t]*[)])?[ \\t]*,[ \\t]*replace[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?sample\\.int[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?nrow[ \\t]*[(][ \\t]*obs_homes[ \\t]*[)](?:[ \\t]*,[ \\t]*(?:size[ \\t]*=[ \\t]*)?nrow[ \\t]*[(][ \\t]*obs_homes[ \\t]*[)])?[ \\t]*,[ \\t]*replace[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]))\\s*[)]|(?:(?:(?:base::)?sample[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?(?:nrow[ \\t]*[(][ \\t]*obs_homes[ \\t]*[)]|1[ \\t]*:[ \\t]*nrow[ \\t]*[(][ \\t]*obs_homes[ \\t]*[)]|(?:base::)?seq_len[ \\t]*[(][ \\t]*nrow[ \\t]*[(][ \\t]*obs_homes[ \\t]*[)][ \\t]*[)])(?:[ \\t]*,[ \\t]*(?:size[ \\t]*=[ \\t]*)?nrow[ \\t]*[(][ \\t]*obs_homes[ \\t]*[)])?[ \\t]*,[ \\t]*replace[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?sample\\.int[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?nrow[ \\t]*[(][ \\t]*obs_homes[ \\t]*[)](?:[ \\t]*,[ \\t]*(?:size[ \\t]*=[ \\t]*)?nrow[ \\t]*[(][ \\t]*obs_homes[ \\t]*[)])?[ \\t]*,[ \\t]*replace[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)])))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*fit_k[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?lm[ \\t]*[(][ \\t]*(?:(?:formula[ \\t]*=[ \\t]*)?bill[ \\t]*~[ \\t]*sqft[ \\t]*,[ \\t]*(?:data[ \\t]*=[ \\t]*)?obs_homes[ \\t]*\\x5B[ \\t]*idx[ \\t]*,[ \\t]*\\x5D|data[ \\t]*=[ \\t]*obs_homes[ \\t]*\\x5B[ \\t]*idx[ \\t]*,[ \\t]*\\x5D[ \\t]*,[ \\t]*(?:formula[ \\t]*=[ \\t]*)?bill[ \\t]*~[ \\t]*sqft)[ \\t]*[)])\\s*[)]|(?:(?:stats::)?lm[ \\t]*[(][ \\t]*(?:(?:formula[ \\t]*=[ \\t]*)?bill[ \\t]*~[ \\t]*sqft[ \\t]*,[ \\t]*(?:data[ \\t]*=[ \\t]*)?obs_homes[ \\t]*\\x5B[ \\t]*idx[ \\t]*,[ \\t]*\\x5D|data[ \\t]*=[ \\t]*obs_homes[ \\t]*\\x5B[ \\t]*idx[ \\t]*,[ \\t]*\\x5D[ \\t]*,[ \\t]*(?:formula[ \\t]*=[ \\t]*)?bill[ \\t]*~[ \\t]*sqft)[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*imp_k[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:stats::)?predict[ \\t]*[(][ \\t]*fit_k[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?miss_homes[ \\t]*[)]\\s*\\+\\s*(?:stats::)?rnorm[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?nrow[ \\t]*[(][ \\t]*miss_homes[ \\t]*[)][ \\t]*,[ \\t]*(?:mean[ \\t]*=[ \\t]*)?0[ \\t]*,[ \\t]*(?:sd[ \\t]*=[ \\t]*)?(?:base::)?summary[ \\t]*[(][ \\t]*fit_k[ \\t]*[)]\\$sigma[ \\t]*[)]|(?:stats::)?rnorm[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?nrow[ \\t]*[(][ \\t]*miss_homes[ \\t]*[)][ \\t]*,[ \\t]*(?:mean[ \\t]*=[ \\t]*)?0[ \\t]*,[ \\t]*(?:sd[ \\t]*=[ \\t]*)?(?:base::)?summary[ \\t]*[(][ \\t]*fit_k[ \\t]*[)]\\$sigma[ \\t]*[)]\\s*\\+\\s*(?:stats::)?predict[ \\t]*[(][ \\t]*fit_k[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?miss_homes[ \\t]*[)]))\\s*[)]|(?:(?:(?:stats::)?predict[ \\t]*[(][ \\t]*fit_k[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?miss_homes[ \\t]*[)]\\s*\\+\\s*(?:stats::)?rnorm[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?nrow[ \\t]*[(][ \\t]*miss_homes[ \\t]*[)][ \\t]*,[ \\t]*(?:mean[ \\t]*=[ \\t]*)?0[ \\t]*,[ \\t]*(?:sd[ \\t]*=[ \\t]*)?(?:base::)?summary[ \\t]*[(][ \\t]*fit_k[ \\t]*[)]\\$sigma[ \\t]*[)]|(?:stats::)?rnorm[ \\t]*[(][ \\t]*(?:n[ \\t]*=[ \\t]*)?nrow[ \\t]*[(][ \\t]*miss_homes[ \\t]*[)][ \\t]*,[ \\t]*(?:mean[ \\t]*=[ \\t]*)?0[ \\t]*,[ \\t]*(?:sd[ \\t]*=[ \\t]*)?(?:base::)?summary[ \\t]*[(][ \\t]*fit_k[ \\t]*[)]\\$sigma[ \\t]*[)]\\s*\\+\\s*(?:stats::)?predict[ \\t]*[(][ \\t]*fit_k[ \\t]*,[ \\t]*(?:newdata[ \\t]*=[ \\t]*)?miss_homes[ \\t]*[)])))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Spot on. Bootstrapping with replace = TRUE and adding noise scaled by summary(fit_k)$sigma gives a proper imputation draw matching row 1 (246.53).", "no":"Check both blanks: bootstrap sampling needs replace = TRUE, and the residual standard deviation field on summary(fit_k) is sigma."}
+::hint A bootstrap resample picks rows with replacement, so `replace` must be `TRUE`.
+::hint The residual standard deviation inside `summary(fit_k)` is named `sigma`.
 ::solution
 ```r
-# Pool the within and between variances into the total variance
-T <- Ubar + (1 + 1 / 10) * B
-T
-#> [1] 0.508
+# Complete one proper imputation draw for the 43 missing heating bills
+set.seed(423)
+sqft <- round(rnorm(120, 1600, 380))
+bill_full <- round(100 + 0.10 * sqft + rnorm(120, 0, 65))
+is_miss <- rbinom(120, 1, plogis(-0.82 + 0.0035 * (sqft - 1600))) == 1
+bill_obs <- ifelse(is_miss, NA, bill_full)
+homes <- data.frame(sqft = sqft, bill = bill_obs)
+obs_homes <- homes[!is_miss, ]
+miss_homes <- homes[is_miss, ]
+
+idx <- sample(nrow(obs_homes), replace = TRUE)
+fit_k <- lm(bill ~ sqft, data = obs_homes[idx, ])
+imp_k <- predict(fit_k, newdata = miss_homes) + rnorm(nrow(miss_homes), 0, summary(fit_k)$sigma)
+b_k <- bill_obs
+b_k[is_miss] <- imp_k
+round(mean(b_k), 2)
 ```
 
-0.508. On its own, Ubar, the within variance, was 0.42. Adding the between-imputation spread, scaled up slightly for running a finite m, pushed the total variance higher still, which is exactly what should happen whenever the imputations disagree even a little.
+=== step === concept
+## Pool Step A: Average Across the Tables
+
+Stage 2 already happened inside our 10-table loop when we saved `Q` and `U`. Now we move to Stage 3, pooling those pairs with Rubin's rules. Before touching the 10-row output, start with a tiny three-table example you can check in your head:
+
+| Imputed table | Estimate `Q` | Within variance `U` |
+|---|---|---|
+| Table 1 | 246 | 40 |
+| Table 2 | 250 | 40 |
+| Table 3 | 254 | 40 |
+
+The first two pieces of **Rubin's rules** are plain averages:
+
+- **Pooled estimate** (`Q_bar`): `(246 + 250 + 254) / 3 = 250`. Every completed table gets an equal vote.
+- **Within-imputation variance** (`U_bar`): `(40 + 40 + 40) / 3 = 40`. This is the typical `SE^2` inside one filled-in table (so `sqrt(40) = $6.32`).
+
+Stopping at `U_bar` would repeat single imputation's mistake, because it ignores the gap between 246, 250, and 254.
+
+=== step === concept
+## Pool Step B: Add Between-Table Disagreement
+
+Now measure how much those three table estimates (`246, 250, 254`) bounce around `Q_bar = 250`. Their sample variance is the **between-imputation variance** (`B`):
+
+- `((246 - 250)^2 + (250 - 250)^2 + (254 - 250)^2) / (3 - 1) = 32 / 2 = 16`.
+
+<img src="www/lesson-diagrams/Multiple-Imputation-Done-Properly/rubin-pooling-spread.webp" alt="Three staggered equal-width amber bars each centered on a tiny tan-and-green house icon, a dashed charcoal span above the outer centers, and a wider solid emerald bar below." data-caption="Equal amber bars show within-table spread (U); adding the gap between table centers (dashed span, B) widens the total emerald spread (T)." class="lesson-intuition-img">
+
+Because we only drew a small handful of `m` tables instead of infinitely many, Rubin multiplies `B` by `(1 + 1 / m)`. With `m = 3`, that adds a 33% cushion (`(1 + 1/3) * 16 = 21.33`); with `m = 10`, only 10% (`1.10`); with `m = 50`, just 2% (`1.02`).
+
+**Total variance** (`T`): `T = U_bar + (1 + 1 / m) * B`. Verify the tiny example in R:
+
+```r
+# Pool a tiny 3-table example with Rubin's rules
+Q_tiny <- c(246, 250, 254)
+U_tiny <- c(40, 40, 40)
+m_tiny <- length(Q_tiny)
+Q_bar <- mean(Q_tiny)
+U_bar <- mean(U_tiny)
+B <- var(Q_tiny)
+T_var <- U_bar + (1 + 1 / m_tiny) * B
+round(c(Q_bar = Q_bar, U_bar = U_bar, B = B, T_var = T_var, SE = sqrt(T_var)), 2)
+#>  Q_bar  U_bar      B  T_var     SE 
+#> 250.00  40.00  16.00  61.33   7.83 
+```
+
+Adding `(1 + 1/3) * 16` lifts total variance from 40.00 to 61.33, raising the standard error from $6.32 to $7.83.
+
+=== step === quiz
+## Quick Check: Estimate Total Variance
+
+Suppose `m = 12` completed tables give an average within-table variance `U_bar = 36` and a between-table variance `B = 12`. Slide to the pooled total variance `T = U_bar + (1 + 1 / m) * B`.
+
+::slider-guess {"gate":true, "min":30, "max":70, "step":1, "start":40, "answer":49, "tol":1.5, "label":"Pooled total variance T", "unit":"", "ok":"Exact. (1 + 1/12) times 12 equals 13, so T = 36 + 13 = 49 (giving SE = sqrt(49) = 7).", "no":"Compute (1 + 1/12) times 12 first, then add U_bar = 36."}
+::hint Notice how nicely `12` cancels `1 / 12`: `(1 + 1/12) * 12 = 12 + 1`.
+
+=== step === concept
+## Pooling the 10 Heating-Bill Tables
+
+Now plug the exact 10-row `Q` and `U` vectors from our heating-bill loop into Rubin's rules (using the 2-decimal printed values so every step checks out by hand).
+
+```r
+# Pool the 10 heating-bill imputations with Rubin's rules
+Q <- c(246.53, 256.81, 249.40, 244.07, 252.24, 247.64, 253.34, 253.33, 250.26, 241.27)
+U <- c(31.94, 47.71, 41.65, 36.53, 48.33, 39.61, 36.32, 38.93, 35.18, 33.97)
+m <- length(Q)
+
+Q_bar <- mean(Q)
+U_bar <- mean(U)
+B <- var(Q)
+extra <- (1 + 1 / m) * B
+T_var <- U_bar + extra
+SE_mi <- sqrt(T_var)
+round(c(Q_bar = Q_bar, U_bar = U_bar, SE_within = sqrt(U_bar),
+        B = B, extra = extra, T_var = T_var, SE_mi = SE_mi), 2)
+#>     Q_bar     U_bar SE_within         B     extra     T_var     SE_mi 
+#>    249.49     39.02      6.25     22.27     24.50     63.52      7.97 
+```
+
+The pooled estimate is $249.49, within $0.58 of the hidden full-data sample mean ($250.07). Average within-table variance is `U_bar` = 39.02 (`SE_within` = $6.25), and between-table disagreement adds `extra` = 24.50 (`1.1 * 22.27`).
+
+Adding that missing-data term lifts total variance to 63.52 and stretches the standard error from $6.25 to $7.97 (`SE_mi`).
+
+=== step === concept
+## Turning Pooled SE Into a 95% Interval
+
+To turn `SE_mi` into a 95% interval for finite `m`, Rubin computes the ratio of extra missing-data variance to within-table variance: `r = extra / U_bar` (`24.50 / 39.02 = 0.628`).
+
+That ratio `r` steers Rubin's simple degrees of freedom, `df_r = (m - 1) * (1 + 1 / r)^2`.
+
+When `r` is tiny (almost no missing-data variance), `df_r` shoots sky-high and the cutoff sits near `1.96`. When `r` is large, `df_r` shrinks toward `m - 1`, giving wider tails to reflect estimating `B` from a finite pool of `m` tables.
+
+`qt(0.975, df_r)` returns the two-sided 95% t-cutoff (leaving 2.5% in each tail). When `n` itself is small, refinements such as Barnard-Rubin adjust `df_r` downward further.
+
+```r
+# Compute r, Rubin degrees of freedom, t-cutoff, and pooled 95% CI
+Q <- c(246.53, 256.81, 249.40, 244.07, 252.24, 247.64, 253.34, 253.33, 250.26, 241.27)
+U <- c(31.94, 47.71, 41.65, 36.53, 48.33, 39.61, 36.32, 38.93, 35.18, 33.97)
+m <- length(Q)
+Q_bar <- mean(Q)
+U_bar <- mean(U)
+extra <- (1 + 1 / m) * var(Q)
+SE_mi <- sqrt(U_bar + extra)
+
+r <- extra / U_bar
+df_r <- (m - 1) * (1 + 1 / r)^2
+t_crit <- qt(0.975, df_r)
+ci <- c(lo = Q_bar - t_crit * SE_mi, hi = Q_bar + t_crit * SE_mi)
+round(c(r = r, df_r = df_r, t_crit = t_crit, ci), 3)
+#>       r    df_r  t_crit      lo      hi 
+#>   0.628  60.495   2.000 233.550 265.428 
+```
+
+With `df_r` = 60.50 and `t_crit` = 2.00, the pooled 95% confidence interval spans `$233.55` to `$265.43`, capturing the true population mean of $260.
+
+=== step === concept
+## Five Methods Side by Side
+
+Putting every 95% confidence interval on one axis shows exactly what Rubin's extra variance term accomplishes on these 120 homes.
+
+<img src="www/lesson-diagrams/Multiple-Imputation-Done-Properly/rubin-variance-ci.svg" alt="Horizontal 95 percent confidence intervals for five missing-data methods on 120 homes compared against the true population mean of 260 dollars; only Proper Multiple Imputation captures 260 dollars" class="lesson-diagram">
+
+Complete-case (`$219.7` to `$249.0`) and mean fill (`$225.0` to `$243.7`) sit far too low because they ignore the larger homes' bills. Deterministic and single stochastic regression land near the hidden full-data mean ($250.07) yet stop just short of $260.
+
+Of the five observed-data methods, only **Proper MI** widens the interval by raising the standard error from $6.25 (within-table alone) to $7.97 (within plus between), stretching the 95% CI to $233.55 to $265.43 so it covers $260.
+
+=== step === quiz
+## Quick Check: Match Each Rubin Quantity
+
+Match each term on the left to what it measures in Rubin's pooling step.
+
+::match {"gate":true, "prompt":"Match each symbol to its plain-language meaning:", "pairs":[["Q_bar","Average of the m completed-table estimates"],["U_bar","Average sampling variance inside a single table"],["B","Variance of the m estimates across tables"],["(1 + 1/m) * B","Missing-data variance inflated for finite m"]], "ok":"All four matched. Together U_bar and (1 + 1/m) times B give total variance T.", "no":"Remember: U stays inside each table, B compares across tables, and 1 + 1/m cushions using a finite number of tables."}
+::hint Check whether each symbol describes the mean estimate, variation inside one table, or disagreement between tables.
+
+=== step === concept
+## How Much Information Is Missing? (FMI)
+
+In our dataset, 35.8% of the homes are missing a January bill, while extra missing-data variance accounts for `extra / T_var = 24.50 / 63.52 = 0.386` (38.6%) of total variance.
+
+That missing-data share of total uncertainty is called the **Fraction of Missing Information (FMI)**. Recalling `r = extra / U_bar` (`0.628`), the simple variance share `extra / T_var` algebraically equals `r / (r + 1)`.
+
+Rubin's exact finite-`m` formula, `fmi = (r + 2 / (df_r + 3)) / (r + 1)`, adds a small adjustment (`2 / (df_r + 3)`) on top of `r`, lifting `0.386` to `0.405`.
+
+```r
+# Compute variance share and exact finite-m Fraction of Missing Information
+Q <- c(246.53, 256.81, 249.40, 244.07, 252.24, 247.64, 253.34, 253.33, 250.26, 241.27)
+U <- c(31.94, 47.71, 41.65, 36.53, 48.33, 39.61, 36.32, 38.93, 35.18, 33.97)
+m <- length(Q)
+U_bar <- mean(U)
+B <- var(Q)
+extra <- (1 + 1 / m) * B
+T_var <- U_bar + extra
+r <- extra / U_bar
+df_r <- (m - 1) * (1 + 1 / r)^2
+
+var_share <- extra / T_var
+fmi <- (r + 2 / (df_r + 3)) / (r + 1)
+round(c(r = r, var_share = var_share, fmi = fmi), 3)
+#>         r var_share       fmi 
+#>     0.628     0.386     0.405 
+```
+
+Notice why `fmi` (40.5%) exceeds the 35.8% missing-row rate: `sqft` explains only modest bill variation, and missing homes sit far above observed homes' average size (1,856 vs 1,458 sq ft), so slope wobble stretches uncertainty most in that upper tail.
+
+With a much stronger predictor, `fmi` drops well below the missing-row percentage.
+
+=== step === quiz
+## Quick Check: Predict FMI With a Near-Perfect Predictor
+
+Imagine a new dataset where 35.8% of heating bills are still missing, but observed `sqft` now predicts every January heating bill with almost zero error (`sigma` near 0).
+
+::predict {"correct":2, "gate":true, "code":"sigma_hat <- 0.1  # predictor almost perfectly determines bill", "ok":"Exactly. When sqft pins down every blank bill tightly, all m tables agree closely, so B shrinks near 0 and FMI approaches 0 even with 35.8% blank rows.", "no":"Think about how much the m completed tables disagree with each other when predictions have almost zero noise."}
+- FMI stays locked at 0.358 because 35.8% of rows are blank.
+- Both B and FMI drop close to 0 because every completed table gives almost the same mean.
+- B doubles and FMI climbs toward 1.0.
+::hint FMI depends on between-table disagreement `B`, not just the count of `NA` cells.
+
+=== step === tryit
+## Try It: Pool 10 Imputations With Rubin's Rules
+
+Finish the two blanks to compute between-imputation variance `B` and pooled total variance `T_var` from the 10-row `Q` and `U` vectors.
+
+Run the code to check that `Q_bar` equals `249.49`, `T_var` equals `63.52`, and `SE_mi` equals `7.97`.
+
+```r
+# Pool 10 heating-bill imputations using Rubin's rules
+Q <- c(246.53, 256.81, 249.40, 244.07, 252.24, 247.64, 253.34, 253.33, 250.26, 241.27)
+U <- c(31.94, 47.71, 41.65, 36.53, 48.33, 39.61, 36.32, 38.93, 35.18, 33.97)
+m <- length(Q)
+
+Q_bar <- mean(Q)
+U_bar <- mean(U)
+B <- var(____)
+T_var <- U_bar + (1 + 1 / m) * ____
+SE_mi <- sqrt(T_var)
+round(c(Q_bar = Q_bar, T_var = T_var, SE_mi = SE_mi), 2)
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(Q|U|m|Q_bar|U_bar|B|T_var|SE_mi)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:T_var[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bB\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*B[ \\t]*(?:<-|=)(?![=])|SE_mi[ \\t]*(?:<-|=)(?![=])[^\\n#;]*\\bT_var\\b(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*T_var[ \\t]*(?:<-|=)(?![=])))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*B[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:stats::)?var[ \\t]*[(][ \\t]*Q[ \\t]*[)])\\s*[)]|(?:(?:stats::)?var[ \\t]*[(][ \\t]*Q[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*T_var[ \\t]*(?:<-|=)[ \\t]*(?:(?:[(]\\s*(?:(?:U_bar\\s*\\+\\s*(?:(?:[(][ \\t]*(?:1[ \\t]*\\+[ \\t]*1[ \\t]*/[ \\t]*(?:m|10)|1[ \\t]*/[ \\t]*(?:m|10)[ \\t]*\\+[ \\t]*1)[ \\t]*[)])[ \\t]*\\*[ \\t]*B|B[ \\t]*\\*[ \\t]*(?:[(][ \\t]*(?:1[ \\t]*\\+[ \\t]*1[ \\t]*/[ \\t]*(?:m|10)|1[ \\t]*/[ \\t]*(?:m|10)[ \\t]*\\+[ \\t]*1)[ \\t]*[)]))|(?:(?:[(][ \\t]*(?:1[ \\t]*\\+[ \\t]*1[ \\t]*/[ \\t]*(?:m|10)|1[ \\t]*/[ \\t]*(?:m|10)[ \\t]*\\+[ \\t]*1)[ \\t]*[)])[ \\t]*\\*[ \\t]*B|B[ \\t]*\\*[ \\t]*(?:[(][ \\t]*(?:1[ \\t]*\\+[ \\t]*1[ \\t]*/[ \\t]*(?:m|10)|1[ \\t]*/[ \\t]*(?:m|10)[ \\t]*\\+[ \\t]*1)[ \\t]*[)]))\\s*\\+\\s*U_bar))\\s*[)]|(?:(?:U_bar\\s*\\+\\s*(?:(?:[(][ \\t]*(?:1[ \\t]*\\+[ \\t]*1[ \\t]*/[ \\t]*(?:m|10)|1[ \\t]*/[ \\t]*(?:m|10)[ \\t]*\\+[ \\t]*1)[ \\t]*[)])[ \\t]*\\*[ \\t]*B|B[ \\t]*\\*[ \\t]*(?:[(][ \\t]*(?:1[ \\t]*\\+[ \\t]*1[ \\t]*/[ \\t]*(?:m|10)|1[ \\t]*/[ \\t]*(?:m|10)[ \\t]*\\+[ \\t]*1)[ \\t]*[)]))|(?:(?:[(][ \\t]*(?:1[ \\t]*\\+[ \\t]*1[ \\t]*/[ \\t]*(?:m|10)|1[ \\t]*/[ \\t]*(?:m|10)[ \\t]*\\+[ \\t]*1)[ \\t]*[)])[ \\t]*\\*[ \\t]*B|B[ \\t]*\\*[ \\t]*(?:[(][ \\t]*(?:1[ \\t]*\\+[ \\t]*1[ \\t]*/[ \\t]*(?:m|10)|1[ \\t]*/[ \\t]*(?:m|10)[ \\t]*\\+[ \\t]*1)[ \\t]*[)]))\\s*\\+\\s*U_bar)))|U_bar[ \\t]*\\+[ \\t]*B[ \\t]*\\+[ \\t]*B[ \\t]*/[ \\t]*(?:m|10))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))[\\s\\S]*$", "gate":true, "ok":"Well done. Using var(Q) for between-table variance B and U_bar + (1 + 1 / m) times B for T_var reproduces Q_bar = 249.49, T_var = 63.52, and SE_mi = 7.97.", "no":"Check both blanks: B is the variance of the m point estimates Q, and T_var multiplies (1 + 1 / m) by B before adding U_bar."}
+::hint Between-imputation variance `B` measures the spread across `Q`, not `U`.
+::hint Multiply `(1 + 1 / m)` by `B` in Rubin's total variance formula.
+::solution
+```r
+# Pool 10 heating-bill imputations using Rubin's rules
+Q <- c(246.53, 256.81, 249.40, 244.07, 252.24, 247.64, 253.34, 253.33, 250.26, 241.27)
+U <- c(31.94, 47.71, 41.65, 36.53, 48.33, 39.61, 36.32, 38.93, 35.18, 33.97)
+m <- length(Q)
+
+Q_bar <- mean(Q)
+U_bar <- mean(U)
+B <- var(Q)
+T_var <- U_bar + (1 + 1 / m) * B
+SE_mi <- sqrt(T_var)
+round(c(Q_bar = Q_bar, T_var = T_var, SE_mi = SE_mi), 2)
+```
+
+=== step === concept
+## Proof Across 150 Neighborhoods
+
+One sample can get lucky or unlucky, so repeat the full 120-home experiment 150 times and check how often each 95% confidence interval actually contains $260. Here `logical(n_sim)` stores a `TRUE`/`FALSE` hit per trial and `abs()` gives the distance from $260. Because R treats `TRUE` as `1` and `FALSE` as `0`, `mean(hit_single)` and `mean(hit_mi)` give the exact coverage fractions.
+
+```r
+# Repeat the neighborhood sampling setup 150 times at ~35% MAR missingness
+set.seed(17)
+n <- 120
+n_sim <- 150
+m_sim <- 5
+hit_single <- logical(n_sim)
+hit_mi <- logical(n_sim)
+
+for (s in 1:n_sim) {
+  sqft <- rnorm(n, 1600, 380)
+  bill <- 100 + 0.10 * sqft + rnorm(n, 0, 65)
+  is_miss <- rbinom(n, 1, plogis(-0.82 + 0.0035 * (sqft - 1600))) == 1
+  bill_obs <- ifelse(is_miss, NA, bill)
+  homes <- data.frame(sqft = sqft, bill = bill_obs)
+  obs_homes <- homes[!is_miss, ]
+  miss_homes <- homes[is_miss, ]
+
+  fit0 <- lm(bill ~ sqft, data = homes)
+  b_single <- bill_obs
+  b_single[is_miss] <- predict(fit0, newdata = miss_homes) + rnorm(nrow(miss_homes), 0, summary(fit0)$sigma)
+  hit_single[s] <- abs(mean(b_single) - 260) <= 1.96 * sd(b_single) / sqrt(n)
+
+  Q <- numeric(m_sim)
+  U <- numeric(m_sim)
+  for (k in 1:m_sim) {
+    idx <- sample(nrow(obs_homes), replace = TRUE)
+    fit_k <- lm(bill ~ sqft, data = obs_homes[idx, ])
+    b_k <- bill_obs
+    b_k[is_miss] <- predict(fit_k, newdata = miss_homes) + rnorm(nrow(miss_homes), 0, summary(fit_k)$sigma)
+    Q[k] <- mean(b_k)
+    U[k] <- var(b_k) / n
+  }
+  U_bar <- mean(U)
+  B <- var(Q)
+  extra <- (1 + 1 / m_sim) * B
+  T_var <- U_bar + extra
+  r_s <- extra / U_bar
+  df_s <- (m_sim - 1) * (1 + 1 / r_s)^2
+  hit_mi[s] <- abs(mean(Q) - 260) <= qt(0.975, df_s) * sqrt(T_var)
+}
+
+round(100 * c(single_stoch_pct = mean(hit_single), proper_mi_m5_pct = mean(hit_mi)), 1)
+#> single_stoch_pct proper_mi_m5_pct 
+#>             82.7             94.7 
+```
+
+Even with just `m = 5`, proper MI hits **94.7%** coverage, right on the 95% target, while single stochastic imputation stalls at **82.7%**. Over a longer 1,000-trial check, the steady averages land around roughly 84% to 85% versus about 95% at `m = 10`.
+
+=== step === concept
+## How Large Should m Be?
+
+::prose-only conceptual guidance on choosing m, no visual needed
+
+If `m = 5` already reached 94.7% coverage, why do analysts still pick a larger `m` for final reports?
+
+Small `m` hits the right coverage on average, yet each rerun bounces around more because `B` and `df_r` are estimated from only a handful of tables. Increasing `m` shrinks that rerun-to-rerun Monte Carlo jitter and steadily trims the `(1 + 1 / m) * B` finite-`m` cushion:
+
+- At `m = 5`, the cushion adds **20%** on top of `B`.
+- At `m = 10`, it drops to **10%**.
+- At `m = 40`, it shrinks to **2.5%**.
+
+A practical rule of thumb is `m` roughly equal to `100 * FMI`, which puts our heating-bill analysis (with FMI near 0.40) around `m = 40` so pooled estimates and intervals reproduce cleanly. When several columns have blanks at once, practitioners extend this exact loop to iterate column by column.
+
+=== step === quiz
+## Quick Check: Does Bigger m Fix MNAR?
+
+Suppose homeowners skipped reporting their heating bills specifically because the bills were unusually high, in a way square footage cannot explain (MNAR). If an auditor raises `m` from 5 to 40, does multiple imputation remove the bias?
+
+::quiz {"correct":1, "gate":true, "retry":true, "ok":"Correct. Raising m shrinks Monte Carlo simulation jitter (1 / m), not bias caused by missingness that depends on unobserved values.", "no":"Remember what m controls: 1 + 1/m stabilizes the simulation pool, whereas the imputation model can only adjust for predictors it can observe."}
+- No: larger m only reduces the 1 / m simulation noise, not MNAR bias.
+- Yes: m = 40 recovers the hidden high bills automatically.
+- Yes, as long as we switch from mean() to var().
+::hint Look at the term containing `m` in Rubin's formula: `(1 + 1 / m) * B`. It does not repair missing predictors.
 
 === step === concept
 ## References
 
-::prose-only the point is already made in numbers; references point to the sources for Rubin's rules and the fill-model rule
+::prose-only the sources are text, not a visual
 
-- Rubin, D. B. (1987). Multiple Imputation for Nonresponse in Surveys. Wiley. The original source for multiple imputation and for the pooling rules used throughout this lesson.
-- Rubin, D. B. (1996). [Multiple imputation after 18+ years](https://doi.org/10.1080/01621459.1996.10476908). Journal of the American Statistical Association, 91(434), 473-489. Rubin's own account of how the method had, and had not, been used correctly in the years since.
-- Barnard, J., and Rubin, D. B. (1999). [Small-sample degrees of freedom with multiple imputation](https://doi.org/10.1093/biomet/86.4.948). Biometrika, 86(4), 948-955. The source of the degrees-of-freedom formula used in the Rubin's rules step.
-- Moons, K. G. M., Donders, R. A. R. T., Stijnen, T., and Harrell, F. E. (2006). [Using the outcome for imputation of missing predictor values was preferred](https://doi.org/10.1016/j.jclinepi.2006.01.009). Journal of Clinical Epidemiology, 59(10), 1092-1101. The paper behind the result on including the outcome in the fill model: it reduces bias rather than causing it.
-- White, I. R., Royston, P., and Wood, A. M. (2011). [Multiple imputation using chained equations: issues and guidance for practice](https://doi.org/10.1002/sim.4067). Statistics in Medicine, 30(4), 377-399. The practical guidance behind the rule of thumb to run m near the percentage of missing values.
+- [Rubin (1987), Multiple Imputation for Nonresponse in Surveys](https://onlinelibrary.wiley.com/doi/book/10.1002/9780470316696) - The foundational text introducing proper multiple imputation and Rubin's pooling rules.
+- [van Buuren (2018), Flexible Imputation of Missing Data, Multiple Imputation](https://stefvanbuuren.name/fimd/multiple-imputation.html) - Accessible chapter on proper vs improper imputation and simulation diagnostics.
+- [van Buuren (2018), Flexible Imputation of Missing Data, Pooling](https://stefvanbuuren.name/fimd/sec-pooling.html) - Worked formulas for within-variance, between-variance, degrees of freedom, and FMI.
+- [R stats package manual: lm](https://stat.ethz.ch/R-manual/R-patched/library/stats/html/lm.html) - Base R reference for linear models used in regression imputation.
 
 === step === complete
-## What you can now do with a dataset needing more than one fill
+## You Pooled Missing Data Honestly
 
-You now have the whole method, end to end, and the numbers that show why each part of it matters.
+You saw why even noisy single imputation produces overly narrow confidence intervals under MAR missingness: it freezes one guessed table as observed data and ignores regression-line uncertainty.
 
-- Single imputation gets the point estimate roughly right, 53.576 against a true 53.5, but its interval, 1.835 wide, is built as if every value were real. Measured over 1000 resamples, that interval covers the truth only 80.4% of the time, not the 95% it claims.
-- Multiple imputation repeats the fill model with noise added from its own residual spread, m times, then pools the results with Rubin's rules: a within variance, a between variance, a total variance, and a shrunk degrees of freedom. The pooled interval widens to 2.553, and its measured coverage rises to 91.6%.
-- What goes into the fill model matters as much as the pooling itself. Leaving total_spend out of the model that predicts income_k pooled a slope of 1.887 against a true 2.738. Putting total_spend back in recovered 2.711.
-- m does not need to be large for the point estimate alone. m = 5 already recovers 95.3% of the efficiency of running imputations forever. A stable standard error is a separate concern, and favours an m closer to the share of missing values, here close to 39.
-
-The next time one of your variables has gaps in it, filling them in once and moving on is the easy mistake to make. Filling them in several times, and being honest about how much those fills disagree with each other, is the whole of what multiple imputation asks you to do.
+You then built proper multiple imputation in pure base R using bootstrap parameter resamples plus residual noise, and pooled the `m` estimates with Rubin's rules (`Q_bar`, `U_bar`, `B`, `T`, and FMI) to recover honest 95% coverage.

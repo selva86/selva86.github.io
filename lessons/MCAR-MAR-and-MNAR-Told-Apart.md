@@ -1,8 +1,7 @@
 ---
 title: "Multivariate Measurement and Missing Data Lesson 6: Missing-Data Mechanisms: MCAR, MAR, and MNAR"
-catalog_blurb: "See how much bias MCAR, MAR and MNAR each cost a complete-case analysis."
-description: "MCAR, MAR and MNAR are three reasons data can go missing. See how each one biases a complete-case mean differently, and why mean imputation does not fix it."
-keywords: "MCAR, MAR, MNAR, missing data mechanisms, missing completely at random, missing at random, missing not at random, complete-case analysis, listwise deletion, mean imputation, Rubin missing data taxonomy, selection bias"
+description: "Distinguish MCAR, MAR, and MNAR on one dataset, see why mean imputation shrinks spread and correlation, test missingness with glm(), and explain why no observed test rules out MNAR."
+catalog_blurb: "Tell MCAR, MAR, and MNAR apart and test missingness in R."
 post_type: "LESSON"
 curriculum_id: "4.150.6"
 webr: true
@@ -13,279 +12,598 @@ course_title: "Multivariate Measurement and Missing Data"
 course_lesson: "6"
 course_total: "7"
 course_landing: "Multivariate-Measurement-and-Missing-Data-Course.html"
-course_next: "Multiple-Imputation-Done-Properly.html"
 course_prev: "Item-Response-Theory-and-the-Difficulty-of-a-Question.html"
+course_next: "Multiple-Imputation-Done-Properly.html"
+target_minutes: "12"
 ---
 
 === step === cover
 ## Missing-Data Mechanisms: MCAR, MAR, and MNAR
+<img src="www/lesson-scenes/MCAR-MAR-and-MNAR-Told-Apart.svg" alt="Rooftop solar panel with known kW size linked by a broken amber signal wire to a wall meter showing NA for monthly kWh" class="lesson-scene-img">
 
-Today let's understand the three different reasons a dataset can lose values, and why knowing which one happened matters more than knowing how many values are missing.
+The Maplewood Solar Co-op tracks 300 home rooftop solar systems for one summer month. Every home's rated panel size is recorded on its installation permit, so that column is completely full.
 
-Here is the example we will use for the whole lesson. A clinic runs a 12-week weight-loss program with 300 patients. Every patient steps on a scale at the start, so baseline_weight_kg is known for all 300 of them.
+When the monthly meter logs arrive, about 30% of the electricity readings are blank. Before quoting an average monthly output or estimating how much extra electricity each kilowatt of panels produces, the co-op has to ask what happened to those silent meters.
 
-At the end of the 12 weeks, each patient is supposed to come back for one more weigh-in, so the clinic can record how much weight they actually lost. But 81 of the 300 patients never come back for that final weigh-in.
+Dropping the blank rows looks easy, and filling them with the average looks even tidier. Yet both shortcuts can give misleading answers depending on the reason those readings disappeared.
 
-The chart below plots every patient's baseline weight against whether they came back. A point at 1 means that patient's final weigh-in is missing. A point at 0 means it was recorded.
+When does dropping blank rows still give an honest answer, and can the data itself ever prove why they went missing?
 
-::widget chart-plotter {"data":[{"x":115.6,"y":0},{"x":86.5,"y":0},{"x":100.4,"y":0},{"x":104.5,"y":1},{"x":101.1,"y":0},{"x":93.4,"y":0},{"x":117.7,"y":0},{"x":93.6,"y":0},{"x":125.3,"y":1},{"x":94.1,"y":0},{"x":114.6,"y":0},{"x":129.3,"y":0},{"x":74.2,"y":1},{"x":90.8,"y":0},{"x":93.0,"y":0},{"x":104.5,"y":0},{"x":90.7,"y":1},{"x":55.2,"y":0},{"x":58.4,"y":1},{"x":114.8,"y":0},{"x":90.4,"y":0},{"x":68.3,"y":1},{"x":92.4,"y":0},{"x":113.2,"y":0},{"x":123.4,"y":0},{"x":88.5,"y":1},{"x":91.1,"y":0},{"x":68.6,"y":0},{"x":101.9,"y":1},{"x":85.4,"y":1},{"x":101.8,"y":0},{"x":105.6,"y":1},{"x":110.5,"y":0},{"x":85.9,"y":0},{"x":102.6,"y":0},{"x":69.2,"y":1},{"x":83.2,"y":1},{"x":82.2,"y":1},{"x":58.8,"y":1},{"x":95.5,"y":1},{"x":98.1,"y":1},{"x":89.6,"y":0},{"x":106.4,"y":0},{"x":84.1,"y":0},{"x":74.5,"y":0},{"x":101.5,"y":0},{"x":82.8,"y":0},{"x":116.7,"y":0},{"x":88.5,"y":0},{"x":104.8,"y":0},{"x":99.8,"y":0},{"x":83.2,"y":1},{"x":118.6,"y":0},{"x":104.6,"y":1},{"x":96.3,"y":0},{"x":99.1,"y":0},{"x":105.2,"y":0},{"x":96.3,"y":0},{"x":50.1,"y":0},{"x":99.3,"y":1},{"x":89.5,"y":0},{"x":97.8,"y":0},{"x":103.7,"y":1},{"x":116.0,"y":0},{"x":84.1,"y":1},{"x":114.5,"y":0},{"x":100.0,"y":0},{"x":110.6,"y":0},{"x":108.8,"y":0},{"x":105.8,"y":1},{"x":79.4,"y":0},{"x":93.6,"y":0},{"x":104.4,"y":0},{"x":80.7,"y":1},{"x":86.9,"y":0},{"x":103.7,"y":0},{"x":106.5,"y":0},{"x":102.0,"y":1},{"x":81.7,"y":0},{"x":78.5,"y":0},{"x":117.7,"y":0},{"x":98.9,"y":0},{"x":96.3,"y":0},{"x":93.2,"y":0},{"x":77.1,"y":1},{"x":104.2,"y":0},{"x":91.7,"y":0},{"x":92.3,"y":0},{"x":109.0,"y":0},{"x":107.3,"y":0},{"x":115.9,"y":0},{"x":87.9,"y":1},{"x":104.8,"y":0},{"x":115.9,"y":0},{"x":78.3,"y":0},{"x":82.1,"y":0},{"x":78.0,"y":1},{"x":73.1,"y":0},{"x":96.2,"y":0},{"x":104.8,"y":0},{"x":113.0,"y":0},{"x":110.7,"y":1},{"x":80.0,"y":1},{"x":122.7,"y":0},{"x":85.0,"y":0},{"x":96.6,"y":0},{"x":88.7,"y":0},{"x":93.2,"y":0},{"x":97.8,"y":0},{"x":96.8,"y":0},{"x":94.6,"y":1},{"x":96.6,"y":0},{"x":87.7,"y":0},{"x":87.4,"y":1},{"x":70.1,"y":0},{"x":89.3,"y":0},{"x":87.3,"y":0},{"x":135.5,"y":0},{"x":74.6,"y":0},{"x":97.1,"y":0},{"x":72.6,"y":0},{"x":72.9,"y":0},{"x":96.9,"y":0},{"x":80.1,"y":1},{"x":95.0,"y":0},{"x":88.6,"y":1},{"x":85.8,"y":0},{"x":64.6,"y":1},{"x":76.6,"y":0},{"x":97.7,"y":0},{"x":103.5,"y":0},{"x":87.6,"y":0},{"x":95.0,"y":1},{"x":111.8,"y":0},{"x":116.6,"y":0},{"x":78.5,"y":0},{"x":93.2,"y":1},{"x":113.0,"y":0},{"x":88.0,"y":0},{"x":94.2,"y":0},{"x":93.7,"y":0},{"x":81.7,"y":0},{"x":88.3,"y":0},{"x":94.6,"y":0},{"x":88.8,"y":0},{"x":111.7,"y":0},{"x":87.8,"y":1},{"x":88.5,"y":0},{"x":105.5,"y":1},{"x":79.2,"y":0},{"x":94.4,"y":0},{"x":71.7,"y":1},{"x":112.5,"y":0},{"x":90.9,"y":1},{"x":88.0,"y":0},{"x":76.4,"y":0},{"x":94.9,"y":0},{"x":83.0,"y":0},{"x":87.0,"y":0},{"x":114.3,"y":0},{"x":92.4,"y":0},{"x":78.9,"y":0},{"x":97.4,"y":0},{"x":89.6,"y":0},{"x":103.9,"y":1},{"x":116.5,"y":0},{"x":80.1,"y":0},{"x":101.8,"y":0},{"x":96.3,"y":1},{"x":108.4,"y":0},{"x":91.6,"y":1},{"x":107.5,"y":1},{"x":68.8,"y":0},{"x":120.3,"y":1},{"x":108.0,"y":1},{"x":92.7,"y":0},{"x":73.3,"y":0},{"x":104.6,"y":0},{"x":102.2,"y":0},{"x":94.9,"y":0},{"x":97.3,"y":1},{"x":86.2,"y":1},{"x":100.5,"y":1},{"x":99.4,"y":1},{"x":90.8,"y":0},{"x":75.0,"y":0},{"x":105.5,"y":0},{"x":103.3,"y":0},{"x":82.5,"y":1},{"x":71.1,"y":0},{"x":98.1,"y":0},{"x":89.8,"y":1},{"x":98.8,"y":0},{"x":75.6,"y":0},{"x":80.6,"y":0},{"x":111.3,"y":0},{"x":101.1,"y":0},{"x":103.8,"y":1},{"x":122.2,"y":0},{"x":96.9,"y":1},{"x":65.0,"y":1},{"x":100.0,"y":0},{"x":112.6,"y":0},{"x":125.9,"y":0},{"x":74.3,"y":0},{"x":77.7,"y":1},{"x":84.4,"y":0},{"x":79.2,"y":0},{"x":85.3,"y":1},{"x":92.2,"y":0},{"x":77.0,"y":0},{"x":125.6,"y":0},{"x":96.6,"y":1},{"x":93.7,"y":0},{"x":102.4,"y":0},{"x":95.6,"y":0},{"x":93.0,"y":1},{"x":117.2,"y":0},{"x":91.7,"y":0},{"x":75.7,"y":1},{"x":100.8,"y":0},{"x":89.7,"y":0},{"x":87.2,"y":0},{"x":79.0,"y":0},{"x":101.4,"y":0},{"x":92.4,"y":0},{"x":102.7,"y":1},{"x":91.5,"y":0},{"x":85.1,"y":0},{"x":113.8,"y":0},{"x":90.9,"y":1},{"x":109.2,"y":0},{"x":77.0,"y":0},{"x":88.0,"y":0},{"x":91.0,"y":0},{"x":89.1,"y":0},{"x":115.2,"y":0},{"x":94.7,"y":0},{"x":98.7,"y":0},{"x":80.9,"y":1},{"x":84.1,"y":1},{"x":110.0,"y":0},{"x":113.9,"y":0},{"x":113.7,"y":0},{"x":74.3,"y":1},{"x":125.7,"y":0},{"x":110.3,"y":1},{"x":94.6,"y":0},{"x":105.6,"y":0},{"x":80.4,"y":0},{"x":78.6,"y":1},{"x":95.7,"y":0},{"x":77.0,"y":0},{"x":97.9,"y":0},{"x":114.5,"y":0},{"x":79.5,"y":0},{"x":83.9,"y":0},{"x":95.7,"y":1},{"x":79.7,"y":0},{"x":89.3,"y":1},{"x":108.1,"y":0},{"x":109.5,"y":0},{"x":100.8,"y":0},{"x":67.2,"y":0},{"x":94.2,"y":1},{"x":111.0,"y":0},{"x":107.2,"y":0},{"x":92.1,"y":0},{"x":54.5,"y":1},{"x":95.9,"y":1},{"x":103.6,"y":0},{"x":95.7,"y":0},{"x":97.4,"y":0},{"x":101.5,"y":1},{"x":89.1,"y":0},{"x":114.6,"y":0},{"x":102.1,"y":0},{"x":76.4,"y":1},{"x":115.7,"y":0},{"x":113.1,"y":0},{"x":107.4,"y":0},{"x":70.1,"y":1},{"x":86.5,"y":1},{"x":104.5,"y":0},{"x":95.7,"y":0},{"x":100.2,"y":1},{"x":131.9,"y":0},{"x":82.7,"y":1},{"x":63.3,"y":1},{"x":99.1,"y":0},{"x":84.7,"y":1},{"x":101.7,"y":0},{"x":82.8,"y":0},{"x":128.2,"y":0},{"x":93.1,"y":0},{"x":87.8,"y":0},{"x":92.5,"y":0},{"x":107.9,"y":0},{"x":96.5,"y":1},{"x":70.6,"y":0}],"geoms":["point"],"x":"baseline weight (kg)","y":"missing (1) or observed (0)","code":{"point":"ggplot(patients, aes(x = baseline_weight_kg, y = missing)) +\n  geom_point(alpha = 0.5)"}}
+=== step === concept
+## Start With Four Homes
 
-Eighty-one patients sit up at 1. Look at where they fall along the x-axis: some light, some heavy, spread across the whole range, but maybe not quite evenly. Why did these particular 81 not come back, and not some other 81? That question has three different answers, and as you will see, they do not all cost you the same.
+Picture just four homes from the co-op, where `rated_kw` is the panel size in kilowatts and `kwh` is the monthly electricity reading:
 
-=== step === widget
-## Three reasons a value can be missing
+| Home | `rated_kw` | `kwh` |
+| --- | --- | --- |
+| A | 4.0 | 480 |
+| B | 4.0 | `NA` |
+| C | 8.0 | 960 |
+| D | 8.0 | 940 |
 
-There are exactly three reasons a value can go missing, and statisticians have a name for each one. The name describes what the missingness depends on, nothing more.
+If you drop Home B and average only the three observed readings, you get `(480 + 960 + 940) / 3 = 793.3` kWh. Dropping every row with an `NA` and analyzing only what remains is called **complete-case analysis**.
 
-The first reason is nothing at all. A lab misplaces a form, a courier loses a sample, a server drops a row. The chance a value is missing has nothing to do with the patient's weight, their progress, or anything else. Statisticians call this **MCAR**, missing completely at random.
+Is `793.3` kWh fair? If Home B was a typical 4 kW roof producing 470 kWh, the true four-home average is `(480 + 470 + 960 + 940) / 4 = 712.5` kWh. Dropping Home B overstated the average by `80.8` kWh because a small roof disappeared.
 
-The second reason is something you already measured. Heavier patients might find a 12-week program harder to stick with and drop out more often, regardless of how much weight they are actually losing. The missingness depends on baseline_weight_kg, a column you already have, in full, for everyone.
+=== step === concept
+## Simulate the 300-Home Solar Dataset
 
-Statisticians call this **MAR**, missing at random. The name is a little misleading: it does not mean "missing for no reason." It means the reason is written down somewhere else in your data.
+To test all three missing-data patterns on the exact same homes, we will build a 300-home co-op cohort in R. Here `set.seed(104)` locks the random draw so every run matches, `runif()` picks sizes between `3` and `10` kW, `rnorm()` adds random month-to-month weather noise, and `round()` cleans up decimals.
 
-The third reason is the value itself. Patients who are losing the least weight may feel discouraged and skip the final weigh-in precisely because the number would be disappointing. Here the missingness depends on true_loss_kg, the very column with the hole in it. Statisticians call this **MNAR**, missing not at random.
+Each kilowatt produces about `120` kWh per month, plus or minus normal noise with a standard deviation of `120` kWh.
 
-The chart below shows all three side by side. It takes the same 60 patients and plots their baseline weight under each mechanism, colored by which one applies. Toggle to the histogram view to see how each mechanism spreads its missing patients across baseline weight differently.
+```r
+# Build the complete 300-home cohort and inspect the first 5 homes
+set.seed(104)
+n <- 300
+rated_kw <- round(runif(n, 3, 10), 1)
+kwh_true <- round(120 * rated_kw + rnorm(n, 0, 120))
 
-::widget chart-plotter {"data":[{"x":100.4,"y":0,"fill":"MCAR"},{"x":93.4,"y":1,"fill":"MCAR"},{"x":94.1,"y":0,"fill":"MCAR"},{"x":55.2,"y":0,"fill":"MCAR"},{"x":90.4,"y":0,"fill":"MCAR"},{"x":68.3,"y":0,"fill":"MCAR"},{"x":101.8,"y":1,"fill":"MCAR"},{"x":105.6,"y":0,"fill":"MCAR"},{"x":95.5,"y":0,"fill":"MCAR"},{"x":98.1,"y":1,"fill":"MCAR"},{"x":96.3,"y":0,"fill":"MCAR"},{"x":99.1,"y":0,"fill":"MCAR"},{"x":50.1,"y":0,"fill":"MCAR"},{"x":116.0,"y":0,"fill":"MCAR"},{"x":93.6,"y":1,"fill":"MCAR"},{"x":80.7,"y":0,"fill":"MCAR"},{"x":92.3,"y":0,"fill":"MCAR"},{"x":107.3,"y":0,"fill":"MCAR"},{"x":104.8,"y":0,"fill":"MCAR"},{"x":104.8,"y":0,"fill":"MCAR"},{"x":80.0,"y":0,"fill":"MCAR"},{"x":97.8,"y":1,"fill":"MCAR"},{"x":87.4,"y":0,"fill":"MCAR"},{"x":135.5,"y":0,"fill":"MCAR"},{"x":72.6,"y":0,"fill":"MCAR"},{"x":80.1,"y":1,"fill":"MCAR"},{"x":111.8,"y":1,"fill":"MCAR"},{"x":79.2,"y":0,"fill":"MCAR"},{"x":116.5,"y":0,"fill":"MCAR"},{"x":80.1,"y":0,"fill":"MCAR"},{"x":101.8,"y":0,"fill":"MCAR"},{"x":91.6,"y":0,"fill":"MCAR"},{"x":107.5,"y":0,"fill":"MCAR"},{"x":120.3,"y":0,"fill":"MCAR"},{"x":104.6,"y":0,"fill":"MCAR"},{"x":97.3,"y":0,"fill":"MCAR"},{"x":75.0,"y":0,"fill":"MCAR"},{"x":105.5,"y":0,"fill":"MCAR"},{"x":75.6,"y":0,"fill":"MCAR"},{"x":80.6,"y":0,"fill":"MCAR"},{"x":84.4,"y":0,"fill":"MCAR"},{"x":102.4,"y":0,"fill":"MCAR"},{"x":117.2,"y":0,"fill":"MCAR"},{"x":89.7,"y":0,"fill":"MCAR"},{"x":77.0,"y":1,"fill":"MCAR"},{"x":80.9,"y":0,"fill":"MCAR"},{"x":125.7,"y":0,"fill":"MCAR"},{"x":94.6,"y":1,"fill":"MCAR"},{"x":105.6,"y":0,"fill":"MCAR"},{"x":67.2,"y":0,"fill":"MCAR"},{"x":92.1,"y":0,"fill":"MCAR"},{"x":103.6,"y":1,"fill":"MCAR"},{"x":95.7,"y":0,"fill":"MCAR"},{"x":101.5,"y":1,"fill":"MCAR"},{"x":115.7,"y":0,"fill":"MCAR"},{"x":113.1,"y":1,"fill":"MCAR"},{"x":70.1,"y":1,"fill":"MCAR"},{"x":131.9,"y":0,"fill":"MCAR"},{"x":82.8,"y":0,"fill":"MCAR"},{"x":107.9,"y":1,"fill":"MCAR"},{"x":100.4,"y":0,"fill":"MAR"},{"x":93.4,"y":0,"fill":"MAR"},{"x":94.1,"y":0,"fill":"MAR"},{"x":55.2,"y":0,"fill":"MAR"},{"x":90.4,"y":0,"fill":"MAR"},{"x":68.3,"y":0,"fill":"MAR"},{"x":101.8,"y":0,"fill":"MAR"},{"x":105.6,"y":1,"fill":"MAR"},{"x":95.5,"y":0,"fill":"MAR"},{"x":98.1,"y":1,"fill":"MAR"},{"x":96.3,"y":0,"fill":"MAR"},{"x":99.1,"y":1,"fill":"MAR"},{"x":50.1,"y":0,"fill":"MAR"},{"x":116.0,"y":1,"fill":"MAR"},{"x":93.6,"y":1,"fill":"MAR"},{"x":80.7,"y":0,"fill":"MAR"},{"x":92.3,"y":0,"fill":"MAR"},{"x":107.3,"y":1,"fill":"MAR"},{"x":104.8,"y":0,"fill":"MAR"},{"x":104.8,"y":1,"fill":"MAR"},{"x":80.0,"y":0,"fill":"MAR"},{"x":97.8,"y":0,"fill":"MAR"},{"x":87.4,"y":1,"fill":"MAR"},{"x":135.5,"y":1,"fill":"MAR"},{"x":72.6,"y":0,"fill":"MAR"},{"x":80.1,"y":0,"fill":"MAR"},{"x":111.8,"y":1,"fill":"MAR"},{"x":79.2,"y":0,"fill":"MAR"},{"x":116.5,"y":1,"fill":"MAR"},{"x":80.1,"y":0,"fill":"MAR"},{"x":101.8,"y":0,"fill":"MAR"},{"x":91.6,"y":0,"fill":"MAR"},{"x":107.5,"y":1,"fill":"MAR"},{"x":120.3,"y":1,"fill":"MAR"},{"x":104.6,"y":0,"fill":"MAR"},{"x":97.3,"y":1,"fill":"MAR"},{"x":75.0,"y":0,"fill":"MAR"},{"x":105.5,"y":0,"fill":"MAR"},{"x":75.6,"y":0,"fill":"MAR"},{"x":80.6,"y":0,"fill":"MAR"},{"x":84.4,"y":0,"fill":"MAR"},{"x":102.4,"y":0,"fill":"MAR"},{"x":117.2,"y":1,"fill":"MAR"},{"x":89.7,"y":0,"fill":"MAR"},{"x":77.0,"y":0,"fill":"MAR"},{"x":80.9,"y":0,"fill":"MAR"},{"x":125.7,"y":1,"fill":"MAR"},{"x":94.6,"y":0,"fill":"MAR"},{"x":105.6,"y":1,"fill":"MAR"},{"x":67.2,"y":0,"fill":"MAR"},{"x":92.1,"y":0,"fill":"MAR"},{"x":103.6,"y":1,"fill":"MAR"},{"x":95.7,"y":0,"fill":"MAR"},{"x":101.5,"y":1,"fill":"MAR"},{"x":115.7,"y":0,"fill":"MAR"},{"x":113.1,"y":1,"fill":"MAR"},{"x":70.1,"y":0,"fill":"MAR"},{"x":131.9,"y":1,"fill":"MAR"},{"x":82.8,"y":0,"fill":"MAR"},{"x":107.9,"y":1,"fill":"MAR"},{"x":100.4,"y":0,"fill":"MNAR"},{"x":93.4,"y":0,"fill":"MNAR"},{"x":94.1,"y":0,"fill":"MNAR"},{"x":55.2,"y":0,"fill":"MNAR"},{"x":90.4,"y":0,"fill":"MNAR"},{"x":68.3,"y":1,"fill":"MNAR"},{"x":101.8,"y":0,"fill":"MNAR"},{"x":105.6,"y":1,"fill":"MNAR"},{"x":95.5,"y":1,"fill":"MNAR"},{"x":98.1,"y":1,"fill":"MNAR"},{"x":96.3,"y":0,"fill":"MNAR"},{"x":99.1,"y":0,"fill":"MNAR"},{"x":50.1,"y":0,"fill":"MNAR"},{"x":116.0,"y":0,"fill":"MNAR"},{"x":93.6,"y":0,"fill":"MNAR"},{"x":80.7,"y":1,"fill":"MNAR"},{"x":92.3,"y":0,"fill":"MNAR"},{"x":107.3,"y":0,"fill":"MNAR"},{"x":104.8,"y":0,"fill":"MNAR"},{"x":104.8,"y":0,"fill":"MNAR"},{"x":80.0,"y":1,"fill":"MNAR"},{"x":97.8,"y":0,"fill":"MNAR"},{"x":87.4,"y":1,"fill":"MNAR"},{"x":135.5,"y":0,"fill":"MNAR"},{"x":72.6,"y":0,"fill":"MNAR"},{"x":80.1,"y":1,"fill":"MNAR"},{"x":111.8,"y":0,"fill":"MNAR"},{"x":79.2,"y":0,"fill":"MNAR"},{"x":116.5,"y":0,"fill":"MNAR"},{"x":80.1,"y":0,"fill":"MNAR"},{"x":101.8,"y":0,"fill":"MNAR"},{"x":91.6,"y":1,"fill":"MNAR"},{"x":107.5,"y":1,"fill":"MNAR"},{"x":120.3,"y":1,"fill":"MNAR"},{"x":104.6,"y":0,"fill":"MNAR"},{"x":97.3,"y":1,"fill":"MNAR"},{"x":75.0,"y":0,"fill":"MNAR"},{"x":105.5,"y":0,"fill":"MNAR"},{"x":75.6,"y":0,"fill":"MNAR"},{"x":80.6,"y":0,"fill":"MNAR"},{"x":84.4,"y":0,"fill":"MNAR"},{"x":102.4,"y":0,"fill":"MNAR"},{"x":117.2,"y":0,"fill":"MNAR"},{"x":89.7,"y":0,"fill":"MNAR"},{"x":77.0,"y":0,"fill":"MNAR"},{"x":80.9,"y":1,"fill":"MNAR"},{"x":125.7,"y":0,"fill":"MNAR"},{"x":94.6,"y":0,"fill":"MNAR"},{"x":105.6,"y":0,"fill":"MNAR"},{"x":67.2,"y":0,"fill":"MNAR"},{"x":92.1,"y":0,"fill":"MNAR"},{"x":103.6,"y":0,"fill":"MNAR"},{"x":95.7,"y":0,"fill":"MNAR"},{"x":101.5,"y":1,"fill":"MNAR"},{"x":115.7,"y":0,"fill":"MNAR"},{"x":113.1,"y":0,"fill":"MNAR"},{"x":70.1,"y":1,"fill":"MNAR"},{"x":131.9,"y":0,"fill":"MNAR"},{"x":82.8,"y":0,"fill":"MNAR"},{"x":107.9,"y":0,"fill":"MNAR"}],"geoms":["point","histogram"],"x":"baseline weight (kg)","y":"missing (1) or observed (0)","code":{"point":"ggplot(patients, aes(x = baseline_weight_kg, y = missing, color = mechanism)) +\n  geom_point(size = 2)","histogram":"ggplot(patients, aes(x = baseline_weight_kg, fill = mechanism)) +\n  geom_histogram(position = \"identity\", alpha = 0.5, bins = 15)"}}
+head(data.frame(rated_kw, kwh_true), 5)
+#>   rated_kw kwh_true
+#> 1      5.6      814
+#> 2      8.4      994
+#> 3      8.1     1043
+#> 4      9.8     1063
+#> 5      8.2      959
+```
 
-Under MCAR, the missing points scatter evenly across the whole weight range, because nothing about the weight picked them out. Under MAR, they lean toward the heavier end, because baseline weight is literally the variable driving the dropout. Under MNAR, they follow a pattern too, but a weaker one that leans the other way, because nothing in the MNAR rule looks at baseline weight directly: it only looks at the loss, which happens to be related to baseline weight. You will see exactly how related in a few minutes.
+Home 1 has `5.6` kW of panels and produced `814` kWh, while Home 4 has `9.8` kW and produced `1063` kWh.
+
+=== step === concept
+## Compute the Full-Data Benchmark
+
+Before any values go missing, fit a straight line with `fit_true <- lm(kwh_true ~ rated_kw)` and record the five full-data numbers we will compare every shortcut against.
+
+Calling `coef(fit_true)` returns both line coefficients: `[1]` is the intercept and `[2]` is the slope. Wrapping each in `unname()` strips R's built-in `(Intercept)` and `rated_kw` labels so `c()` prints clean names.
+
+```r
+# Compute full-data benchmark summary statistics and regression line
+set.seed(104)
+n <- 300
+rated_kw <- round(runif(n, 3, 10), 1)
+kwh_true <- round(120 * rated_kw + rnorm(n, 0, 120))
+
+fit_true <- lm(kwh_true ~ rated_kw)
+c(mean = round(mean(kwh_true), 1),
+  sd = round(sd(kwh_true), 1),
+  cor = round(cor(rated_kw, kwh_true), 3),
+  intercept = round(unname(coef(fit_true)[1]), 1),
+  slope = round(unname(coef(fit_true)[2]), 1))
+#>      mean        sd       cor intercept     slope 
+#>   776.900   274.600     0.897     1.500   119.900
+```
+
+Across all 300 homes, the true average output is `776.9` kWh with a spread (`sd`) of `274.6` kWh. Roof size and output correlate strongly at `0.897`, with an intercept of `1.5` kWh and a slope of `119.9` kWh per kW.
+
+In real work, we never see `kwh_true` for the blank homes. We keep it here purely as a yardstick to watch each shortcut fail or hold up.
 
 === step === quiz
-## Quick check: name the mechanism
+## Quick Check: The Benchmark Numbers
 
-A separate clinical trial includes a follow-up blood draw at the end of the study. Younger patients skip that blood draw more often than older patients, regardless of what the result would have shown. Which mechanism is this?
-
-::quiz {"correct": 2, "gate": true, "difficulty": "intermediate"}
-- MCAR, because there is no reason a blood draw should ever be skipped ::no
-- MAR, because the missingness depends on age, something already recorded for every patient ::ok Right. Age is recorded for every patient, including the ones who skipped the draw, so once you know age, whether the draw happened has nothing left to do with the result it would have shown. That is exactly what MAR means.
-- MNAR, because it is the younger patients who are skipping it ::no Not quite. The missingness here tracks age, something already written down for every patient, not the blood result itself. That makes it MAR: missing at random, conditional on an observed variable. MCAR would need no reason at all, and MNAR would need the unobserved result itself to be doing the driving.
+::fill-blank {"gate":true, "prompt":"Dropping every row with an NA reading is called ___ analysis. On our 300-home benchmark, every extra kilowatt adds about ___ kWh per month.", "blanks":["complete-case","119.9"], "bank":["complete-case","119.9","full-sample","776.9","274.6"], "ok":"Exactly right. Complete-case analysis drops rows with missing values, and the true regression slope is 119.9 kWh per kW.", "no":"Look at the term introduced on the four-home table and the slope value printed in the 300-home benchmark output."}
+::hint The average monthly output is 776.9 kWh, while the slope tells you how many kWh each extra kW adds.
+::hint The first blank names the shortcut of throwing away rows that contain NA.
 
 === step === concept
-## One dataset, three missing versions
+## Mechanism 1: Random Dropouts (MCAR)
 
-Before building the three mechanisms, start with the complete truth: what every patient's weight loss actually was, if nobody had skipped a single weigh-in.
+First, suppose a cellular tower drops about 30% of meter reports purely by chance. Small roofs and large roofs lose signal at the same rate, and sunny roofs drop out just as often as shaded roofs.
 
-Simulate baseline weight and true weight loss for all 300 patients.
+When the chance of `NA` does not depend on `rated_kw` or on the hidden `kwh` value itself, the data are **Missing Completely at Random (MCAR)**.
+
+The code uses `rbinom(n, 1, 0.30)` to flip 300 coins that land `1` (missing) with probability `0.30`. R treats `TRUE` as `1` and `FALSE` as `0`, so `sum(is.na(...))` counts the blanks; `use = "complete.obs"` tells `cor()` to ignore blank pairs, and `lm()` drops `NA` rows automatically.
 
 ```r
-# Simulate baseline weight and true weight loss for all 300 patients
-set.seed(42)
-baseline_weight_kg <- rnorm(300, mean = 95, sd = 15)
-true_loss_kg <- 2 + 0.05 * baseline_weight_kg + rnorm(300, mean = 0, sd = 2.5)
-mean(true_loss_kg)
-sd(true_loss_kg)
-#> [1] 6.66489
-#> [1] 2.5979
+# Simulate MCAR: 30% random cell-tower dropout independent of x and y
+set.seed(104)
+n <- 300
+rated_kw <- round(runif(n, 3, 10), 1)
+kwh_true <- round(120 * rated_kw + rnorm(n, 0, 120))
+
+set.seed(14)
+miss_mcar <- rbinom(n, 1, 0.30)
+kwh_mcar <- ifelse(miss_mcar == 1, NA, kwh_true)
+
+c(n_miss = sum(is.na(kwh_mcar)),
+  mean = round(mean(kwh_mcar, na.rm = TRUE), 1),
+  sd = round(sd(kwh_mcar, na.rm = TRUE), 1),
+  cor = round(cor(rated_kw, kwh_mcar, use = "complete.obs"), 3),
+  slope = round(unname(coef(lm(kwh_mcar ~ rated_kw))[2]), 1))
+#>  n_miss    mean      sd     cor   slope 
+#>  89.000 785.000 277.300   0.896 119.500
 ```
 
-`rnorm(300, mean = 95, sd = 15)` draws 300 baseline weights from a normal distribution centered at 95 kg. `true_loss_kg` is built so that heavier patients tend to lose a little more weight, through the `0.05 * baseline_weight_kg` term, plus some random noise on top. Across all 300 patients, the true mean weight loss is 6.66 kg, with a standard deviation of 2.60 kg.
+We lost `89` of `300` homes (`29.7%`). Every complete-case estimate barely budged from the benchmark: mean `785.0` vs `776.9`, SD `277.3` vs `274.6`, correlation `0.896` vs `0.897`, and slope `119.5` vs `119.9`.
 
-This is the dataset nobody in real life ever gets to see complete, because real studies have dropouts. From here, the same 300 true values will go missing three separate ways, one mechanism at a time, so you can compare the exact same analysis against the exact same truth every time.
+Under MCAR, complete-case analysis is unbiased. The price you pay is smaller sample size (`211` homes instead of `300`), which adds slight noise rather than pulling answers systematically off course.
 
 === step === concept
-## Complete-case analysis under MCAR
+## Why Mean Imputation Breaks Even Under MCAR
 
-Start with the easiest case. Under MCAR, whether a value is missing has nothing to do with anything, not the baseline weight and not the loss itself. Simulate that by giving every patient an independent 30% chance of missing their final weigh-in.
+Because MCAR leaves the average intact, analysts are often tempted to fill every `NA` with the observed average so they can keep all rows. Try it on our four-home list first: `c(480, 960, 940, NA)`.
 
-```r
-# Give every patient an independent chance of missing the final weigh-in
-miss_mcar <- rbinom(300, 1, 0.3) == 1
-mean(miss_mcar)
-mean(true_loss_kg[!miss_mcar])
-#> [1] 0.2833333
-#> [1] 6.700796
-```
+The three observed homes have a mean of `793.3` and an SD of `271.5`. Plug `793.3` into the blank spot, and the mean stays `793.3`, yet the SD drops to `221.7` because a number equal to the average adds zero spread.
 
-`rbinom(300, 1, 0.3)` flips 300 independent coins, each one landing missing with probability 0.3. This particular draw happened to miss 28.3% of patients, 85 of the 300. A **complete-case analysis** simply drops every patient with a missing value and averages what is left: `true_loss_kg[!miss_mcar]` keeps only the 215 patients who returned.
-
-The complete-case mean comes out to 6.70 kg, against a true mean of 6.66 kg. That 0.04 kg gap is not a problem. It is just sampling noise, the same kind of wobble you would get from averaging any random 215 patients out of 300. Under MCAR, dropping the missing patients costs you precision, since you now have fewer patients to average over, but it does not cost you accuracy.
-
-=== step === concept
-## What MAR costs a complete-case analysis
-
-Now make missingness depend on something you can see: baseline weight. Heavier patients are more likely to drop out of the program before the final weigh-in.
+Replacing every `NA` with the observed mean is called **mean imputation**. Watch what it does to all 300 homes under MCAR:
 
 ```r
-# Give heavier patients a higher chance of missing the final weigh-in
-miss_mar <- rbinom(300, 1, plogis(-1.10 + 0.09 * (baseline_weight_kg - 95))) == 1
-mean(miss_mar)
-mean(baseline_weight_kg)
-mean(baseline_weight_kg[!miss_mar])
-mean(true_loss_kg[!miss_mar])
-#> [1] 0.31
-#> [1] 94.67331
-#> [1] 89.87914
-#> [1] 6.432029
+# Compare complete-case MCAR against naive mean imputation
+set.seed(104)
+n <- 300
+rated_kw <- round(runif(n, 3, 10), 1)
+kwh_true <- round(120 * rated_kw + rnorm(n, 0, 120))
+set.seed(14)
+kwh_mcar <- ifelse(rbinom(n, 1, 0.30) == 1, NA, kwh_true)
+
+kwh_imp <- ifelse(is.na(kwh_mcar), mean(kwh_mcar, na.rm = TRUE), kwh_mcar)
+
+c(mean_cc = round(mean(kwh_mcar, na.rm = TRUE), 1), mean_imp = round(mean(kwh_imp), 1),
+  sd_cc = round(sd(kwh_mcar, na.rm = TRUE), 1), sd_imp = round(sd(kwh_imp), 1),
+  cor_cc = round(cor(rated_kw, kwh_mcar, use = "complete.obs"), 3), cor_imp = round(cor(rated_kw, kwh_imp), 3),
+  slope_cc = round(unname(coef(lm(kwh_mcar ~ rated_kw))[2]), 1), slope_imp = round(unname(coef(lm(kwh_imp ~ rated_kw))[2]), 1))
+#>   mean_cc  mean_imp     sd_cc    sd_imp    cor_cc   cor_imp  slope_cc slope_imp 
+#>   785.000   785.000   277.300   232.400     0.896     0.759   119.500    85.800
 ```
 
-`plogis()` turns a number into a probability between 0 and 1. Here, the probability of missing rises as baseline_weight_kg climbs above 95 kg, so heavier patients are more likely to drop out. This draw lost 31% of patients, 93 of the 300.
+The mean stays frozen at `785.0`, hiding the damage. Meanwhile the SD shrinks from `277.3` to `232.4`, the correlation plunges from `0.896` to `0.759`, and the regression slope collapses from `119.5` to `85.8` kWh per kW.
 
-Look at the two baseline-weight means. Across all 300 patients, the average baseline weight is 94.67 kg. But among the 207 patients who stayed in the study, it drops to 89.88 kg: the heavier patients, the ones more likely to miss their final weigh-in, are underrepresented in what is left.
-
-Since true_loss_kg was built so that heavier patients lose slightly more weight, a sample that skews lighter also skews toward smaller losses. The complete-case mean comes out to 6.43 kg against a true 6.66 kg, a bias of -0.23 kg. That is a real, moderate bias, and it comes entirely from the dropout rule, not from anything wrong with the measurement itself.
-
-=== step === concept
-## Why MNAR is the one that really hurts
-
-The last mechanism makes missingness depend on the value that is actually missing: the weight loss itself. Patients who lost the least weight are the ones most likely to skip the final weigh-in, perhaps because a disappointing number is not one they want recorded.
-
-```r
-# Give patients who lost the least weight a higher chance of missing the weigh-in
-miss_mnar <- rbinom(300, 1, plogis(-1.16 - 0.55 * (true_loss_kg - mean(true_loss_kg)))) == 1
-mean(miss_mnar)
-mean(true_loss_kg[!miss_mnar])
-#> [1] 0.27
-#> [1] 7.401821
-```
-
-This time the probability of missing falls as true_loss_kg rises above its own mean, so the lowest losers are the ones who go missing most. This draw lost 27% of patients, 81 of the 300.
-
-The complete-case mean comes out to 7.40 kg against a true 6.66 kg, a bias of +0.74 kg, more than three times the size of MAR's bias, and in the opposite direction. Under MAR, the remaining sample skewed toward smaller losses. Under MNAR, it skews toward bigger ones, because the patients doing the worst are exactly the ones who left. This is the mechanism that does the most damage, and it is also the one a complete-case analysis has no way to detect, because the one piece of information that would explain the gap is the very piece that is missing.
-
-=== step === concept
-## Does mean imputation fix MNAR's bias?
-
-A common instinct, when 81 values are missing, is to fill them in rather than drop them. The simplest version of this is **mean imputation**: replace every missing value with the average of the ones you do have. Does that fix MNAR's bias?
-
-```r
-# Compare the spread of deletion (219 real values) against imputation
-# (300 values, 81 of them a repeated constant)
-deletion_sd <- sd(true_loss_kg[!miss_mnar])
-deletion_n  <- sum(!miss_mnar)
-deletion_se <- deletion_sd / sqrt(deletion_n)
-
-loss_mnar_imputed <- true_loss_kg
-loss_mnar_imputed[miss_mnar] <- mean(true_loss_kg[!miss_mnar])
-imputed_sd <- sd(loss_mnar_imputed)
-imputed_se <- imputed_sd / sqrt(length(loss_mnar_imputed))
-
-c(deletion_sd = deletion_sd, deletion_se = deletion_se,
-  imputed_sd = imputed_sd, imputed_se = imputed_se)
-#> deletion_sd deletion_se  imputed_sd  imputed_se 
-#>   2.4359640   0.1646072   2.0800008   0.1200889 
-```
-
-The mean itself cannot move: filling every missing slot with the observed mean, 7.40 kg, just adds 81 copies of a number already equal to that average, so the overall mean of all 300 values stays exactly 7.40 kg. Mean imputation carries forward the entire bias from complete-case deletion. It has not fixed anything.
-
-But look at what else changed. The **standard deviation** dropped from 2.44 kg (the 219 real observations) to 2.08 kg (all 300 values, 81 of them a repeated constant), because a value that never varies pulls the spread down. The **standard error**, the standard deviation divided by the square root of the sample size, fell even further, from 0.165 to 0.12, because the sample size in that denominator jumped from 219 to 300 on top of the smaller standard deviation.
-
-```r
-# Test both the deletion mean and the imputed mean against the true mean
-t.test(true_loss_kg[!miss_mnar], mu = mean(true_loss_kg))
-#> 
-#> 	One Sample t-test
-#> 
-#> data:  true_loss_kg[!miss_mnar]
-#> t = 4.4769, df = 218, p-value = 1.221e-05
-#> alternative hypothesis: true mean is not equal to 6.66489
-#> 95 percent confidence interval:
-#>  7.077396 7.726247
-#> sample estimates:
-#> mean of x 
-#>  7.401821 
-
-t.test(loss_mnar_imputed, mu = mean(true_loss_kg))
-#> 
-#> 	One Sample t-test
-#> 
-#> data:  loss_mnar_imputed
-#> t = 6.1365, df = 299, p-value = 2.672e-09
-#> alternative hypothesis: true mean is not equal to 6.66489
-#> 95 percent confidence interval:
-#>  7.165495 7.638148
-#> sample estimates:
-#> mean of x 
-#>  7.401821 
-```
-
-Both tests are checking the exact same wrong number, 7.40 kg, against the true 6.66 kg. Deletion reports t = 4.48. Imputation reports t = 6.14, with a p-value nearly four orders of magnitude smaller.
-
-The imputed version looks far more certain, even though it is exactly as wrong as the deleted one. Mean imputation did not just fail to fix the bias, it manufactured false confidence on top of it, by treating 81 guesses as if they were 81 real measurements.
+Even when missingness is completely random, plugging in one constant average invents `89` identical fake readings at `785.0`. Lifting small roofs up to `785` and pulling large roofs down to `785` tilts the regression line flatter, distorting variance, correlation, and slope.
 
 === step === widget
-## Comparing all three against the truth
+## See the Flat Stripe Mean Imputation Creates
 
-Put all three mechanisms next to the truth and the difference is easy to see at a glance.
+Below is a 30-home sample from the MCAR run (every 10th home starting at row 5: `21` observed, `9` filled with the `785.0` average).
 
-::widget chart-plotter {"data":[{"x":"Full data","y":6.66},{"x":"MCAR","y":6.70},{"x":"MAR","y":6.43},{"x":"MNAR","y":7.40}],"geoms":["bar"],"x":"dataset","y":"mean weight lost (kg)"}
+Inspect the flat horizontal stripe of nine imputed dots sitting at `785` kWh across the diagonal cloud of `21` observed homes; clicking Run redraws the chart live in R (the chart widget uses ggplot2 under the hood, while all analysis code in this lesson stays pure base R).
 
-MCAR sits almost exactly on the true 6.66 kg. MAR undershoots it. MNAR overshoots it by the widest margin of the three, and in the opposite direction from MAR. The size and the direction of the bias both depend on which mechanism produced the missing data, not on how much data is missing: MCAR, MAR and MNAR lost 28%, 31% and 27% of patients respectively, almost the same amount, with very different consequences.
+::widget chart-plotter {"data":[{"x":8.2,"y":785.0,"fill":"Imputed"},{"x":9.5,"y":785.0,"fill":"Imputed"},{"x":8.0,"y":785.0,"fill":"Imputed"},{"x":3.4,"y":785.0,"fill":"Imputed"},{"x":5.1,"y":488.0,"fill":"Observed"},{"x":8.5,"y":785.0,"fill":"Imputed"},{"x":4.9,"y":521.0,"fill":"Observed"},{"x":7.4,"y":774.0,"fill":"Observed"},{"x":4.1,"y":397.0,"fill":"Observed"},{"x":8.7,"y":785.0,"fill":"Imputed"},{"x":5.0,"y":596.0,"fill":"Observed"},{"x":3.6,"y":90.0,"fill":"Observed"},{"x":4.3,"y":877.0,"fill":"Observed"},{"x":9.5,"y":1011.0,"fill":"Observed"},{"x":5.8,"y":708.0,"fill":"Observed"},{"x":5.2,"y":785.0,"fill":"Imputed"},{"x":9.2,"y":1104.0,"fill":"Observed"},{"x":4.4,"y":537.0,"fill":"Observed"},{"x":4.9,"y":549.0,"fill":"Observed"},{"x":3.8,"y":312.0,"fill":"Observed"},{"x":8.5,"y":1245.0,"fill":"Observed"},{"x":8.2,"y":989.0,"fill":"Observed"},{"x":6.7,"y":785.0,"fill":"Imputed"},{"x":9.8,"y":988.0,"fill":"Observed"},{"x":4.2,"y":570.0,"fill":"Observed"},{"x":4.2,"y":785.0,"fill":"Imputed"},{"x":5.9,"y":531.0,"fill":"Observed"},{"x":8.9,"y":1326.0,"fill":"Observed"},{"x":6.9,"y":658.0,"fill":"Observed"},{"x":3.9,"y":630.0,"fill":"Observed"}],"geoms":["point"],"x":"rated_kw","y":"kwh","code":{"point":"ggplot(df, aes(x = rated_kw, y = kwh, color = status)) + geom_point(size = 2.5)"}}
 
-=== step === concept
-## Can you tell MAR from MNAR by looking at the data?
-
-MAR and MNAR both did real damage to the complete-case mean. A natural next question: can you tell which one you are dealing with just by inspecting the data you have?
-
-```r
-# Correlate baseline weight with each missingness indicator
-cor(baseline_weight_kg, as.numeric(miss_mcar))
-cor(baseline_weight_kg, as.numeric(miss_mar))
-cor(baseline_weight_kg, as.numeric(miss_mnar))
-#> [1] 0.05278355
-#> [1] 0.483793
-#> [1] -0.2192776
-```
-
-MCAR shows almost no correlation, 0.05, exactly as expected: nothing about baseline weight should predict missingness when the dropout is pure chance. MAR shows a strong correlation, 0.48, because baseline weight is literally what drives its missingness. But MNAR also shows a correlation with baseline weight, -0.22, even though baseline weight plays no direct role in the MNAR rule at all. It shows up only because true_loss_kg, the thing that actually drives MNAR missingness, is itself correlated with baseline weight.
-
-This is the uncomfortable part. A correlation between missingness and something you observed turns up under MAR and under MNAR alike, for completely different reasons.
-
-Seeing that correlation tells you the missingness is not pure chance, but it cannot tell you whether the real driver is the observed variable itself, which is MAR, or an unobserved one that happens to be related to it, which is MNAR.
-
-Telling the two apart needs an argument about where the missingness plausibly comes from: is it more believable that heavier patients drop out, or that patients who lost less weight drop out? Either story would produce a correlation like the ones above. The data alone cannot settle it.
+Those nine imputed homes sit on one rigid horizontal line at `785`, pulling this 30-home sample's correlation down from `0.845` (observed only) to `0.716`.
 
 === step === quiz
-## Quick check: mechanism and direction
+## Predict: Mean Imputation on Spread
 
-A website collects a satisfaction rating after checkout, but customers who had a bad experience are the ones most likely to leave without rating anything. Which of these correctly names the mechanism and predicts the direction of the bias in the average rating?
+Before running this snippet mentally, remember what adding an exact copy of the average does to spread.
 
-::quiz {"correct": 1, "gate": true, "difficulty": "advanced"}
-- MNAR; the average rating will be biased too high, because the worst experiences are the ones going unrated ::ok Right. The rating is missing exactly when the experience was bad enough to make the customer leave without rating it, so the ratings you do have skew toward the better experiences. That pulls the average up, and it depends on the unobserved rating itself, which makes it MNAR.
-- MNAR; the average rating will stay unbiased, because too few customers skip the rating for it to matter ::no
-- MNAR; the average rating will be biased too low, because satisfied customers do not bother leaving a rating ::no Not quite. The customers going missing here are the ones with bad experiences, not the satisfied ones, so the ratings left behind skew toward the better experiences, pulling the average up rather than down or leaving it alone. The mechanism is MNAR, because missingness depends on the unobserved rating itself, and the direction follows from which customers are actually the ones disappearing.
+::predict {"correct":2, "gate":true, "code":"px <- c(100, 200, 300, NA)\npx_imp <- ifelse(is.na(px), mean(px, na.rm = TRUE), px)\nc(mean = mean(px_imp), sd = round(sd(px_imp), 1))", "ok":"Spot on. The mean stays at 200, and adding a value equal to 200 lowers the SD from 100.0 to 81.6.", "no":"Replacing NA with the observed average (200) keeps the mean at 200, but adds zero distance from the center."}
+- mean = 200, sd = 100.0
+- mean = 200, sd = 81.6
+- mean = 150, sd = 81.6
+::hint The average of 100, 200, and 300 is 200, so inserting 200 cannot move the mean.
+::hint Dividing a sum of squared deviations by 3 (with n = 4) instead of 2 (with n = 3) shrinks the SD.
+
+=== step === concept
+## Mechanism 2: Missingness Driven by Roof Size (MAR)
+
+Now suppose cell towers work fine, but older budget Wi-Fi gateways were installed mostly on smaller roofs (`3` to `5` kW), while large roofs (`8` to `10` kW) received reliable hardware. Small roofs drop out far more often, yet *among two 4 kW roofs*, the dropped roof is no sunnier or shadier than the reporting roof.
+
+<img src="www/lesson-diagrams/MCAR-MAR-and-MNAR-Told-Apart/mar-roof-size.webp" alt="A small gabled house and a taller gabled house beneath one shared sun; the small roof has a broken dashed amber wire to a blank meter while the large roof connects solidly to an active green meter" data-caption="Under equal sunlight, smaller roofs drop readings more often than large roofs, so missingness tracks observed size rather than hidden output." class="lesson-intuition-img">
+
+When the chance of `NA` depends only on **observed** columns (`rated_kw`) and not on the missing value (`kwh`) itself, the data are **Missing at Random (MAR)**. The label trips people up: "at random" means random *within each roof size*, not equal across all homes.
+
+Next, to simulate dropout chances that shrink smoothly as roof size grows, we pass a straight-line score `z` (like `4.2 - 0.85 * rated_kw`) into base R's `plogis()`, which turns any number into a probability between `0` and `1`:
+
+| Linear score `z` | `plogis(z)` | Chance of `NA` |
+| --- | --- | --- |
+| `-2` | `0.119` | `11.9%` |
+| `0` | `0.500` | `50.0%` |
+| `2` | `0.881` | `88.1%` |
+
+=== step === concept
+## Simulating MAR on the 300 Homes
+
+Using `plogis(4.2 - 0.85 * rated_kw)` gives small `3` kW roofs a high chance of dropping out (`83.9%`) and large `10` kW roofs a tiny chance (`1.3%`).
+
+The code uses bracket checks like `rated_kw <= 5` to measure missing rates by roof size. Because R averages `TRUE` as `1` and `FALSE` as `0`, `mean(is.na(...))` gives the missing fraction, and multiplying by `100` turns it into a percentage.
+
+```r
+# Simulate MAR: smaller roofs lose signal far more often than large roofs
+set.seed(104)
+n <- 300
+rated_kw <- round(runif(n, 3, 10), 1)
+kwh_true <- round(120 * rated_kw + rnorm(n, 0, 120))
+
+set.seed(22)
+p_mar <- plogis(4.2 - 0.85 * rated_kw)
+kwh_mar <- ifelse(rbinom(n, 1, p_mar) == 1, NA, kwh_true)
+
+c(n_miss = sum(is.na(kwh_mar)),
+  pct_small = round(100 * mean(is.na(kwh_mar[rated_kw <= 5])), 1),
+  pct_large = round(100 * mean(is.na(kwh_mar[rated_kw > 8])), 1),
+  mean = round(mean(kwh_mar, na.rm = TRUE), 1),
+  slope = round(unname(coef(lm(kwh_mar ~ rated_kw))[2]), 1))
+#>    n_miss pct_small pct_large      mean     slope 
+#>      87.0      65.2       4.5     858.9     121.3
+```
+
+Here `87` homes (`29.0%`) go blank: `65.2%` of small roofs (`3` to `5` kW), compared to just `4.5%` of large roofs (above `8` kW). That drags the complete-case mean up to `858.9` kWh, `82.0` kWh above the true `776.9`.
+
+Look closely at the regression slope: `121.3` kWh per kW, virtually matching the true `119.9`. Because `rated_kw` is in the model and dropout is random within each roof size, the surviving homes at each kW still trace the honest line.
+
+=== step === quiz
+## Check: Why Did the MAR Slope Stay Accurate?
+
+::quiz {"correct":2, "gate":true, "retry":true, "ok":"Correct. Controlling for rated_kw keeps the comparison inside each roof size, where missingness is still random.", "no":"Think about what differs between mean(kwh_mar) and lm(kwh_mar ~ rated_kw). One ignores roof size; the other conditions on it."}
+- Because 29% missingness is too small to bias any statistic.
+- Because the model includes rated_kw, and within each roof size the remaining homes are still a fair sample.
+- Because plogis() forces complete-case slopes to match the true slope automatically.
+::hint Remember that the mean throws all roof sizes together, so losing small roofs leaves mostly large roofs behind.
+::hint Inside a single roof size (say 4 kW), MAR treats high-output and low-output roofs identically.
+
+=== step === concept
+## Mechanism 3: Low Output Causes Silence (MNAR)
+
+Now picture a third cause. Every roof has good Wi-Fi hardware, but when a home's actual electricity output drops too low (heavy shade, dust, or a tripped circuit), the inverter enters sleep mode and stops transmitting.
+
+<img src="www/lesson-diagrams/MCAR-MAR-and-MNAR-Told-Apart/mnar-shaded-inverter.webp" alt="Two identical solar houses side by side: the left house sits under a sun with a connected cable and active green meter, while the right house sits under a gray cloud with a dimmed panel, broken amber wire, and blank meter" data-caption="Two identical roofs share the same recorded size, yet low output under shade puts the right inverter offline." class="lesson-intuition-img">
+
+Compare two `6` kW roofs side by side. One produces `740` kWh and has a `15.6%` chance of going blank (`plogis(4.6 - 0.0085 * 740) = 0.156`, where `0.0085` is tiny because `kwh` is in the hundreds).
+
+The shaded `6` kW roof produces `480` kWh and has a `62.7%` chance of going blank (`0.627`). When the chance of `NA` depends on the **missing value itself**, the data are **Missing Not at Random (MNAR)**.
+
+```r
+# Simulate MNAR: low actual output puts the inverter to sleep
+set.seed(104)
+n <- 300
+rated_kw <- round(runif(n, 3, 10), 1)
+kwh_true <- round(120 * rated_kw + rnorm(n, 0, 120))
+
+set.seed(33)
+p_mnar <- plogis(4.6 - 0.0085 * kwh_true)
+kwh_mnar <- ifelse(rbinom(n, 1, p_mnar) == 1, NA, kwh_true)
+
+c(n_miss = sum(is.na(kwh_mnar)),
+  mean = round(mean(kwh_mnar, na.rm = TRUE), 1),
+  intercept = round(unname(coef(lm(kwh_mnar ~ rated_kw))[1]), 1),
+  slope = round(unname(coef(lm(kwh_mnar ~ rated_kw))[2]), 1))
+#>    n_miss      mean intercept     slope 
+#>      87.0     884.4     120.6     106.7
+```
+
+Again `87` homes (`29.0%`) vanish, matching MAR's count. Yet the mean jumps to `884.4` kWh (`107.5` above true `776.9`), the slope flattens from `119.9` to `106.7`, and the intercept leaps from `1.5` to `120.6` because removing low-output readings lifts the left end of the line while high-output large roofs stay anchored.
+
+=== step === concept
+## Three Mechanisms Side by Side
+
+Here are all three missingness patterns drawn on the exact same 300 Maplewood homes. Green dots reported their readings; hollow amber rings went blank (`NA`).
+
+<img src="www/lesson-diagrams/MCAR-MAR-and-MNAR-Told-Apart/three-mechanisms-scatter.svg" alt="Three scatterplots of the exact 300-home solar dataset comparing MCAR, MAR, and MNAR missing homes alongside true dashed and complete-case solid regression lines" class="lesson-diagram">
+
+| Mechanism | What drives `NA` | Missing | Complete-case mean (true 776.9) | Complete-case slope (true 119.9) |
+| --- | --- | --- | --- | --- |
+| MCAR | Pure random chance | 89 | 785.0 (unbiased) | 119.5 (unbiased) |
+| MAR | Observed `rated_kw` | 87 | 858.9 (biased up) | 121.3 (unbiased) |
+| MNAR | Unobserved `kwh` | 87 | 884.4 (biased up) | 106.7 (flattened) |
+
+Notice the left-to-right visual pattern: MCAR scatters amber rings evenly everywhere, MAR packs them on the left (small roofs), and MNAR shears off the *bottom* edge of the cloud, which bends the solid amber line flatter than the dashed true line.
+
+=== step === quiz
+## Match Each Scenario to Its Mechanism
+
+::match {"gate":true, "prompt":"Match each new co-op glitch to MCAR, MAR, or MNAR.", "pairs":[["A software bug deletes every 5th log file regardless of home or output.","MCAR"],["Homes on steep north-facing streets (recorded in permits) lose Wi-Fi most often.","MAR"],["Homeowners unplug their meter only when their own rooftop solar output drops unexpectedly.","MNAR"]], "ok":"Clean match. Random glitches are MCAR, recorded street traits are MAR, and silence driven by the missing value itself is MNAR.", "no":"Ask what actually triggered the blank: pure chance (MCAR), an observed permit column (MAR), or the missing outcome itself (MNAR)."}
+::hint If the cause is recorded for every single home, it belongs to MAR.
+::hint If two identical homes differ only in the missing outcome itself, that is MNAR.
+
+=== step === concept
+## First Check: Compare Observed and Missing Roof Sizes
+
+In the real co-op, we never hold `kwh_true`. We only see `rated_kw` (complete for every home) and `kwh` (about 30% `NA`).
+
+A fast first check compares average `rated_kw` for observed rows against blank rows. Inside brackets, `is.na(y)` selects blank rows, and `!is.na(y)` flips `TRUE`/`FALSE` to select observed rows.
+
+```r
+# Compare average rated panel size for observed vs missing homes
+set.seed(104)
+n <- 300
+rated_kw <- round(runif(n, 3, 10), 1)
+kwh_true <- round(120 * rated_kw + rnorm(n, 0, 120))
+set.seed(14)
+kwh_mcar <- ifelse(rbinom(n, 1, 0.30) == 1, NA, kwh_true)
+set.seed(22)
+kwh_mar <- ifelse(rbinom(n, 1, plogis(4.2 - 0.85 * rated_kw)) == 1, NA, kwh_true)
+
+round(c(mcar_obs = mean(rated_kw[!is.na(kwh_mcar)]),
+        mcar_miss = mean(rated_kw[is.na(kwh_mcar)]),
+        mar_obs = mean(rated_kw[!is.na(kwh_mar)]),
+        mar_miss = mean(rated_kw[is.na(kwh_mar)])), 2)
+#>  mcar_obs mcar_miss   mar_obs  mar_miss 
+#>      6.50      6.40      7.18      4.74
+```
+
+Under MCAR, observed and missing roofs average nearly the same size (`6.50` vs `6.40` kW). Under MAR, missing roofs average `4.74` kW versus `7.18` kW for observed roofs, a `2.44` kW gap.
+
+=== step === concept
+## Test for MCAR Formally With Base R
+
+To attach a p-value to that gap, fit logistic regression with `glm(is.na(y) ~ rated_kw, family = binomial)`. Setting `family = binomial` tells `glm()` to predict a `TRUE`/`FALSE` outcome (`1` = blank, `0` = observed), and `coef(summary(fit))` prints the estimate, standard error, z-value, and p-value table.
+
+```r
+# Test MCAR vs MAR using logistic regression on missingness
+set.seed(104)
+n <- 300
+rated_kw <- round(runif(n, 3, 10), 1)
+kwh_true <- round(120 * rated_kw + rnorm(n, 0, 120))
+set.seed(14)
+kwh_mcar <- ifelse(rbinom(n, 1, 0.30) == 1, NA, kwh_true)
+set.seed(22)
+kwh_mar <- ifelse(rbinom(n, 1, plogis(4.2 - 0.85 * rated_kw)) == 1, NA, kwh_true)
+
+fit_mcar <- glm(is.na(kwh_mcar) ~ rated_kw, family = binomial)
+fit_mar <- glm(is.na(kwh_mar) ~ rated_kw, family = binomial)
+list(mcar = round(coef(summary(fit_mcar)), 4),
+     mar = round(coef(summary(fit_mar)), 4))
+#> $mcar
+#>             Estimate Std. Error z value Pr(>|z|)
+#> (Intercept)  -0.7069     0.4161 -1.6992   0.0893
+#> rated_kw     -0.0242     0.0617 -0.3930   0.6943
+#> 
+#> $mar
+#>             Estimate Std. Error z value Pr(>|z|)
+#> (Intercept)   3.8867     0.5768  6.7384        0
+#> rated_kw     -0.8205     0.1041 -7.8830        0
+```
+
+Under MCAR, the `rated_kw` slope is `-0.0242` with `p = 0.6943`, showing no link between roof size and missingness. Under MAR, the slope is `-0.8205` with `z = -7.8830` and `p` rounded to `0` (`3.2e-15` before `round(..., 4)` displays it as `0`), decisively ruling out MCAR because smaller roofs go blank far more often.
 
 === step === tryit
-## Your turn: compute the complete-case mean
+## Your Turn: Test Whether Missingness Depends on Roof Size
 
-Here are 20 customer satisfaction scores on a 1-to-5 scale. The true mean across all 20, before anything went missing, was 3.65. But scores below 4 were never recorded, the same mechanism you just read about: the worse the experience, the less likely it is to show up.
+Here is a fresh 30-home rooftop sample with `t_kw` fully recorded and 8 blank values in `t_kwh`. Fit a logistic regression (`glm()` with `family = binomial`) predicting `is.na(t_kwh)` from `t_kw`, and inspect `coef(summary(fit))`.
 
 ```r
-# scores holds 20 satisfaction scores, with NA wherever a score
-# below 4 was never recorded.
-# Compute the mean of the scores that were actually recorded.
-scores <- c(5, 4, NA, 5, NA, 4, 5, NA, NA, 4, 5, NA, 4, 5, NA, 4, 5, NA, 4, NA)
+# 30-home rooftop sample (fully observed kw, 8 blank kwh)
+t_kw <- c(3, 3.2, 3.5, 3.7, 3.9, 4.2, 4.4, 4.6, 4.9, 5.1, 5.3, 5.6, 5.8, 6, 6.3, 6.5, 6.8, 7, 7.2, 7.5, 7.7, 7.9, 8.2, 8.4, 8.6, 8.9, 9.1, 9.3, 9.6, 9.8)
+t_kwh <- c(NA, NA, NA, 351, NA, NA, 481, 425, NA, 657, 849, 701, NA, 765, 758, 796, NA, 750, 912, 812, 926, 981, 1131, 1040, 1063, 1077, 1059, 1125, 921, 1184)
+
+fit <- ____
+coef(summary(fit))
 ```
-::check {"regex": "na\\.rm\\s*=\\s*TRUE", "gate": true, "difficulty": "intermediate", "ok": "Right: 4.5 against a true mean of 3.65. Dropping the NAs did not just lose precision here, it pulled the average up by 0.85, because the scores that are missing are exactly the low ones.", "no": "mean() returns NA whenever any value in the vector is NA. Add na.rm = TRUE to the call so R skips the missing values and averages what is left: mean(scores, na.rm = TRUE)."}
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(t_kw|t_kwh)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(?:(?:stats::)?coef\\s*[(]\\s*(?:base::)?summary\\s*[(]\\s*(?:stats::)?glm\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?(?:(?:base::)?as\\.(?:integer|numeric)\\s*[(]\\s*(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)]\\s*[)]|(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)])\\s*~\\s*(?:(?:1\\s*\\+\\s*)?t_kw|t_kw\\s*\\+\\s*1)\\s*,\\s*(?:family\\s*=\\s*)?(?:\"binomial\"|'binomial'|(?:stats::)?binomial(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"logit\"|'logit'))?\\s*[)])?)|family\\s*=\\s*(?:\"binomial\"|'binomial'|(?:stats::)?binomial(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"logit\"|'logit'))?\\s*[)])?)\\s*,\\s*(?:formula\\s*=\\s*)?(?:(?:base::)?as\\.(?:integer|numeric)\\s*[(]\\s*(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)]\\s*[)]|(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)])\\s*~\\s*(?:(?:1\\s*\\+\\s*)?t_kw|t_kw\\s*\\+\\s*1))\\s*[)]\\s*[)]\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))|(?:base::)?(?:print|summary)\\s*[(]\\s*(?:stats::)?glm\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?(?:(?:base::)?as\\.(?:integer|numeric)\\s*[(]\\s*(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)]\\s*[)]|(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)])\\s*~\\s*(?:(?:1\\s*\\+\\s*)?t_kw|t_kw\\s*\\+\\s*1)\\s*,\\s*(?:family\\s*=\\s*)?(?:\"binomial\"|'binomial'|(?:stats::)?binomial(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"logit\"|'logit'))?\\s*[)])?)|family\\s*=\\s*(?:\"binomial\"|'binomial'|(?:stats::)?binomial(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"logit\"|'logit'))?\\s*[)])?)\\s*,\\s*(?:formula\\s*=\\s*)?(?:(?:base::)?as\\.(?:integer|numeric)\\s*[(]\\s*(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)]\\s*[)]|(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)])\\s*~\\s*(?:(?:1\\s*\\+\\s*)?t_kw|t_kw\\s*\\+\\s*1))\\s*[)]\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))|([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?glm\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?(?:(?:base::)?as\\.(?:integer|numeric)\\s*[(]\\s*(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)]\\s*[)]|(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)])\\s*~\\s*(?:(?:1\\s*\\+\\s*)?t_kw|t_kw\\s*\\+\\s*1)\\s*,\\s*(?:family\\s*=\\s*)?(?:\"binomial\"|'binomial'|(?:stats::)?binomial(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"logit\"|'logit'))?\\s*[)])?)|family\\s*=\\s*(?:\"binomial\"|'binomial'|(?:stats::)?binomial(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"logit\"|'logit'))?\\s*[)])?)\\s*,\\s*(?:formula\\s*=\\s*)?(?:(?:base::)?as\\.(?:integer|numeric)\\s*[(]\\s*(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)]\\s*[)]|(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)])\\s*~\\s*(?:(?:1\\s*\\+\\s*)?t_kw|t_kw\\s*\\+\\s*1))\\s*[)](?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![^#\\n]*;[ \\t]*\\2[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*\\2[ \\t]*(?:<-|=)(?![=]))|(?:stats::)?glm\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?(?:(?:base::)?as\\.(?:integer|numeric)\\s*[(]\\s*(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)]\\s*[)]|(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)])\\s*~\\s*(?:(?:1\\s*\\+\\s*)?t_kw|t_kw\\s*\\+\\s*1)\\s*,\\s*(?:family\\s*=\\s*)?(?:\"binomial\"|'binomial'|(?:stats::)?binomial(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"logit\"|'logit'))?\\s*[)])?)|family\\s*=\\s*(?:\"binomial\"|'binomial'|(?:stats::)?binomial(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"logit\"|'logit'))?\\s*[)])?)\\s*,\\s*(?:formula\\s*=\\s*)?(?:(?:base::)?as\\.(?:integer|numeric)\\s*[(]\\s*(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)]\\s*[)]|(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)])\\s*~\\s*(?:(?:1\\s*\\+\\s*)?t_kw|t_kw\\s*\\+\\s*1))\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:base::)?as\\.(?:integer|numeric)\\s*[(]\\s*(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)]\\s*[)]|(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)]))\\s*[)]|(?:(?:(?:base::)?as\\.(?:integer|numeric)\\s*[(]\\s*(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)]\\s*[)]|(?:base::)?is\\.na\\s*[(]\\s*t_kwh\\s*[)])))(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![^#\\n]*;[ \\t]*\\3[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*\\3[ \\t]*(?:<-|=)(?![=]))(?:[ \\t]*;(?:[^#\\n]*;)?[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)(?:(?:stats::)?coef\\s*[(]\\s*(?:base::)?summary\\s*[(]\\s*(?:stats::)?glm\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?\\3\\s*~\\s*(?:(?:1\\s*\\+\\s*)?t_kw|t_kw\\s*\\+\\s*1)\\s*,\\s*(?:family\\s*=\\s*)?(?:\"binomial\"|'binomial'|(?:stats::)?binomial(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"logit\"|'logit'))?\\s*[)])?)|family\\s*=\\s*(?:\"binomial\"|'binomial'|(?:stats::)?binomial(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"logit\"|'logit'))?\\s*[)])?)\\s*,\\s*(?:formula\\s*=\\s*)?\\3\\s*~\\s*(?:(?:1\\s*\\+\\s*)?t_kw|t_kw\\s*\\+\\s*1))\\s*[)]\\s*[)]\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))|(?:base::)?(?:print|summary)\\s*[(]\\s*(?:stats::)?glm\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?\\3\\s*~\\s*(?:(?:1\\s*\\+\\s*)?t_kw|t_kw\\s*\\+\\s*1)\\s*,\\s*(?:family\\s*=\\s*)?(?:\"binomial\"|'binomial'|(?:stats::)?binomial(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"logit\"|'logit'))?\\s*[)])?)|family\\s*=\\s*(?:\"binomial\"|'binomial'|(?:stats::)?binomial(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"logit\"|'logit'))?\\s*[)])?)\\s*,\\s*(?:formula\\s*=\\s*)?\\3\\s*~\\s*(?:(?:1\\s*\\+\\s*)?t_kw|t_kw\\s*\\+\\s*1))\\s*[)]\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))|([A-Za-z.][\\w.]*)[ \\t]*(?:<-|=)[ \\t]*(?:stats::)?glm\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?\\3\\s*~\\s*(?:(?:1\\s*\\+\\s*)?t_kw|t_kw\\s*\\+\\s*1)\\s*,\\s*(?:family\\s*=\\s*)?(?:\"binomial\"|'binomial'|(?:stats::)?binomial(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"logit\"|'logit'))?\\s*[)])?)|family\\s*=\\s*(?:\"binomial\"|'binomial'|(?:stats::)?binomial(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"logit\"|'logit'))?\\s*[)])?)\\s*,\\s*(?:formula\\s*=\\s*)?\\3\\s*~\\s*(?:(?:1\\s*\\+\\s*)?t_kw|t_kw\\s*\\+\\s*1))\\s*[)](?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![^#\\n]*;[ \\t]*\\4[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*\\4[ \\t]*(?:<-|=)(?![=]))|(?:stats::)?glm\\s*[(]\\s*(?:(?:formula\\s*=\\s*)?\\3\\s*~\\s*(?:(?:1\\s*\\+\\s*)?t_kw|t_kw\\s*\\+\\s*1)\\s*,\\s*(?:family\\s*=\\s*)?(?:\"binomial\"|'binomial'|(?:stats::)?binomial(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"logit\"|'logit'))?\\s*[)])?)|family\\s*=\\s*(?:\"binomial\"|'binomial'|(?:stats::)?binomial(?:\\s*[(]\\s*(?:(?:link\\s*=\\s*)?(?:\"logit\"|'logit'))?\\s*[)])?)\\s*,\\s*(?:formula\\s*=\\s*)?\\3\\s*~\\s*(?:(?:1\\s*\\+\\s*)?t_kw|t_kw\\s*\\+\\s*1))\\s*[)][ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))))[\\s\\S]*$","gate":true,"ok":"Nice work. The slope is -1.015 (p = 0.0103), so smaller roofs go missing significantly more often and MCAR is ruled out.","no":"Use glm() with is.na(t_kwh) ~ t_kw as the formula and family = binomial so R fits logistic regression on the missingness flag."}
+::hint Put is.na(t_kwh) on the left side of the tilde (~) and t_kw on the right side.
+::hint Remember to include family = binomial inside glm().
 ::solution
 ```r
-# Skip the NAs and average the scores that were actually recorded
-mean(scores, na.rm = TRUE)
-#> [1] 4.5
+# Fit logistic regression predicting missingness from roof size
+t_kw <- c(3, 3.2, 3.5, 3.7, 3.9, 4.2, 4.4, 4.6, 4.9, 5.1, 5.3, 5.6, 5.8, 6, 6.3, 6.5, 6.8, 7, 7.2, 7.5, 7.7, 7.9, 8.2, 8.4, 8.6, 8.9, 9.1, 9.3, 9.6, 9.8)
+t_kwh <- c(NA, NA, NA, 351, NA, NA, 481, 425, NA, 657, 849, 701, NA, 765, 758, 796, NA, 750, 912, 812, 926, 981, 1131, 1040, 1063, 1077, 1059, 1125, 921, 1184)
+
+fit <- glm(is.na(t_kwh) ~ t_kw, family = binomial)
+round(coef(summary(fit)), 4)
+#>             Estimate Std. Error z value Pr(>|z|)
+#> (Intercept)   4.6691     2.0658  2.2601   0.0238
+#> t_kw         -1.0150     0.3954 -2.5672   0.0103
 ```
 
-4.5 against a true mean of 3.65. That is a complete-case bias of 0.85, in the same direction and for the same reason as the weight-loss example: the values doing the hiding are the low ones, so what is left behind reads better than the truth.
+=== step === concept
+## The Trap: A Significant Test Does Not Prove MAR
+
+It is tempting to see `p = 0.01` (or `p` rounded to `0` on the 300-home MAR run) and say: "MCAR is ruled out, so the data must be MAR!" Run that exact same `glm()` test on our **MNAR** dataset where low actual output put inverters to sleep (`[2, ]` grabs row 2, the slope, and `rbind()` stacks both rows):
+
+```r
+# Run the exact same logistic test on MNAR (low output sleeps inverter)
+set.seed(104)
+n <- 300
+rated_kw <- round(runif(n, 3, 10), 1)
+kwh_true <- round(120 * rated_kw + rnorm(n, 0, 120))
+set.seed(22)
+kwh_mar <- ifelse(rbinom(n, 1, plogis(4.2 - 0.85 * rated_kw)) == 1, NA, kwh_true)
+set.seed(33)
+kwh_mnar <- ifelse(rbinom(n, 1, plogis(4.6 - 0.0085 * kwh_true)) == 1, NA, kwh_true)
+
+fit_mar <- glm(is.na(kwh_mar) ~ rated_kw, family = binomial)
+fit_mnar <- glm(is.na(kwh_mnar) ~ rated_kw, family = binomial)
+rbind(mar = round(coef(summary(fit_mar))[2, ], 4),
+      mnar = round(coef(summary(fit_mnar))[2, ], 4))
+#>      Estimate Std. Error z value Pr(>|z|)
+#> mar   -0.8205     0.1041 -7.8830        0
+#> mnar  -0.7788     0.1002 -7.7726        0
+```
+
+Look at those two rows: MAR gives slope `-0.8205` (`z = -7.8830`) and MNAR gives slope `-0.7788` (`z = -7.7726`). Both have `p` far below `0.001` (in fact `3.2e-15` for MAR and `7.7e-15` for MNAR, before `round(..., 4)` displays it as `0`).
+
+Why do they look identical? Small roofs naturally produce less electricity, so hiding low `kwh` *also* hides small roofs. A significant `glm()` rules out MCAR, yet leaves MAR and MNAR completely indistinguishable.
+
+=== step === concept
+## The Second Trap: A Flat Test Does Not Rule Out MNAR
+
+What about the flip side: if `glm(is.na(y) ~ rated_kw, family = binomial)` comes back flat with a large p-value, does *that* prove MCAR?
+
+Test a fourth scenario on the same 300 homes. Suppose inverters go blank only when a roof suffers an **unexpected shortfall** below the `120 * rated_kw` expected for its size.
+
+Shortfalls span roughly `-200` to `200` kWh, so multiplying by `0.020` shifts the score meaningfully; for example, a `-120` kWh shortfall gives `plogis(-1.45 - 0.020 * (-120)) = 72.1%` dropout chance.
+
+```r
+# Simulate MNAR driven by unexpected shortfall (independent of roof size)
+set.seed(104)
+n <- 300
+rated_kw <- round(runif(n, 3, 10), 1)
+kwh_true <- round(120 * rated_kw + rnorm(n, 0, 120))
+
+set.seed(44)
+shortfall <- kwh_true - 120 * rated_kw
+p_err <- plogis(-1.45 - 0.020 * shortfall)
+kwh_err <- ifelse(rbinom(n, 1, p_err) == 1, NA, kwh_true)
+
+fit_err <- glm(is.na(kwh_err) ~ rated_kw, family = binomial)
+c(n_miss = sum(is.na(kwh_err)),
+  mean_true = round(mean(kwh_true), 1),
+  mean_cc = round(mean(kwh_err, na.rm = TRUE), 1),
+  glm_slope = round(unname(coef(fit_err)[2]), 4),
+  glm_p = round(coef(summary(fit_err))[2, 4], 4))
+#>    n_miss mean_true   mean_cc glm_slope     glm_p 
+#>   91.0000  776.9000  825.4000   -0.0046    0.9406
+```
+
+Here `91` homes (`30.3%`) go missing, and the logistic slope is `-0.0046` with `p = 0.9406`: completely flat, looking just like MCAR. Yet the complete-case mean is `825.4` kWh, overstated by `48.5` kWh above the true `776.9`.
+
+Because shortfall hits small, medium, and large roofs equally often, `rated_kw` sees nothing suspicious even while most missing homes are secretly underperforming.
+
+=== step === quiz
+## Check: Interpreting a Flat Missingness Test
+
+An analyst runs `glm(is.na(kwh) ~ rated_kw, family = binomial)` on a new dataset and gets `slope = -0.01`, `p = 0.42`. They write: "Great, the data are MCAR, so complete-case means are guaranteed unbiased." What is wrong with that conclusion?
+
+::quiz {"correct":3, "gate":true, "retry":true, "ok":"Exactly right. A flat test only fails to detect dependence on rated_kw; MNAR driven by unexpected shortfalls looks just as flat.", "no":"Remember the shortfall simulation: glm(is.na(kwh_err) ~ rated_kw, family = binomial) gave p = 0.94 while the mean was biased up by 48.5 kWh."}
+- Nothing is wrong; p = 0.42 proves MCAR beyond doubt.
+- The test must be rerun using lm() instead of glm().
+- A flat test cannot rule out MNAR, where missingness depends on the hidden kwh value rather than rated_kw.
+::hint Ask whether rated_kw can detect a roof that went silent because its own output dipped below expectations.
+::hint Think of the two mechanisms that both gave flat slopes near zero.
+
+=== step === concept
+## Why No Observed-Data Test Can Rule Out MNAR
+
+Plot all four fitted `glm(is.na(y) ~ rated_kw, family = binomial)` probability curves on one graph and the limit of observed-data testing jumps off the page.
+
+<img src="www/lesson-diagrams/MCAR-MAR-and-MNAR-Told-Apart/logistic-test-curves.svg" alt="Four fitted logistic regression probability curves of missing kWh versus rated panel size kW showing MAR overlapping MNAR low output and MCAR overlapping MNAR shortfall" class="lesson-diagram">
+
+MAR and low-output MNAR sit almost on top of each other as steep downward curves. MCAR and shortfall MNAR sit almost on top of each other as flat lines near `30%`.
+
+Because every observed test only compares observed and missing homes on `rated_kw` (never on the blank `kwh` values), no p-value can separate two curves that overlap.
+
+=== step === concept
+## What You Would Need to See (And Cannot)
+
+To actually tell MAR from MNAR (or MCAR from shortfall MNAR), you would need to compare observed and missing `kwh` *among roofs of the same size*. Using `&` ("both conditions true"), our simulation lets us peek inside the `5` to `7` kW band:
+
+```r
+# Peek at hidden true kWh inside mid-sized roofs (5 to 7 kW)
+set.seed(104)
+n <- 300
+rated_kw <- round(runif(n, 3, 10), 1)
+kwh_true <- round(120 * rated_kw + rnorm(n, 0, 120))
+set.seed(22)
+kwh_mar <- ifelse(rbinom(n, 1, plogis(4.2 - 0.85 * rated_kw)) == 1, NA, kwh_true)
+set.seed(33)
+kwh_mnar <- ifelse(rbinom(n, 1, plogis(4.6 - 0.0085 * kwh_true)) == 1, NA, kwh_true)
+set.seed(44)
+kwh_err <- ifelse(rbinom(n, 1, plogis(-1.45 - 0.020 * (kwh_true - 120 * rated_kw))) == 1, NA, kwh_true)
+mid <- rated_kw >= 5 & rated_kw <= 7
+
+rbind(mar = round(c(obs = mean(kwh_true[mid & !is.na(kwh_mar)]), miss = mean(kwh_true[mid & is.na(kwh_mar)])), 1),
+      mnar_low = round(c(obs = mean(kwh_true[mid & !is.na(kwh_mnar)]), miss = mean(kwh_true[mid & is.na(kwh_mnar)])), 1),
+      mnar_err = round(c(obs = mean(kwh_true[mid & !is.na(kwh_err)]), miss = mean(kwh_true[mid & is.na(kwh_err)])), 1))
+#>            obs  miss
+#> mar      724.4 735.2
+#> mnar_low 775.8 600.2
+#> mnar_err 770.6 594.3
+```
+
+Among `5` to `7` kW roofs, MAR looks balanced (`724.4` observed vs `735.2` missing kWh). Both MNAR cases hide far lower readings (`775.8` vs `600.2`, and `770.6` vs `594.3`). In real work, those missing values are blank, so ruling out MNAR always requires outside evidence: hardware logs, domain knowledge, or calling a follow-up sample of silent homes.
+
+=== step === quiz
+## Check: What glm(is.na(y) ~ x) Can and Cannot Prove
+
+Select all statements that are true about running `glm(is.na(y) ~ x, family = binomial)`.
+
+::multi-select {"correct":[1,4], "gate":true, "ok":"Correct. A strong slope rules out MCAR, and a flat slope never rules out MNAR.", "no":"Only two statements hold: observed tests can rule out MCAR, but no test on observed x can ever rule out MNAR or prove MAR."}
+- A strong slope with tiny p rules out MCAR.
+- A strong slope with tiny p proves the mechanism is MAR instead of MNAR.
+- A flat slope with large p proves the mechanism is MCAR.
+- A flat slope with large p does not rule out MNAR.
+::hint Remember the two overlapping pairs on the four-curve plot.
+::hint What hidden values would you need to see in order to rule out MNAR?
+
+=== step === tryit
+## Your Turn: Inspect Missing Roof Sizes and Mean Imputation
+
+Before the final summary, combine two earlier base R checks on a fresh 10-home sample: comparing missing roof sizes and seeing mean imputation shrink the spread.
+
+Here is a 10-home sample where `3` small roofs are missing `kwh`. Complete the two lines to (1) find the average `kw10` among the missing rows (`mean_miss_kw`), and (2) build `kwh_imp10` by replacing every `NA` with the observed mean of `kwh10` using `ifelse()`.
+
+```r
+# 10-home sample (3 small roofs missing kWh)
+kw10 <- c(3.2, 4.0, 4.5, 5.2, 6.0, 6.8, 7.5, 8.1, 8.9, 9.6)
+kwh10 <- c(NA, NA, 560, NA, 710, 825, 890, 980, 1055, 1170)
+
+mean_miss_kw <- ____
+kwh_imp10 <- ____
+
+c(mean_miss_kw = round(mean_miss_kw, 2),
+  sd_cc = round(sd(kwh10, na.rm = TRUE), 1),
+  sd_imp = round(sd(kwh_imp10), 1))
+```
+
+::check {"regex":"^(?![\\s\\S]*#>)(?![\\s\\S]*(?:^|\\n)[ \\t]*> )(?![\\s\\S]*____)(?![\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*(mean_miss_kw|kwh_imp10|kw10|kwh10)[ \\t]*(?:<-|=)(?![=])(?:[^\\n#]*;|[^\\n]*\\n(?:[\\s\\S]*\\n)?(?:[^#\\n]*;)?)[ \\t]*\\1[ \\t]*(?:<-|=)(?![=]))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*mean_miss_kw[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kw10[ \\t]*\\x5B[ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])\\s*[)]|(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kw10[ \\t]*\\x5B[ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)])\\s*[)]|(?:(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)]))(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![^#\\n]*;[ \\t]*\\2[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*\\2[ \\t]*(?:<-|=)(?![=]))(?:[ \\t]*;(?:[^#\\n]*;)?[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)mean_miss_kw[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kw10[ \\t]*\\x5B[ \\t]*\\2[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])\\s*[)]|(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kw10[ \\t]*\\x5B[ \\t]*\\2[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))(?:(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*kwh_imp10[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:base::)?ifelse[ \\t]*[(][ \\t]*(?:(?:test[ \\t]*=[ \\t]*)?(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?kwh10|(?:test[ \\t]*=[ \\t]*)?![ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]))[ \\t]*[)])\\s*[)]|(?:(?:base::)?ifelse[ \\t]*[(][ \\t]*(?:(?:test[ \\t]*=[ \\t]*)?(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?kwh10|(?:test[ \\t]*=[ \\t]*)?![ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]))[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]))\\s*[)]|(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])))(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![^#\\n]*;[ \\t]*\\3[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*\\3[ \\t]*(?:<-|=)(?![=]))(?:[ \\t]*;(?:[^#\\n]*;)?[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)kwh_imp10[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:base::)?ifelse[ \\t]*[(][ \\t]*(?:(?:test[ \\t]*=[ \\t]*)?(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?\\3[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?kwh10|(?:test[ \\t]*=[ \\t]*)?![ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?\\3)[ \\t]*[)])\\s*[)]|(?:(?:base::)?ifelse[ \\t]*[(][ \\t]*(?:(?:test[ \\t]*=[ \\t]*)?(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?\\3[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?kwh10|(?:test[ \\t]*=[ \\t]*)?![ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?\\3)[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)])\\s*[)]|(?:(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)]))(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![^#\\n]*;[ \\t]*\\4[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*\\4[ \\t]*(?:<-|=)(?![=]))(?:[ \\t]*;(?:[^#\\n]*;)?[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)kwh_imp10[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:base::)?ifelse[ \\t]*[(][ \\t]*(?:(?:test[ \\t]*=[ \\t]*)?\\4[ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*\\4[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?kwh10|(?:test[ \\t]*=[ \\t]*)?![ \\t]*\\4[ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*\\4[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]))[ \\t]*[)])\\s*[)]|(?:(?:base::)?ifelse[ \\t]*[(][ \\t]*(?:(?:test[ \\t]*=[ \\t]*)?\\4[ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*\\4[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?kwh10|(?:test[ \\t]*=[ \\t]*)?![ \\t]*\\4[ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*\\4[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]))[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)])\\s*[)]|(?:(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)]))(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![^#\\n]*;[ \\t]*\\5[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*\\5[ \\t]*(?:<-|=)(?![=]))(?:[ \\t]*;(?:[^#\\n]*;)?[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*\\5[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]))\\s*[)]|(?:(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*\\5[ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])))(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![^#\\n]*;[ \\t]*\\6[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*\\6[ \\t]*(?:<-|=)(?![=]))(?:[ \\t]*;(?:[^#\\n]*;)?[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)kwh_imp10[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:base::)?ifelse[ \\t]*[(][ \\t]*(?:(?:test[ \\t]*=[ \\t]*)?\\5[ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?\\6[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?kwh10|(?:test[ \\t]*=[ \\t]*)?![ \\t]*\\5[ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?\\6)[ \\t]*[)])\\s*[)]|(?:(?:base::)?ifelse[ \\t]*[(][ \\t]*(?:(?:test[ \\t]*=[ \\t]*)?\\5[ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?\\6[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?kwh10|(?:test[ \\t]*=[ \\t]*)?![ \\t]*\\5[ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?\\6)[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))|(?=[\\s\\S]*(?:^|\\n)(?:[^#\\n]*;)?[ \\t]*([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)]))\\s*[)]|(?:(?:(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T)[ \\t]*[)]|(?:base::)?mean[ \\t]*[(][ \\t]*(?:x[ \\t]*=[ \\t]*)?kwh10[ \\t]*\\x5B[ \\t]*![ \\t]*(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)][ \\t]*\\x5D(?:[ \\t]*,[ \\t]*na\\.rm[ \\t]*=[ \\t]*(?:TRUE|T))?[ \\t]*[)])))(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![^#\\n]*;[ \\t]*\\7[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*\\7[ \\t]*(?:<-|=)(?![=]))(?:[ \\t]*;(?:[^#\\n]*;)?[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)([A-Za-z.][A-Za-z0-9_.]*)[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)])\\s*[)]|(?:(?:base::)?is\\.na[ \\t]*[(][ \\t]*kwh10[ \\t]*[)]))(?=[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n)))(?![^#\\n]*;[ \\t]*\\8[ \\t]*(?:<-|=)(?![=]))(?![\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*\\8[ \\t]*(?:<-|=)(?![=]))(?:[ \\t]*;(?:[^#\\n]*;)?[ \\t]*|[\\s\\S]*\\n(?:[^#\\n]*;)?[ \\t]*)kwh_imp10[ \\t]*(?:<-|=)[ \\t]*(?:[(]\\s*(?:(?:base::)?ifelse[ \\t]*[(][ \\t]*(?:(?:test[ \\t]*=[ \\t]*)?\\8[ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?\\7[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?kwh10|(?:test[ \\t]*=[ \\t]*)?![ \\t]*\\8[ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?\\7)[ \\t]*[)])\\s*[)]|(?:(?:base::)?ifelse[ \\t]*[(][ \\t]*(?:(?:test[ \\t]*=[ \\t]*)?\\8[ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?\\7[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?kwh10|(?:test[ \\t]*=[ \\t]*)?![ \\t]*\\8[ \\t]*,[ \\t]*(?:yes[ \\t]*=[ \\t]*)?kwh10[ \\t]*,[ \\t]*(?:no[ \\t]*=[ \\t]*)?\\7)[ \\t]*[)]))[ \\t]*(?:;|(?:#[^\\n]*)?(?:$|\\n))))[\\s\\S]*$","gate":true,"ok":"Well done. Missing roofs average 4.13 kW, and mean imputation shrinks the SD from 207.8 down to 169.6 kWh.","no":"Subset kw10 with is.na(kwh10) inside mean() for the first blank, and use ifelse(is.na(kwh10), mean(kwh10, na.rm = TRUE), kwh10) for the second."}
+::hint Inside mean(), pass kw10[is.na(kwh10)] to pick only the roof sizes with blank readings.
+::hint Remember na.rm = TRUE inside mean(kwh10, na.rm = TRUE) so the imputed replacement is not NA.
+::solution
+```r
+# Compute missing-group mean roof size and mean-imputed spread
+kw10 <- c(3.2, 4.0, 4.5, 5.2, 6.0, 6.8, 7.5, 8.1, 8.9, 9.6)
+kwh10 <- c(NA, NA, 560, NA, 710, 825, 890, 980, 1055, 1170)
+
+mean_miss_kw <- mean(kw10[is.na(kwh10)])
+kwh_imp10 <- ifelse(is.na(kwh10), mean(kwh10, na.rm = TRUE), kwh10)
+
+c(mean_miss_kw = round(mean_miss_kw, 2),
+  sd_cc = round(sd(kwh10, na.rm = TRUE), 1),
+  sd_imp = round(sd(kwh_imp10), 1))
+#> mean_miss_kw        sd_cc       sd_imp 
+#>         4.13       207.80       169.60
+```
+
+=== step === concept
+## Decision Summary: Before You Model Missing Data
+
+Keep this quick audit table in mind whenever blank values appear in an outcome column:
+
+| Mechanism | `glm(is.na(y) ~ x)` | Complete-case mean | Complete-case slope | Mean imputation |
+| --- | --- | --- | --- | --- |
+| MCAR | Expected flat (null) | Unbiased | Unbiased | Shrinks SD, cor, slope |
+| MAR | Significant slope | Biased | Unbiased if `x` is in model | Shrinks SD, cor, slope |
+| MNAR | Flat or significant | Biased | Biased (flattens when dropout tracks low `y`) | Shrinks SD, cor, slope |
+
+- Never use naive mean imputation for inference, correlation, or regression; it destroys spread even under MCAR.
+- Always inspect missingness against observed covariates first using `glm(is.na(y) ~ x, family = binomial)`.
+- Treat every MAR assumption as a domain claim backed by hardware logs or follow-up checks, not by a p-value alone.
+
+=== step === quiz
+## Workflow: Auditing Missing Outcomes in Order
+
+::reorder {"gate":true, "prompt":"Put the four missing-data audit steps in practical order, from first to last.", "ok":"Clean workflow. Measure first, test against observed variables, investigate hidden MNAR risks with domain evidence, then pick a method that avoids naive mean imputation.", "no":"Start by measuring what is missing before running any model, and save method selection for after you judge MCAR, MAR, and MNAR risks."}
+- Measure the missing rate and inspect the observed columns for blank rows.
+- Fit glm(is.na(y) ~ x, family = binomial) to test whether missingness depends on observed variables.
+- Investigate domain causes and follow up on silent cases to assess MNAR risk.
+- Choose an analysis that models the missingness rather than plugging in a single average.
+::hint Before fitting a logistic model, you first need to know how many rows are blank.
+::hint Modeling choices come last, after both statistical and domain checks are done.
 
 === step === concept
 ## References
 
-::prose-only the point is already made in numbers; references point to the sources for the taxonomy and for imputation's hazards
+::prose-only the sources are text, not a visual
 
-- Rubin, D. B. (1976). [Inference and missing data](https://doi.org/10.1093/biomet/63.3.581). Biometrika, 63(3), 581-592. The paper that first defined MCAR, MAR and MNAR.
-- Little, R. J. A., and Rubin, D. B. (2019). Statistical Analysis with Missing Data (3rd ed.). Wiley. The standard reference text for the whole taxonomy and what to do about each mechanism.
-- Enders, C. K. (2010). Applied Missing Data Analysis. Guilford Press. A practitioner-level treatment with worked examples close to the ones in this lesson.
-- Schafer, J. L., and Graham, J. W. (2002). [Missing data: our view of the state of the art](https://doi.org/10.1037/1082-989X.7.2.147). Psychological Methods, 7(2), 147-177. Includes the evidence behind why mean imputation understates uncertainty.
-- Van Buuren, S. (2018). [Flexible Imputation of Missing Data](https://doi.org/10.1201/9780429492259) (2nd ed.). CRC Press. The standard modern reference for multiple imputation.
+- [R Documentation: glm (stats package)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html)
+- [R Documentation: The Logistic Distribution (plogis)](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Logistic.html)
+- [Rubin, D. B. (1976). Inference and Missing Data. Biometrika, 63(3), 581-592](https://doi.org/10.1093/biomet/63.3.581)
+- [Little, R. J. A., and Rubin, D. B. (2019). Statistical Analysis with Missing Data, 3rd ed., Wiley](https://doi.org/10.1002/9781119482260)
 
 === step === complete
-## What you can now do with a dataset that has gaps
+## Complete
 
-You now have a name for every way a value can go missing, and you have seen what each one actually costs.
+You can now tell MCAR, MAR, and MNAR apart on the same dataset and predict how each affects complete-case means and regression slopes. You also saw why naive mean imputation shrinks spread, correlation, and slope even under MCAR.
 
-- **MCAR**: missing for no reason connected to anything. A complete-case analysis loses precision, not accuracy. The weight-loss mean came out at 6.70 kg against a true 6.66 kg, well within noise.
-- **MAR**: missing for a reason you already recorded. A complete-case analysis carries a real, moderate bias. The mean came out at 6.43 kg, a bias of -0.23 kg, because the dropout rule correlated with baseline weight, and baseline weight correlated with the outcome.
-- **MNAR**: missing for the value itself. A complete-case analysis can be badly wrong, and in either direction. The mean came out at 7.40 kg, a bias of +0.74 kg, more than three times MAR's size.
-- Filling the gaps with the observed mean does not fix an MNAR bias. It keeps the bias exactly as it was, 7.40 kg either way, and shrinks the standard error enough to turn t = 4.48 into t = 6.14, manufacturing confidence in a number that is still wrong.
-- MAR and MNAR can leave the same kind of fingerprint, a correlation between missingness and something you observed, for different underlying reasons. Naming the mechanism correctly is an argument about where the missingness plausibly comes from, not something the data alone can prove.
-
-Next time a dataset has gaps in it, the first question is not how many values are missing. It is why.
+With base R, you can test whether missingness depends on observed covariates via `glm(is.na(y) ~ x, family = binomial)` to rule out MCAR, while recognizing why no observed-data test can ever prove MAR or rule out MNAR. Next up, multiple imputation puts this understanding to work by replacing each blank with several plausible draws instead of one flat average.
