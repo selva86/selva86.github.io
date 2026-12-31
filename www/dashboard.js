@@ -89,8 +89,9 @@
     return r.json();
   });
   /* Six seconds at most: one paint means a stalled request would hold up the
-     whole page, and nothing asked for this way is worth that. */
-  const soft = (url, opts) => fetch(url, { ...opts, signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+     whole page, and nothing optional is worth that. The course list is not
+     optional, so it alone gets longer: a slow phone is not a failure. */
+  const soft = (url, opts, ms) => fetch(url, { ...opts, signal: AbortSignal.timeout ? AbortSignal.timeout(ms || 6000) : undefined }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const post = (path, body) => (demo ? Promise.resolve({ ok: true }) : fetch(path, { method: 'POST', headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => { if (!r.ok) throw new Error(path + ' ' + r.status); return r.json(); }));
   const save = (patch) => { Object.assign(st, patch); if (patch.track) st.track_at = Date.now() / 1000; return post('/api/me/learn', patch); };
   const quiet = (p) => p.catch((e) => console.error('[dashboard] not saved', e));
@@ -180,8 +181,8 @@
   }
 
   /* ---------- shared bits ---------- */
-  const cover = (c) => RSArt.svg(c.id, c.key);
-  const tile = (c) => `<span class="tile">${RSArt.svg(c.id, c.key, { sm: 1 })}</span>`;
+  const cover = (c) => RSArt.svg(c.id);
+  const tile = (c) => `<span class="tile">${RSArt.svg(c.id, { sm: 1 })}</span>`;
   function lessonRow(l, now) {
     const d = isDone(l);
     return `<li class="${d ? 'd' : l === now ? 'n' : ''}"><a href="${href(l.slug)}" data-sig="lesson"><span class="k">${d ? I.ok : l.quiz ? I.quiz : l.n}</span><span class="t">${esc(l.title)}</span><small>${l === now && F && F.at ? 'Step ' + (F.at + 1) : locked(l) && !d ? 'Pro' : l.quiz ? 'Quiz' : l.min + ' min'}</small></a></li>`;
@@ -227,7 +228,7 @@
       : go6(href(l.slug), `${at ? 'Continue' : 'Start'} lesson ${l.n}`, 'continue');
     return `<section class="card next" aria-label="Your next lesson"><h2>${esc(l.title)}</h2><p class="meta">Lesson ${l.n} of ${c.lessons.length} in <a href="/${c.landing}">${esc(c.title)}</a>, about ${l.min} min</p>
       ${F.locked ? `<p class="lockline">${I.lock}<span><b>This lesson is part of Pro.</b> ${plural(R.lessons.filter((x) => !isDone(x) && locked(x)).length, 'lesson')} on your route open with it, and the certificate.</span></p>` : ''}
-      <div class="secb"><a class="slide k-${c.key}" id="dh-slide" href="${F.locked ? '/pricing.html' : href(l.slug)}" data-sig="slide">${slide(null)}</a><ol class="tl" aria-label="Lessons in this course">${c.lessons.slice(from, from + 5).map((x) => lessonRow(x, l)).join('')}</ol></div>
+      <div class="secb"><a class="slide" id="dh-slide" href="${F.locked ? '/pricing.html' : href(l.slug)}" data-sig="slide">${slide(null)}</a><ol class="tl" aria-label="Lessons in this course">${c.lessons.slice(from, from + 5).map((x) => lessonRow(x, l)).join('')}</ol></div>
       <div class="act" id="dh-act">${act}</div></section>`;
   }
   /* The slide they will land on: its real heading, text and picture. */
@@ -270,7 +271,7 @@
     const c = F ? F.c : null; if (!c) return '';
     const got = c.lessons.filter((l) => isDone(l) && !l.quiz), to = c.lessons.filter((l) => !isDone(l) && !l.quiz), quiz = c.lessons.find((l) => l.quiz), ct = certOf(c.key), T = TRACKS[c.key];
     const li = (l, i) => `<li>${i}<span>${esc(l.blurb || l.title)}</span></li>`;
-    return `<section class="card course" aria-label="Your current course"><div class="pic cov">${cover(c)}</div><div class="bd">
+    return `<section class="card course" aria-label="Your current course"><div class="pic cov">${RSArt.svg(c.id, { lg: 1 })}</div><div class="bd">
       <div class="hd"><span class="tag">${got.length ? 'Current course' : 'Next course'}</span>${F.stage >= 0 ? `<span class="tag o">Stage ${F.stage + 1}: ${esc(R.stages[F.stage].title)}</span>` : ''}<a class="lnk" href="/${c.landing}" data-sig="course-page">Course page</a></div>
       <h2>${esc(c.title)}</h2><div class="cp">${bar(cDone(c), c.lessons.length)}<span><b>${cDone(c)} of ${c.lessons.length}</b> lessons, about ${len(left(c))} left</span></div>
       <div class="can">${got.length ? `<div><h3>You can now</h3><ul>${got.slice(-3).map((l) => li(l, I.ok)).join('')}</ul></div>` : ''}<div class="to"><h3>${got.length ? 'Still to come' : 'By the end you can'}</h3><ul>${to.slice(0, got.length ? 3 : 4).map((l) => li(l, I.dot)).join('') || '<li>' + I.ok + '<span>Only the quiz is left.</span></li>'}</ul></div></div>
@@ -342,7 +343,7 @@
       const d = s.courses.filter(full).length, past = d === s.courses.length, open = i === here || (here < 0 && i === 0), mins = s.courses.reduce((a, c) => a + left(c), 0);
       const lab = past ? ['', 'Finished'] : i === here ? ['g', 'You are here'] : d ? ['o', `${d} of ${s.courses.length} done`] : i === here + 1 ? ['o', 'Next stage'] : ['o', 'Not started'];
       return `<div class="stage${past ? ' past' : ''}${i === here ? ' here' : ''}${open ? '' : ' shut'}"><span class="sn">${past ? I.ok : i + 1}</span><div class="sh"><h3>${esc(s.title)}</h3><span class="tag">${plural(s.courses.length, 'course')}${past ? '' : ', ' + len(mins)}</span><span class="tag r ${lab[0]}">${lab[1]}</span></div><p>${esc(s.line)}</p>
-        <div class="thumbs">${s.courses.slice(0, 6).map(tile).join('')}<button type="button" class="lnk" data-open>Show the courses</button></div><div class="cards">${s.courses.map(courseTile).join('')}</div></div>`;
+        <div class="thumbs">${s.courses.slice(0, 6).map(tile).join('')}<button type="button" class="lnk" data-open>Show the courses</button></div><div class="cards${s.courses.length === 4 ? ' four' : ''}">${s.courses.map(courseTile).join('')}</div></div>`;
     }).join('');
     return `<section class="route" aria-label="Your route"><div class="rh"><h2>Your route to ${esc(R.T.name)}</h2><button type="button" class="lnk" data-pick>Change track</button></div>${stages}
       <div class="stage"><span class="sn">${I.seal}</span><div class="card goalcard">${CERT}<div><h3>${esc((ct.t && ct.t.name) || R.T.name + ' certificate')}</h3>${ct.own ? `<p class="sub">Earned ${long(new Date(ct.own.issued_at * 1000))}.</p>` : bar(ct.have, ct.need) + `<p class="sub">${ct.have}% of the graded checks passed. ${ct.need}% earns it.</p>`}</div>${ct.own ? `<a class="btn" href="${esc(ct.own.verify_url || '/account-certificates.html')}">View and share</a>` : ct.t && ct.t.claimable ? '<a class="btn" href="/account-certificates.html">Claim it</a>' : ''}</div></div></section>`;
@@ -354,7 +355,7 @@
     const face = { analyst: 'da-eda', ds: 'ds-classification', researcher: 'res-estimation', ts: 'ts-expert', 'product-ds': 'pds-causal' };
     const chosen = TRACKS[st.track] ? st.track : null;
     return `<form class="card pad pick" data-form><h2>${picking ? 'Change your track' : 'Two questions, then your first lesson'}</h2>
-      <fieldset><legend>What do you want to do with R?</legend><div class="optg">${ORDER.slice(0, 5).map((k) => `<label><input type="radio" name="track" value="${k}" required${chosen === k ? ' checked' : ''}><span class="p cov">${RSArt.svg(face[k], k)}</span><span class="x"><b>${TRACKS[k].ask}</b><small>${TRACKS[k].goal}</small></span></label>`).join('')}</div></fieldset>
+      <fieldset><legend>What do you want to do with R?</legend><div class="optg">${ORDER.slice(0, 5).map((k) => `<label><input type="radio" name="track" value="${k}" required${chosen === k ? ' checked' : ''}><span class="p cov">${RSArt.svg(face[k])}</span><span class="x"><b>${TRACKS[k].ask}</b><small>${TRACKS[k].goal}</small></span></label>`).join('')}</div></fieldset>
       <fieldset><legend>How much R do you know?</legend><div class="optg three">${LEVELS.map(([v, t, s]) => `<label><input type="radio" name="level" value="${v}" required${st.level === v ? ' checked' : ''}><span class="x"><b>${t}</b><small>${s}</small></span></label>`).join('')}</div></fieldset>
       <div class="act"><button class="go6" type="submit"><i>${I.play}</i>Show my route</button>${picking ? '<button type="button" class="lnk" data-cancel>Cancel</button>' : ''}</div><p class="err" role="alert" hidden></p></form>`;
   }
@@ -628,7 +629,7 @@
     return d;
   }
   function boot() {
-    const shared = [soft('/courses.json', { cache: 'no-cache' }), soft('/www/sidebar.json'), soft('/api/nurture/catalog')];
+    const shared = [soft('/courses.json', { cache: 'no-cache' }, 25000), soft('/www/sidebar.json'), soft('/api/nurture/catalog')];
     const fail = (e) => { $('dh-sub').textContent = 'Your dashboard did not load. Refresh the page to try again.'; console.error('[dashboard]', e); };
     if (demo) return Promise.all([soft('/www/dashboard-demo.json?v=2'), ...shared]).then((r) => start({ user: { display_name: 'Selva Prabhakaran', created_at: 1789000000 }, pro: demo === 'pro' }, sample(r[0], r[1]), r[1], r[2], r[3])).catch(fail);
     fresh().then((t) => {
