@@ -482,6 +482,12 @@
     lastMe = me;
     hydratedOnce = true;
     document.dispatchEvent(new CustomEvent('auth-hydrated', { detail: { me, token } }));
+    // Lessons and exercises count towards a member's daily goal.
+    if (me && me.user && token && !window.RSDaily && (document.body.classList.contains('lesson-mode') || document.querySelector('script[src*="exercise-hub"]'))) {
+      const s = document.createElement('script');
+      s.src = '/www/daily-goal.js?v=1';
+      document.head.appendChild(s);
+    }
   }
 
   if (document.readyState === 'loading') {

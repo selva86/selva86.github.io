@@ -530,6 +530,8 @@ export function describeAction(action: string, ref: string | null): string {
     case "exercise.passed": return hub ? `Solved an exercise in ${hub}` : "Solved an exercise";
     case "cert.earned": return "Earned a certificate";
     case "quest.done": return "Finished a weekly quest";
+    case "play": return "Played a practice round";
+    case "goal": return "Reached the daily goal";
     case "streak.day": return "Kept the daily streak alive";
     case "post.upvote": return "Upvoted a tutorial";
     default: return "Made progress";

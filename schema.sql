@@ -616,8 +616,8 @@ CREATE INDEX IF NOT EXISTS idx_intent_signal_at ON intent_signals (signal, at);
 CREATE INDEX IF NOT EXISTS idx_intent_user_at   ON intent_signals (user_id, at);
 
 -- ===== learner state and weekly quests (2026-12-31, dashboard v2) =====
--- Both are created on first use (functions/_lib/learner.ts, quests.ts), so
--- there is no migration to run. state_json: plan, known and added courses,
+-- All three are created on first use (functions/_lib/learner.ts, quests.ts,
+-- play.ts), so there is no migration to run. state_json: plan, known and added courses,
 -- notifications read, recall spacing. synced_done: JSON list of lesson slugs
 -- finished while signed out. week: unix time of Monday 00:00 UTC. paid: one
 -- bit per quest already paid, 8 for all three.
@@ -636,6 +636,33 @@ CREATE TABLE IF NOT EXISTS learner_quests (
   items   TEXT NOT NULL,
   paid    INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, week)
+);
+-- One row per game a learner has played in a track's practice hub. XP for it
+-- is in xp_ledger as action 'play', ref '<track>:<game>'.
+CREATE TABLE IF NOT EXISTS learner_plays (
+  user_id TEXT NOT NULL,
+  track   TEXT NOT NULL,
+  game    TEXT NOT NULL,
+  rounds  INTEGER NOT NULL DEFAULT 0,
+  right_n INTEGER NOT NULL DEFAULT 0,
+  asked   INTEGER NOT NULL DEFAULT 0,
+  best    INTEGER NOT NULL DEFAULT 0,
+  last_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, track, game)
+);
+
+-- ===== the daily goal =====
+-- Seconds of learning per calendar day of the learner's own, from
+-- www/daily-goal.js through /api/me/minutes. target is that day's goal in
+-- seconds: "Add 5 more minutes" raises it for the day. Created on first use.
+CREATE TABLE IF NOT EXISTS learner_days (
+  user_id TEXT NOT NULL,
+  day     TEXT NOT NULL,                 -- YYYY-MM-DD
+  secs    INTEGER NOT NULL DEFAULT 0,
+  target  INTEGER NOT NULL,
+  met_at  INTEGER,                       -- first time the goal was reached that day
+  beat_at INTEGER NOT NULL DEFAULT 0,    -- last report; the next cannot claim more time than has passed since
+  PRIMARY KEY (user_id, day)
 );
 
 -- ===== profile counters =====

@@ -32,6 +32,8 @@ import { buildHubs } from "./hubs";
 import { buildLearner } from "../../_lib/learner";
 import { buildActivity } from "../../_lib/activity";
 import { buildQuests } from "../../_lib/quests";
+import { buildPlay } from "../../_lib/play";
+import { buildMinutes } from "../../_lib/minutes";
 import { computeTier, linkedInAddUrl, TIER_LADDER } from "../../_lib/profile";
 
 const SAVED_LIMIT = 5;
@@ -56,10 +58,10 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
     soft(buildActivity(DB, u.id)),
   ]);
   const quests = await soft(
-    buildQuests(DB, u.id, learner?.state.weekly_goal ?? 5, activity?.unfinished.length ?? 0),
+    buildQuests(DB, u.id, learner?.state.weekly_goal ?? 5, activity?.unfinished.length ?? 0, learner?.state.track ?? null),
   );
 
-  const [stats, tracks, certRows, reading, savedRes, daily, shelf, hubs, optinRow, savedTotal] =
+  const [stats, tracks, certRows, reading, savedRes, daily, shelf, hubs, optinRow, savedTotal, play, minutes] =
     await Promise.all([
       soft(buildStats(DB, u.id)),
       soft(buildTracks(context.env, u, origin)),
@@ -89,6 +91,8 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
         DB.prepare("SELECT COUNT(*) AS n FROM saved_posts WHERE user_id = ?")
           .bind(u.id).first<{ n: number }>(),
       ),
+      soft(buildPlay(DB, u.id)),
+      soft(buildMinutes(DB, u.id, learner?.state.daily_min)),
     ]);
 
   /* The rank the public profile shows, so the two pages can never disagree
@@ -135,6 +139,8 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
     learner,
     activity,
     quests,
+    play,
+    minutes,
     rank,
     profile: { handle: u.handle ?? null, public: (u as { public_profile?: number }).public_profile !== 0 },
     optin: optinRow

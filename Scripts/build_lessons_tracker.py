@@ -289,7 +289,27 @@ def lesson_shape(body):
     return steps, max(3, int(round(mins)))
 
 
+def short_names():
+    """slug -> the name a lesson goes by in a list (_build/lesson-short-names.txt)."""
+    out = {}
+    with open(os.path.join(ROOT, '_build', 'lesson-short-names.txt'), encoding='utf-8') as f:
+        for line in f:
+            if '|' in line and not line.startswith('#'):
+                slug, name = line.split('|', 1)
+                out[slug.strip()] = name.strip()
+    return out
+
+
+def lesson_xp():
+    """slug -> XP its graded checks pay, from the manifest the server grades by."""
+    with open(os.path.join(ROOT, 'functions', '_data', 'exercise-manifest.json'), encoding='utf-8') as f:
+        m = json.load(f)
+    pay = m['xp_by_difficulty']
+    return {hub: sum(pay.get(d, pay['beginner']) for d in ex.values()) for hub, ex in m['hubs'].items()}
+
+
 def build():
+    names, xp, unnamed = short_names(), lesson_xp(), []
     courses = {}
     missing_access = []
     for path in sorted(glob.glob(os.path.join(LESSONS_DIR, '*.html'))):
@@ -337,8 +357,14 @@ def build():
             'built': True,
             'steps': steps,
             'min': mins,
+            'short': names.get(slug, ''),
+            'xp': xp.get(slug, 0),
         })
+        if slug not in names and str(fm.get('lesson_kind', '')).strip().lower() != 'quiz':
+            unnamed.append(slug)
 
+    if unnamed:
+        print('NOTE: %d lesson(s) have no short name in _build/lesson-short-names.txt: %s' % (len(unnamed), ', '.join(unnamed[:5])))
     if missing_access:
         sys.stderr.write(
             '\nERROR: %d lesson(s) have no usable `lesson_access` in frontmatter.\n'

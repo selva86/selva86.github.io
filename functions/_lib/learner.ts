@@ -28,6 +28,7 @@ export interface LearnerState {
   track_at: number;                    // when they last chose it
   level: string | null;
   weekly_goal: number | null;
+  daily_min: number | null;            // minutes a day; null is the default in minutes.ts
   plan: Plan | null;
   known: string[];                     // course ids they marked "I know this"
   extra: string[];                     // course ids added from other tracks
@@ -110,6 +111,7 @@ function shape(row: Row | null): LearnerState {
     track_at: Number(s.track_at) || 0,
     level: row?.level ?? null,
     weekly_goal: row?.weekly_goal ?? null,
+    daily_min: Number(s.daily_min) || null,
     plan: cleanPlan(s.plan),
     known: cleanSlugs(s.known, 100),
     extra: cleanSlugs(s.extra, 12),
@@ -140,7 +142,7 @@ export async function buildLearner(DB: D1Database, userId: string): Promise<{ st
 }
 
 export interface LearnerPatch {
-  track?: string; level?: string; weekly_goal?: number; done?: string[];
+  track?: string; level?: string; weekly_goal?: number; daily_min?: number; done?: string[];
   plan?: Plan | null; known?: string[]; extra?: string[]; notes_seen?: number;
   recall?: Record<string, RecallRow>;
 }
@@ -173,6 +175,7 @@ export async function saveLearner(DB: D1Database, userId: string, p: LearnerPatc
   if (p.track) { s.track = p.track; s.track_at = now; }
   if (p.level) s.level = p.level;
   if (p.weekly_goal) s.weekly_goal = p.weekly_goal;
+  if (p.daily_min) s.daily_min = p.daily_min;
   if (p.plan !== undefined) s.plan = p.plan;
   if (p.known) s.known = p.known;
   if (p.extra) s.extra = p.extra;

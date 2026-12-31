@@ -60,18 +60,18 @@ async function counts(DB: D1Database, userId: string, from: number): Promise<Rec
   return { lessons, first_try, days, fix };
 }
 
-async function pay(DB: D1Database, userId: string, week: number, bit: number, xp: number, ref: string, now: number): Promise<number> {
+async function pay(DB: D1Database, userId: string, week: number, bit: number, xp: number, ref: string, now: number, track: string): Promise<number> {
   const claim = await DB.prepare(
     "UPDATE learner_quests SET paid = paid | ?3 WHERE user_id = ?1 AND week = ?2 AND (paid & ?3) = 0",
   ).bind(userId, week, bit).run();
   if (!claim.meta?.changes) return 0;
   await DB.prepare("INSERT INTO xp_ledger (user_id, action, ref, xp, at) VALUES (?1, 'quest.done', ?2, ?3, ?4)")
-    .bind(userId, `${week}:${ref}`, xp, now).run();
+    .bind(userId, `${track}:${week}:${ref}`, xp, now).run();      // the track in front is what _lib/play.ts counts
   await DB.prepare("UPDATE users SET total_xp = total_xp + ?2 WHERE id = ?1").bind(userId, xp).run();
   return xp;
 }
 
-async function settle(DB: D1Database, userId: string, week: number, now: number): Promise<{ items: QuestView[]; paidNow: number } | null> {
+async function settle(DB: D1Database, userId: string, week: number, now: number, track: string): Promise<{ items: QuestView[]; paidNow: number } | null> {
   const row = await DB.prepare("SELECT items, paid FROM learner_quests WHERE user_id = ?1 AND week = ?2")
     .bind(userId, week).first<{ items: string; paid: number }>();
   if (!row) return null;
@@ -80,20 +80,20 @@ async function settle(DB: D1Database, userId: string, week: number, now: number)
   const items = quests.map((q) => ({ ...q, progress: Math.min(q.target, c[q.kind]) }));
   let paidNow = 0;
   for (let i = 0; i < items.length; i++) {
-    if (items[i].progress >= items[i].target && !(row.paid & (1 << i))) paidNow += await pay(DB, userId, week, 1 << i, items[i].xp, items[i].kind, now);
+    if (items[i].progress >= items[i].target && !(row.paid & (1 << i))) paidNow += await pay(DB, userId, week, 1 << i, items[i].xp, items[i].kind, now, track);
   }
-  if (items.every((q) => q.progress >= q.target) && !(row.paid & 8)) paidNow += await pay(DB, userId, week, 8, ALL_THREE_XP, "all", now);
+  if (items.every((q) => q.progress >= q.target) && !(row.paid & 8)) paidNow += await pay(DB, userId, week, 8, ALL_THREE_XP, "all", now, track);
   return { items, paidNow };
 }
 
 export async function buildQuests(
-  DB: D1Database, userId: string, goal: number, unfinished: number, now = Math.floor(Date.now() / 1000),
+  DB: D1Database, userId: string, goal: number, unfinished: number, track: string | null, now = Math.floor(Date.now() / 1000),
 ): Promise<{ items: QuestView[]; all_xp: number; ends: number; paid_now: number }> {
   await ensureTable(DB);
   const week = weekStartUtc(now), daysLeft = 7 - Math.floor((now - week) / 86400);
   await DB.prepare("INSERT OR IGNORE INTO learner_quests (user_id, week, items) VALUES (?1, ?2, ?3)")
     .bind(userId, week, JSON.stringify(pickQuests(goal, unfinished, daysLeft))).run();
-  const last = await settle(DB, userId, week - WEEK, now);
-  const cur = await settle(DB, userId, week, now);
+  const last = await settle(DB, userId, week - WEEK, now, track || "-");
+  const cur = await settle(DB, userId, week, now, track || "-");
   return { items: cur?.items ?? [], all_xp: ALL_THREE_XP, ends: week + WEEK, paid_now: (last?.paidNow ?? 0) + (cur?.paidNow ?? 0) };
 }
