@@ -615,6 +615,19 @@ CREATE INDEX IF NOT EXISTS idx_intent_at        ON intent_signals (at);
 CREATE INDEX IF NOT EXISTS idx_intent_signal_at ON intent_signals (signal, at);
 CREATE INDEX IF NOT EXISTS idx_intent_user_at   ON intent_signals (user_id, at);
 
+-- ===== learner preferences (2026-12-31) =====
+-- Track, level and weekly goal picked on the dashboard; synced_done is a JSON
+-- list of lesson slugs finished while signed out. Created on first use by
+-- functions/_lib/learner.ts, so there is no migration to run.
+CREATE TABLE IF NOT EXISTS learner_prefs (
+  user_id     TEXT PRIMARY KEY,
+  track       TEXT,
+  level       TEXT,                         -- new | basics | comfortable
+  weekly_goal INTEGER,                      -- 3 | 5 | 10
+  synced_done TEXT,
+  updated_at  INTEGER NOT NULL
+);
+
 -- ===== profile counters =====
 CREATE TABLE IF NOT EXISTS profile_views (
   handle TEXT NOT NULL,

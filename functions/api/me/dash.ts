@@ -29,6 +29,7 @@ import { buildStats } from "./stats";
 import { buildTracks } from "./tracks";
 import { buildShelf } from "./shelf";
 import { buildHubs } from "./hubs";
+import { buildLearner } from "../../_lib/learner";
 
 const SAVED_LIMIT = 5;
 
@@ -45,7 +46,7 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
   const DB = context.env.DB;
   const origin = new URL(context.request.url).origin;
 
-  const [stats, tracks, certRows, reading, savedRes, daily, shelf, hubs, optinRow] =
+  const [stats, tracks, certRows, reading, savedRes, daily, shelf, hubs, optinRow, learner, savedTotal] =
     await Promise.all([
       soft(buildStats(DB, u.id)),
       soft(buildTracks(context.env, u, origin)),
@@ -70,16 +71,13 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
           email_offers: number;
         }>(),
       ),
+      soft(buildLearner(DB, u.id)),
+      // The page prints "34 saved posts" and fetches five, so count separately.
+      soft(
+        DB.prepare("SELECT COUNT(*) AS n FROM saved_posts WHERE user_id = ?")
+          .bind(u.id).first<{ n: number }>(),
+      ),
     ]);
-
-  /* The saved count is a separate cheap aggregate rather than a window
-     function, because the rail prints "34 saved posts" and the list above it
-     shows five. Reporting 5 there would be wrong, and reading every row to
-     count them would be wasteful for a reader with hundreds. */
-  const savedTotal = await soft(
-    DB.prepare("SELECT COUNT(*) AS n FROM saved_posts WHERE user_id = ?")
-      .bind(u.id).first<{ n: number }>(),
-  );
 
   return json({
     stats,
@@ -109,6 +107,7 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
     daily,
     shelf,
     hubs: hubs ? { hubs } : null,
+    learner,
     optin: optinRow
       ? {
           decided: !!optinRow.email_optin_decided_at,

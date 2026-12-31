@@ -1,701 +1,389 @@
-// dashboard.js v9 -- the B6 "two rooms" dashboard. Renders /dashboard.html
-// from /api/me/* plus /courses.json + /api/nurture/catalog. Auth-gated
-// (redirects to /signin if anon); ?demo=1 | ?demo=pro renders fixtures with no
-// auth. Loads after roadmap-data.js (RM) + roadmap-curriculum.js (RM2).
-//
-// Rooms: Today (command hero = next course lesson, today's set + week bars,
-// open email lessons with plain-text countdowns) and What you're building
-// (credential hero with the guilloche ring, all seven tracks, mini courses
-// with the Pro wall, certificate documents, badge coins, all-time numbers,
-// last-week recap). One contextual conversion card per room. The daily-series
-// opt-in routing lives here now (ported from lesson-shelf.js, which this page
-// no longer loads).
-(function(){
+/* dashboard.js: /dashboard.html. Home, My plan, Achievements.
+
+   ONE PAINT. Every request is settled before anything is drawn, and each view
+   is drawn once. The previous page drew on every arrival, up to six times for
+   one list, and the page jumped each time. If you need more data, add it to
+   boot()'s Promise.all; never render from a request's own .then().
+   A view is redrawn only when the reader changes something.
+
+   Finished lessons come from the server (/api/me/dash -> learner.done), merged
+   with this browser's own record for lessons finished while signed out.
+   ?demo=new | free | pro draws sample data without an account. */
+(function () {
   'use strict';
   var RM = window.RM || {}, RM2 = window.RM2 || {};
-  function $(id){ return document.getElementById(id); }
-  function esc(t){ return String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
-  function fmt(n){ return (n == null ? 0 : n).toLocaleString('en-US'); }
-  function fmtDate(sec){ try{ return new Date(sec*1000).toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'}); }catch(e){ return ''; } }
-  function ic(id, w, h){ return '<svg width="' + (w||14) + '" height="' + (h||14) + '"><use href="#' + id + '"/></svg>'; }
+  function $(id) { return document.getElementById(id); }
+  function esc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
+  function fmt(n) { return (n || 0).toLocaleString('en-US'); }
+  function plural(n, one, many) { return fmt(n) + ' ' + (n === 1 ? one : (many || one + 's')); }
+  function day(d) { return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
+  function dateOf(sec) { return new Date(sec * 1000).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }); }
 
-  // ----- title resolution (curriculum links + sidebar.json) -----
-  var inv = {};
-  (function(){ [RM.STOP_LINKS, RM2.links].forEach(function(m){ if(!m) return; Object.keys(m).forEach(function(t){ var u = m[t]; if (u && u.charAt(0) === '/') inv[u.toLowerCase()] = t; }); }); })();
-  var sbTitle = {};
-  function slugHtml(s){ s = String(s).replace(/^\//,''); return /\.html$/.test(s) ? s : s + '.html'; }
-  function humanize(s){ return String(s).replace(/\.html$/,'').replace(/[-_]/g,' ').replace(/\b\w/g, function(c){ return c.toUpperCase(); }); }
-  function titleFor(slug){ var h = slugHtml(slug); return inv['/' + h.toLowerCase()] || sbTitle[h] || humanize(slug); }
-  function postHref(slug){ return '/' + slugHtml(slug); }
+  var TRACKS = {
+    foundations: { name: 'New to R', page: 'new-to-r', goal: 'Learn R from the first line' },
+    analyst: { name: 'Data Analyst', page: 'data-analyst', ask: 'Data Analysis', goal: 'Clean, explore, chart and report' },
+    ds: { name: 'Data Scientist', page: 'data-scientist', ask: 'Machine Learning', goal: 'Build and judge predictive models' },
+    researcher: { name: 'Applied Statistician', page: 'researcher', ask: 'Applied Statistics', goal: 'Tests, regression and study design' },
+    ts: { name: 'Forecaster', page: 'forecaster', ask: 'Forecasting', goal: 'Time series and forecasts' },
+    'product-ds': { name: 'Product Data Scientist', page: 'product-data-scientist', ask: 'Product Analytics', goal: 'Metrics and experiments' }
+  };
+  var ORDER = ['foundations', 'analyst', 'ds', 'researcher', 'ts', 'product-ds'];
+  var LEVELS = [['new', 'New to R', 'Start from the first line'], ['basics', 'Know the basics', 'I have written some R'], ['comfortable', 'Comfortable', 'I use R regularly']];
+  var GOALS = [3, 5, 10];
+  var CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 
-  // ----- tracks -----
-  var LV = ['foundations','analyst','ds','ts','researcher','product-ds','developer','mleng'];
-  var SLUG = { foundations:'new-to-r', analyst:'data-analyst', ds:'data-scientist', ts:'forecaster', researcher:'researcher', 'product-ds':'product-data-scientist', developer:'r-developer', mleng:'ml-engineer' };
-  var HUE = { foundations:'var(--found)', analyst:'var(--da)', ds:'var(--ml)', ts:'var(--ts)', researcher:'var(--st)', 'product-ds':'var(--pds)', developer:'var(--dev)', mleng:'var(--mle)' };
-  var MONO = { foundations:'R', analyst:'DA', ds:'DS', ts:'F', researcher:'RS', developer:'RD', mleng:'ML' };
-  function rolePage(k){ return '/roadmap/' + SLUG[k] + '.html'; }
+  var S = {}, done = {}, prefs = {}, picking = false;
+  var demo = (location.search.match(/[?&]demo=(new|free|pro|1)\b/) || [])[1];
 
-  // ----- auth plumbing -----
-  function readToken(){ try{ for (var i = 0; i < localStorage.length; i++){ var k = localStorage.key(i); if (!k || k.indexOf('sb-') !== 0 || k.indexOf('-auth-token') < 0) continue; var raw = localStorage.getItem(k); if (!raw) continue; var p = JSON.parse(raw); if (p && typeof p.access_token === 'string') return p.access_token; if (Array.isArray(p) && typeof p[0] === 'string') return p[0]; } }catch(e){} return null; }
-  function api(path){ var t = readToken(), h = { Accept:'application/json' }; if (t) h.Authorization = 'Bearer ' + t; return fetch(path, { credentials:'same-origin', headers:h }).then(function(r){ if (r.status === 401){ var e = new Error('401'); e.a401 = true; throw e; } if (!r.ok) throw new Error(path + ' ' + r.status); return r.json(); }); }
-  function toSignin(){ location.replace('/signin.html?next=/dashboard.html'); }
-
-  var courseFirst = /[?&]start(?:=|&|$)/.test(location.search);
-  var isDemo = /[?&]demo=(1|pro)/.test(location.search);
-
-  var S = { me:null, stats:null, tracks:null, certs:null, reading:null, saved:null, hubs:null,
-            daily:null, shelf:null, cat:null, courses:null };
-  var certBy = {};
-
-  // ----- data helpers -----
-  function dayKey(offsetDays){ var d = new Date(Date.now() - offsetDays * 86400e3); return d.toISOString().slice(0, 10); }
-  function lastNDays(n){ var m = {}; ((S.stats && S.stats.days) || []).forEach(function(r){ m[r.d] = r; }); var out = []; for (var i = n - 1; i >= 0; i--){ var k = dayKey(i); out.push(m[k] || { d:k, xp:0, solved:0 }); } return out; }
-  function hoursLeft(closesAt){ return Math.max(1, Math.round((closesAt * 1000 - Date.now()) / 36e5)); }
-  function isPro(){ return document.body.classList.contains('pro') || !!(S.me && S.me.pro); }
-
-  function courseDone(cid){ try{ var s = JSON.parse(localStorage.getItem('rsc-course-v1:' + cid)); return (s && s.completed) || {}; }catch(e){ return {}; } }
-  function trackProgress(key){
-    var cs = ((S.courses && S.courses.courses) || []).filter(function(c){ return c.roadmap && c.roadmap.track === key; })
-      .sort(function(a, b){ return (a.roadmap.section || 0) - (b.roadmap.section || 0); });
-    var total = 0, done = 0, resume = null, first = null, nxt = null, seen = false;
-    cs.forEach(function(c){ var dn = courseDone(c.course_id);
-      (c.lessons || []).slice().sort(function(a, b){ return (a.order || 0) - (b.order || 0); }).forEach(function(l){
-        if (l.built === false) return; total++; if (!first) first = l.slug;
-        if (dn[l.slug]) done++;
-        else if (!resume){ resume = l.slug; seen = true; }
-        else if (seen && !nxt) nxt = l.slug; }); });
-    return { total:total, done:done, resume:resume || first, next:nxt, first:first, started:done > 0 };
-  }
-  function activeLessonTrack(){
-    var best = null;
-    LV.forEach(function(k){
-      var p = trackProgress(k);
-      if (!p.total || p.done >= p.total) return;
-      if (p.started && (!best || p.done > best.p.done)) best = { key:k, p:p };
-    });
-    if (!best){
-      LV.some(function(k){ var p = trackProgress(k); if (p.total && p.done < p.total){ best = { key:k, p:p, fresh:true }; return true; } return false; });
-    }
-    return best;
-  }
-  function activeCredTrack(){
-    // the furthest-along not-yet-earned track, for the credential hero
-    var byId = {}; ((S.tracks && S.tracks.tracks) || []).forEach(function(t){ byId[t.id] = t; });
-    var bestK = null, bestPct = -1, bestEntry = null;
-    LV.forEach(function(k){ var L = RM.byKey ? RM.byKey(k) : null; if (!L || !L.track) return; if (certBy[L.track]) return;
-      var e = byId[L.track], pct = e ? (e.pct || 0) : 0;
-      if (pct > bestPct){ bestPct = pct; bestK = k; bestEntry = e; } });
-    if (!bestK) return null;
-    return { key:bestK, L:RM.byKey(bestK), pct:Math.max(0, bestPct), entry:bestEntry };
-  }
-
-  // ================= renders =================
-  /* Desk. Two places rather than two rooms: the rail holds who you are and
-     what you have done, the work column holds what to do now and what is in
-     flight. Nothing is behind a tab.
-
-     The rule the previous version broke was spending a border, a fill, a
-     radius and a shadow on every block, which flattens the hierarchy until
-     nothing looks more important than anything else. Here there is one dark
-     object (the next action), one list, and one rail. */
-
-  function fmtPct(v){ v = +v || 0; return String(Math.round(v * 10) / 10).replace(/\.0$/, ''); }
-
-  function firstName(){
-    var u = (S.me && S.me.user) || {};
-    return String(u.display_name || (u.email ? u.email.split('@')[0] : '') || '').split(' ')[0];
-  }
-
-  function renderHello(){
-    var st = S.stats || {}, streak = st.current_streak_days || 0, fz = st.streak_freezes || 0;
-    var first = firstName();
-    $('dh-h1').innerHTML = (courseFirst ? 'Welcome' : 'Welcome back') + (first ? ', ' + esc(first) : '') + '.';
-    var sub = $('dh-sub'); sub.classList.remove('dh-skel');
-    var todo = S.daily && S.daily.tasks ? S.daily.tasks.filter(function(t){ return !t.done; }).length : 0;
-    if (courseFirst) sub.textContent = 'You are all set. Pick your first lesson below and start learning.';
-    else sub.textContent =
-      (fz ? (fz === 1 ? 'One freeze banked.' : fz + ' freezes banked.') : 'No freezes banked.') +
-      (todo ? ' ' + (todo === 1 ? 'One set item left.' : todo + ' set items left.') : '');
-    var chip = $('dh-streakchip');
-    if (chip){ if (streak > 0){ $('dh-streakn').textContent = streak; chip.hidden = false; } else chip.hidden = true; }
-  }
-
-  // ---------------- the rail ----------------
-
-  function renderWho(){
-    var u = (S.me && S.me.user) || {};
-    var name = u.display_name || (u.email ? u.email.split('@')[0] : '') || 'Your account';
-    var n = $('dh-name'); n.classList.remove('dh-skel'); n.textContent = name;
-    var pic = $('dh-pic');
-    if (u.avatar_url){ pic.innerHTML = '<img alt="" src="' + esc(u.avatar_url) + '">'; }
-    else pic.textContent = String(name).charAt(0).toUpperCase();
-    var since = u.created_at || (S.me && S.me.created_at);
-    $('dh-since').textContent = since ? ('Member since ' + fmtMonth(since)) : '';
-  }
-
-  function fmtMonth(sec){
-    try{ return new Date(sec * 1000).toLocaleDateString('en-US', { year:'numeric', month:'long' }); }
-    catch(e){ return ''; }
-  }
-
-  function renderStreak(){
-    var st = S.stats || {}, streak = st.current_streak_days || 0;
-    var sec = $('dh-streak-sec');
-    sec.hidden = false;
-    $('dh-streakbig').textContent = streak;
-    $('dh-streakcap').innerHTML = streak > 0
-      ? (streak === 1 ? 'day running<br>safe until midnight' : 'days running<br>safe until midnight')
-      : 'days running<br>solve one to start';
-    /* The last seven days, oldest first, today last and half lit until it
-       counts. A streak number alone says nothing about the shape of the
-       week. */
-    var days = lastNDays(7);
-    $('dh-days').innerHTML = days.map(function(d, i){
-      var on = (d.solved || 0) > 0 || (d.xp || 0) > 0;
-      var today = i === days.length - 1;
-      return '<i class="' + (on ? 'on' : (today ? 'now' : '')) + '"></i>';
-    }).join('');
-  }
-
-  function renderRecord(){
-    var st = S.stats || {};
-    var q = st.quality || null;
-    var solved = st.solved != null ? st.solved : ((S.tracks && S.tracks.total_solved) || 0);
-    $('dh-rec-sec').hidden = false;
-    /* A brand new account has no record, and hiding the section leaves a rail
-       that is a name and nothing else. Say what starts it instead. */
-    if (!solved && !st.total_xp){
-      $('dh-figs').innerHTML = '<p class="empty" style="grid-column:1/-1;padding:0">' +
-        'Your record starts with the first problem you solve.</p>';
-      $('dh-qbar').hidden = true; $('dh-qkey').hidden = true;
-      return;
-    }
-
-    var figs = [
-      { b: fmt(solved), s: 'solved' },
-      q ? { b: fmt(q.unaided), s: 'unaided', gold: true } : null,
-      { b: fmt(st.total_xp || 0), s: 'XP' },
-      { b: fmt(st.longest_streak_days || 0), s: 'day best' },
-    ].filter(Boolean);
-    $('dh-figs').innerHTML = figs.map(function(f){
-      return '<span class="fig' + (f.gold ? ' gold' : '') + '"><b>' + f.b + '</b><span>' + f.s + '</span></span>';
-    }).join('');
-
-    /* The split is the point. "312 solved" is the least interesting true
-       sentence available once stars exist; how they were solved is the part
-       worth being proud of. Rows banked before grading existed are unrated
-       and are left out of the bar rather than counted as flawless. */
-    var bar = $('dh-qbar'), key = $('dh-qkey');
-    var rated = q ? (q.unaided + q.hinted + q.seen) : 0;
-    if (!q || rated < 1){ bar.hidden = true; key.hidden = true; return; }
-    bar.hidden = false; key.hidden = false;
-    function w(n){ return (n / rated * 100) + '%'; }
-    bar.innerHTML =
-      '<i style="width:' + w(q.unaided) + ';background:var(--gold)"></i>' +
-      '<i style="width:' + w(q.hinted) + ';background:#dcc48c"></i>' +
-      '<i style="width:' + w(q.seen) + ';background:var(--line)"></i>';
-    var bits = ['<b>' + fmt(q.unaided) + ' with no help</b>'];
-    if (q.hinted) bits.push(fmt(q.hinted) + ' after a hint');
-    if (q.seen) bits.push(fmt(q.seen) + ' after reading the solution');
-    key.innerHTML = bits.join(', ') + '.';
-  }
-
-  /* The milestone ladder. Two stores feed this page: badges_earned, drawn by
-     renderBadges below, and user_badges, drawn here. The next rung leads,
-     because it is the only number on the page that goes down. */
-  function renderMilestones(){
-    var m = (S.shelf && S.shelf.milestones) || null;
-    var sec = $('dh-miles-sec');
-    if (!sec) return;
-    if (!m || (!m.earned.length && !m.next)){ sec.hidden = true; return; }
-    sec.hidden = false;
-    $('dh-miles-h').textContent = 'Milestones, ' + m.earned.length + ' of ' + m.total;
-
-    var nx = $('dh-miles-next');
-    if (m.next){
-      nx.hidden = false;
-      nx.innerHTML = '<span class="gem is-next">' + m.next.art + '</span>' +
-        '<span class="nx"><b>Next: ' + esc(m.next.name) + '</b>' +
-        '<small>' + m.next.left + ' more ' + esc(m.next.unit) +
-        ' · ' + m.next.have + ' of ' + m.next.need + '</small></span>';
-    } else nx.hidden = true;
-
-    var show = m.earned.slice(0, 9);
-    $('dh-miles').innerHTML = show.map(function(b){
-      return '<span class="gem" title="' + esc(b.name + ' · ' + b.blurb) + '">' + b.art + '</span>';
-    }).join('');
-    var rest = m.earned.length - show.length;
-    var more = $('dh-miles-more');
-    more.hidden = false;
-    more.innerHTML = (rest > 0 ? rest + ' more earned. ' : '') +
-      '<a href="/u/">See the wall &rarr;</a>';
-  }
-
-  function renderBadges(){
-    var badges = (S.shelf && S.shelf.badges) || [];
-    var sec = $('dh-badges-sec');
-    if (!badges.length){ sec.hidden = true; return; }
-    sec.hidden = false;
-    var titleById = {}; ((S.cat && S.cat.courses) || []).forEach(function(c){ titleById[c.id] = c.title; });
-    $('dh-badges-h').textContent = 'Badges, ' + badges.length + ' earned';
-    $('dh-badges').innerHTML = badges.map(function(b){
-      var t = titleById[b.badge] || String(b.badge).replace(/-/g, ' ');
-      var initials = String(t).split(/\s+/).filter(function(w){ return /^[A-Za-z]/.test(w); })
-        .map(function(w){ return w.charAt(0); }).join('').slice(0, 2).toUpperCase();
-      return '<a class="coin" title="' + esc(t) + ', earned ' + fmtDate(b.earned_at) +
-             '" href="/badge/' + esc(b.public_id) + '"><span class="c">' + esc(initials) + '</span></a>';
-    }).join('');
-  }
-
-  /* Credentials: the earned ones as rows, then the two closest still open.
-     No ring. A 132px circle reading 0% was the largest thing on the old page
-     and it told somebody with 27 solves that they had done nothing. */
-  function renderCreds(){
-    var items = (S.certs && S.certs.items) || [];
-    var byId = {}; ((S.tracks && S.tracks.tracks) || []).forEach(function(t){ byId[t.id] = t; });
-
-    var open = [];
-    LV.forEach(function(k){
-      var L = RM.byKey ? RM.byKey(k) : null;
-      if (!L || !L.track || certBy[L.track]) return;
-      /* /api/me/tracks pct is a 0..1 ratio; this row works in percent. */
-      var e = byId[L.track], pct = Math.max(0, (e && e.pct) || 0) * 100;
-      /* Only credentials actually under way, and "under way" is measured by
-         what the row would SAY, not by what the number is: 0.04% passes a
-         pct > 0 test and then prints "0%", which is the same "you have done
-         nothing" the old ring told somebody with 27 solves, just smaller. */
-      if (fmtPct(pct) !== '0') open.push({ name: L.cert || L.title || L.track, pct: pct });
-    });
-    open.sort(function(a, b){ return b.pct - a.pct; });
-    open = open.slice(0, 2);
-
-    if (!items.length && !open.length){ $('dh-cred-sec').hidden = true; return; }
-    $('dh-cred-sec').hidden = false;
-
-    $('dh-certs').innerHTML = items.map(function(c){
-      var tname = c.track_name || c.track || '';
-      /* seal codes match _build/tracks-source.json */
-      var initials = {'r-fundamentals':'RF','data-analyst':'DA','data-scientist':'DS','forecaster':'FC','researcher':'RS','r-developer':'RD'}[c.track] || String(tname).split(/\s+/).filter(function(w){ return /^[A-Za-z]/.test(w); })
-        .map(function(w){ return w.charAt(0); }).join('').slice(0, 2).toUpperCase();
-      var vurl = c.verify_url || (c.public_id ? '/cert/' + c.public_id : null);
-      return '<div class="cert"><span class="seal">' + esc(initials) + '</span>' +
-        '<span class="n"><b>' + esc(tname) + '</b><small>' + fmtDate(c.issued_at) +
-        (c.score != null ? ' · ' + c.score + '%' : '') + '</small></span>' +
-        (vurl ? '<a class="share" href="' + esc(vurl) + '">Share &rarr;</a>' : '') + '</div>';
-    }).join('');
-
-    $('dh-credprog').innerHTML = open.map(function(o){
-      var low = o.pct < 10;
-      return '<div class="cprog' + (low ? ' low' : '') + '">' +
-        '<span class="lb"><b>' + esc(o.name) + '</b><span>' + fmtPct(o.pct) + '%</span></span>' +
-        '<span class="t"><i style="width:' + Math.max(1, Math.min(100, o.pct)) + '%"></i></span></div>';
-    }).join('');
-  }
-
-  function renderRailFoot(){
-    var total = (S.saved && S.saved.total) || 0;
-    var foot = $('dh-railfoot');
-    if (!total){ foot.hidden = true; return; }
-    foot.hidden = false;
-    foot.innerHTML = fmt(total) + (total === 1 ? ' saved post. ' : ' saved posts. ') +
-      '<a href="/saved-posts.html">Open them &rarr;</a>';
-  }
-
-  // ---------------- the work ----------------
-
-  /* Hubs the reader has touched, most recent first. /api/me/hubs returns the
-     count, the section they stopped in and what the next unsolved problem is
-     called, so the dashboard can finally answer the one question it never
-     could: what were you doing, and where do you pick it up. */
-  function openHubs(){
-    var m = (S.hubs && S.hubs.hubs) || {};
-    return Object.keys(m).map(function(slug){
-      var h = m[slug]; h.slug = slug; return h;
-    }).filter(function(h){ return h && h.total > 0; })
-      .sort(function(a, b){ return (b.last_at || 0) - (a.last_at || 0); });
-  }
-  function hubHref(h){
-    return '/' + h.slug + '.html?studio=1' + (h.next && h.next.id ? '#' + h.next.id : '');
-  }
-  function hubName(h){
-    return String(h.slug).replace(/-Exercises-in-R$/, ' Exercises')
-      .replace(/-Exercises$/, ' Exercises').replace(/-/g, ' ');
-  }
-
-  /* The next real action, in priority order: a section you are close to
-     clearing, then a course lesson, then the roadmap. Always with what it
-     pays, because clearing a section is worth 25 XP and nothing on the site
-     said so. */
-  function renderAct(){
-    var band = $('dh-act');
-    var hubs = openHubs().filter(function(h){ return h.next && h.done < h.total; });
-    var h = hubs[0];
-    var act = activeLessonTrack();
-    var rd = S.reading && S.reading.items && S.reading.items[0];
-    var pb = $('dh-act-pb'), then = $('dh-act-then');
-
-    if (h){
-      var n = h.next, left = Math.max(0, (n.section_total || 0) - (n.section_done || 0));
-      $('dh-act-k').textContent = 'Pick up where you left off';
-      $('dh-act-h').textContent = hubName(h) + ', section ' + n.section +
-        (n.section_title ? ': ' + n.section_title : '');
-      $('dh-act-p').textContent =
-        n.section_done + ' of ' + n.section_total + ' solved in this section. ' +
-        (left === 1 ? 'One more clears it' : left + ' more clears it') + ' and pays 25 XP' +
-        (n.last_section ? ', and leaves only the badge.' : '.');
-      pb.hidden = false;
-      $('dh-act-bar').style.width = Math.max(3, Math.round(100 * h.done / h.total)) + '%';
-      var b = $('dh-act-btn');
-      b.href = hubHref(h);
-      b.innerHTML = 'Solve ' + esc(n.num || 'the next one') + ' &rarr;';
-      $('dh-act-aft').textContent = n.title || '';
-      if (act && act.p.resume){
-        then.hidden = false;
-        then.innerHTML = 'Then: <b>' + esc(titleFor(act.p.resume)) + '</b>, course lesson ' +
-          (act.p.done + 1) + ' of ' + act.p.total + '.';
-      } else then.hidden = true;
-      band.hidden = false;
-      return;
-    }
-
-    if (act){
-      var L = RM.byKey ? RM.byKey(act.key) : null;
-      $('dh-act-k').textContent = act.fresh ? 'Start your course' : 'Next up in your course';
-      $('dh-act-h').textContent = titleFor(act.p.resume);
-      $('dh-act-p').textContent = 'Course lesson ' + (act.p.done + 1) + ' of ' + act.p.total +
-        (L ? ' in ' + L.cert : '') + '. Every lesson runs real R in your browser.';
-      pb.hidden = false;
-      $('dh-act-bar').style.width = Math.max(3, act.p.total ? Math.round(100 * act.p.done / act.p.total) : 3) + '%';
-      var b2 = $('dh-act-btn'); b2.href = postHref(act.p.resume);
-      b2.innerHTML = (act.fresh ? 'Start the course free' : 'Continue the course') + ' &rarr;';
-      $('dh-act-aft').textContent = '';
-      if (act.p.next){ then.hidden = false; then.innerHTML = 'After this one: <b>' + esc(titleFor(act.p.next)) + '</b>.'; }
-      else then.hidden = true;
-      band.hidden = false;
-      return;
-    }
-
-    if (rd){
-      $('dh-act-k').textContent = 'Pick up your reading';
-      $('dh-act-h').textContent = titleFor(rd.slug);
-      $('dh-act-p').textContent = 'Tutorial, ' + Math.round(rd.scroll_pct || 0) + '% read' +
-        (rd.last_section ? ', last at ' + rd.last_section : '') + '.';
-      pb.hidden = false;
-      $('dh-act-bar').style.width = Math.max(3, Math.min(100, Math.round(rd.scroll_pct || 0))) + '%';
-      var b3 = $('dh-act-btn'); b3.href = postHref(rd.slug); b3.innerHTML = 'Resume reading &rarr;';
-      $('dh-act-aft').textContent = ''; then.hidden = true;
-      band.hidden = false;
-      return;
-    }
-
-    $('dh-act-k').textContent = 'Start practising';
-    $('dh-act-h').textContent = 'Pick a hub and solve one';
-    $('dh-act-p').textContent = 'A hundred and forty seven hubs, every problem graded the moment you check it.';
-    pb.hidden = true;
-    var b4 = $('dh-act-btn'); b4.href = '/exercises/'; b4.innerHTML = 'Browse the exercises &rarr;';
-    $('dh-act-aft').textContent = ''; then.hidden = true;
-    band.hidden = false;
-  }
-
-  /* One list where there used to be four cards. Today's set, where you were,
-     reading in progress and email lessons closing were four boxes asking the
-     same question; they are one table now, most urgent first. */
-  function renderFlight(){
-    var sec = $('dh-flight-sec');
-    var rows = [];
-
-    /* Today's set leads, because it is the thing with a deadline of tonight
-       and a bonus attached. It used to have a card of its own; the card is
-       gone but the set is not, and the greeting still counts it, so it has to
-       be reachable from here. Items already done are left out: a ticked row
-       is a record, not a thing in flight. */
-    var dset = (S.daily && S.daily.tasks) || [];
-    dset.filter(function(t){ return !t.done; }).forEach(function(t, i){
-      var hub = String(t.hub || '').replace(/\.html$/, '');
-      rows.push({
-        sort: -100 + i, kind: 'set',
-        title: hub.replace(/-/g, ' '),
-        meta: "today's set" + (t.track ? ', ' + t.track : '') + (t.reason ? ', ' + t.reason : ''),
-        num: t.difficulty || '', numCls: '',
-        href: t.href || ('/' + hub + '.html?studio=1'), action: 'Solve',
-      });
-    });
-
-    ((S.shelf && S.shelf.open) || []).forEach(function(o){
-      var h = hoursLeft(o.closes_at);
-      rows.push({
-        sort: h, kind: 'mail',
-        title: o.subject || 'Email lesson',
-        meta: 'email lesson, day ' + o.seq + (o.course ? ', ' + String(o.course).replace(/-/g, ' ') : ''),
-        num: h + 'h', numCls: h <= 24 ? 'hot' : (h <= 48 ? 'warm' : ''),
-        href: o.slug ? postHref(o.slug) : '/dashboard.html', action: 'Open',
-      });
-    });
-
-    /* "In flight" means in flight. A finished hub is a thing you did, not a
-       thing you are doing: it belongs in the count at the foot, not in the
-       list. */
-    openHubs().filter(function(h){ return h.done < h.total; }).forEach(function(h){
-      rows.push({
-        sort: 1000 + rows.length, kind: '',
-        title: hubName(h),
-        meta: h.next
-          ? 'section ' + h.next.section + (h.sections ? ' of ' + h.sections : '') +
-            (h.next.num ? ', next is ' + h.next.num : '') +
-            (h.next.title ? ' ' + h.next.title : '')
-          : 'in progress',
-        num: h.done + ' / ' + h.total, numCls: '',
-        href: hubHref(h), action: 'Resume',
-      });
-    });
-
-    var act = activeLessonTrack();
-    if (act && act.p.resume){
-      var L = RM.byKey ? RM.byKey(act.key) : null;
-      rows.push({
-        sort: 2000, kind: 'lesson',
-        title: (L && L.cert) || titleFor(act.p.resume),
-        meta: 'course lesson ' + (act.p.done + 1) + ' of ' + act.p.total +
-              ', next is ' + titleFor(act.p.resume),
-        num: act.p.done + ' / ' + act.p.total, numCls: '',
-        href: postHref(act.p.resume), action: 'Resume',
-      });
-    }
-
-    var rd = S.reading && S.reading.items && S.reading.items[0];
-    if (rd){
-      rows.push({
-        sort: 3000, kind: 'read',
-        title: titleFor(rd.slug),
-        meta: 'tutorial' + (rd.last_section ? ', ' + rd.last_section : '') +
-              ', ' + Math.round(rd.scroll_pct || 0) + '% read',
-        num: Math.round(rd.scroll_pct || 0) + '%', numCls: '',
-        href: postHref(rd.slug), action: 'Resume',
-      });
-    }
-
-    if (!rows.length){ sec.hidden = true; return; }
-    sec.hidden = false;
-    rows.sort(function(a, b){ return a.sort - b.sort; });
-    var show = rows.slice(0, 6);
-
-    $('dh-flight-aside').textContent = rows.length === 1
-      ? 'one thing' : rows.length + ' things, most urgent first';
-    $('dh-flight').innerHTML = show.map(function(r){
-      return '<a class="row" href="' + esc(r.href) + '">' +
-        '<span class="t"><b><i class="kind ' + r.kind + '"></i>' + esc(r.title) + '</b>' +
-        '<small>' + esc(r.meta) + '</small></span>' +
-        '<span class="n ' + (r.numCls || '') + '">' + esc(r.num) + '</span>' +
-        '<span class="s"></span>' +
-        '<span class="a">' + esc(r.action) + ' &rarr;</span></a>';
-    }).join('');
-
-    var hubs = openHubs();
-    var finished = hubs.filter(function(h){ return h.done >= h.total; }).length;
-    var foot = $('dh-flight-foot');
-    var extra = rows.length - show.length;
-    if (extra > 0 || hubs.length){
-      foot.hidden = false;
-      var bits = [];
-      if (extra > 0) bits.push(extra + ' more here');
-      if (hubs.length) bits.push(hubs.length + (hubs.length === 1 ? ' hub touched' : ' hubs touched') +
-        (finished ? ', ' + finished + ' finished' : ''));
-      var dd = S.daily || {};
-      if (dd.tasks && dd.tasks.length && !dd.all_done && dd.bonus_xp){
-        bits.unshift('Finishing today’s set pays a +' + dd.bonus_xp + ' XP bonus');
-      } else if (dd.all_done && dd.bonus_xp){
-        bits.unshift('Today’s set is done, +' + dd.bonus_xp + ' XP banked');
+  /* ---------- requests ---------- */
+  function token() {
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k.indexOf('sb-') !== 0 || k.indexOf('-auth-token') < 0) continue;
+        var p = JSON.parse(localStorage.getItem(k));
+        if (p && typeof p.access_token === 'string') return p.access_token;
+        if (Array.isArray(p) && typeof p[0] === 'string') return p[0];
       }
-      foot.innerHTML = '<span>' + esc(bits.join('. ')) + (bits.length ? '.' : '') +
-        '</span><a href="/exercises/">All exercises &rarr;</a>';
-    } else foot.hidden = true;
+    } catch (e) { /* storage blocked: treated as signed out */ }
+    return null;
+  }
+  function api(path) {
+    return fetch(path, { credentials: 'same-origin', headers: { Authorization: 'Bearer ' + token() } }).then(function (r) {
+      if (r.status === 401) { var e = new Error('401'); e.signedOut = true; throw e; }
+      if (!r.ok) throw new Error(path + ' ' + r.status);
+      return r.json();
+    });
+  }
+  function soft(url, opts) {
+    return fetch(url, opts || {}).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+  }
+  function post(path, body) {
+    if (demo) return Promise.resolve({ ok: true });
+    return fetch(path, { method: 'POST', headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { if (!r.ok) throw new Error(path + ' ' + r.status); return r.json(); });
+  }
+  function toSignin() { location.replace('/signin.html?next=/dashboard.html'); }
 
-    /* One sell, in the one place a reader is already looking at a deadline. */
-    var open = (S.shelf && S.shelf.open) || [];
-    var sell = $('dh-sell');
-    if (open.length >= 2 && !isPro()){
-      var soonest = open.reduce(function(a, b){ return hoursLeft(a.closes_at) <= hoursLeft(b.closes_at) ? a : b; });
-      sell.hidden = false;
-      sell.innerHTML = open.length + ' email lessons are open and the oldest closes in ' +
-        hoursLeft(soonest.closes_at) + ' hours. Pro keeps every one of them open for good. ' +
-        '<a href="/pricing.html">See the Program &rarr;</a>';
-    } else sell.hidden = true;
+  /* ---------- the route ---------- */
+  function href(slug) { return '/' + slug + '.html'; }
+  function courses(key) {
+    return ((S.courses && S.courses.courses) || []).filter(function (c) { return c.roadmap && c.roadmap.track === key; })
+      .sort(function (a, b) { return a.roadmap.section - b.roadmap.section || String(a.curriculum_id).localeCompare(String(b.curriculum_id), undefined, { numeric: true }); })
+      .map(function (c) {
+        var ls = c.lessons.filter(function (l) { return l.built !== false; }).sort(function (a, b) { return a.order - b.order; });
+        return { title: c.title, landing: c.landing, lessons: ls, done: ls.filter(function (l) { return l.slug in done; }).length };
+      });
+  }
+  /* Display only. _middleware.ts decides what actually opens. */
+  function covers(key) {
+    var me = S.me || {}, plan = me.plan || {}, pass = me.pass;
+    if (me.pro) return plan.kind !== 'single' || !plan.track || plan.track === key;
+    return !!(pass && pass.track === key && (pass.active || !pass.claimed));
+  }
+  function route(key) {
+    var cs = courses(key), open = covers(key), r = { key: key, courses: cs, total: 0, done: 0, free: 0, open: open, left: [] };
+    cs.forEach(function (c, i) {
+      c.lessons.forEach(function (l) {
+        r.total++;
+        l.locked = l.access === 'pro' && !open;
+        if (l.access !== 'pro') r.free++;
+        if (l.slug in done) r.done++; else r.left.push({ l: l, c: c, i: i });
+      });
+    });
+    r.next = r.left[0] || null;
+    r.nextFree = r.left.filter(function (x) { return !x.l.locked; })[0] || null;
+    return r;
+  }
+  /* The chosen track, else the one with most finished lessons, else none. A
+     reader who is new to R is taken through New to R first. */
+  function trackKey() {
+    var k = TRACKS[prefs.track] ? prefs.track : null;
+    if (!k) {
+      var best = 0;
+      ORDER.forEach(function (t) { var n = route(t).done; if (n > best) { best = n; k = t; } });
+    }
+    if (k && prefs.level === 'new' && k !== 'foundations' && route('foundations').next) return 'foundations';
+    return k;
   }
 
-  /* A year of showing up. The one chart worth the room: a week tells you
-     nothing about a habit. */
-  function renderYear(){
-    var wk = (S.stats && S.stats.weeks) || null;
-    var sec = $('dh-year-sec');
-    if (!wk || !wk.length){ sec.hidden = true; return; }
-    var any = wk.some(function(n){ return n > 0; });
-    if (!any){ sec.hidden = true; return; }
-    sec.hidden = false;
-    var max = Math.max.apply(null, wk);
-    $('dh-year').innerHTML = wk.map(function(n){
-      if (!n) return '<i></i>';
-      var lv = n >= max * 0.75 ? 4 : n >= max * 0.45 ? 3 : n >= max * 0.2 ? 2 : 1;
-      return '<i class="l' + lv + '" title="' + n + (n === 1 ? ' solve' : ' solves') + '"></i>';
+  /* ---------- numbers ---------- */
+  function weekStart() { var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d; }
+  function lessonsThisWeek() { var s = weekStart() / 1000; return Object.keys(done).filter(function (k) { return done[k] >= s; }).length; }
+  function goal() { return prefs.weekly_goal || 5; }
+  function level(xp) { var l = 1; while (50 * (l + 1) * l <= xp) l++; var base = 50 * l * (l - 1), need = 100 * l; return { n: l, into: xp - base, need: need }; }
+  function studied() {
+    var on = {};
+    ((S.stats && S.stats.days) || []).forEach(function (d) { if (d.solved || d.xp) on[d.d] = 1; });
+    Object.keys(done).forEach(function (k) { if (done[k]) on[new Date(done[k] * 1000).toISOString().slice(0, 10)] = 1; });
+    return on;
+  }
+  function pct(a, b) { return b ? Math.round(100 * a / b) : 0; }
+  function bar(a, b) { return '<span class="bar"><i style="width:' + pct(a, b) + '%"></i></span>'; }
+
+  /* ---------- home ---------- */
+  function statusPanel() {
+    var st = S.stats || {}, lv = level(st.total_xp || 0), on = studied(), ws = weekStart(), n = lessonsThisWeek();
+    var today = new Date().toDateString();
+    var week = 'MTWTFSS'.split('').map(function (ch, i) {
+      var d = new Date(ws); d.setDate(d.getDate() + i);
+      var key = new Date(d.getTime() + 432e5).toISOString().slice(0, 10);
+      return '<span class="' + (on[key] ? 'on ' : '') + (d.toDateString() === today ? 'now' : '') + '"><i></i>' + ch + '</span>';
     }).join('');
-    var active = (S.stats && S.stats.active_days_year) || 0;
-    $('dh-year-aside').textContent = active + (active === 1 ? ' active day' : ' active days');
-    $('dh-year-note').textContent = 'The last fifty-two weeks. Your longest run so far is ' +
-      ((S.stats && S.stats.longest_streak_days) || 0) + ' days.';
+    var mail = ((S.shelf && S.shelf.open) || []).filter(function (o) { return o.slug && !o.finished; })[0];
+    return '<div class="status">' +
+      '<div><div class="lv"><b>Level ' + lv.n + '</b><small>' + fmt(lv.need - lv.into) + ' XP to level ' + (lv.n + 1) + '</small></div>' + bar(lv.into, lv.need) + '</div>' +
+      '<dl><div><dt>Streak</dt><dd>' + plural(st.current_streak_days || 0, 'day') + '</dd></div><div><dt>This week</dt><dd>' + n + ' of ' + goal() + ' lessons</dd></div></dl>' +
+      '<div class="week" aria-label="Days you studied this week">' + week + '</div>' +
+      (mail ? '<div class="mail"><small>From your email, closes in ' + hours(mail.closes_at) + ' hours</small><br><a href="' + esc(href(mail.slug)) + '">' + esc(mail.subject) + '</a></div>' : '') +
+      '</div>';
+  }
+  function hours(at) { return Math.max(1, Math.round((at * 1000 - Date.now()) / 36e5)); }
+
+  function lessonItem(l, n, nowSlug) {
+    var isDone = l.slug in done;
+    return '<li class="' + (isDone ? 'is-done' : l.slug === nowSlug ? 'is-now' : '') + '"><a href="' + esc(href(l.slug)) + '">' +
+      '<span class="mk">' + (isDone ? CHECK : n) + '</span><span class="t">' + esc(l.title) + '</span>' +
+      '<span class="tag">' + (isDone ? '' : l.locked ? 'Pro' : l.access === 'pro' ? '' : 'Free') + '</span></a></li>';
+  }
+  function nextCard(r) {
+    if (!r.next) {
+      return '<div class="next"><div class="main"><h2>You have finished every ' + esc(TRACKS[r.key].name) + ' lesson.</h2>' +
+        '<p>Check what is left for the certificate, or pick your next track below.</p><div class="go"><a class="btn" href="/account-certificates.html">See my certificate</a></div></div></div>';
+    }
+    var x = r.next, c = x.c, l = x.l, at = c.lessons.indexOf(l), from = Math.max(0, Math.min(at - 1, c.lessons.length - 5));
+    var started = r.done > 0, go;
+    if (l.locked) {
+      go = '<a class="btn" data-upgrade="next-lesson" href="/pricing.html">Unlock this lesson</a>' +
+        (r.nextFree ? '<a class="lnk" href="' + esc(href(r.nextFree.l.slug)) + '">Free lesson: ' + esc(r.nextFree.l.title) + '</a>' : '');
+    } else go = '<a class="btn" href="' + esc(href(l.slug)) + '">' + (started ? 'Continue' : 'Start') + ' lesson ' + (at + 1) + '</a>';
+    return '<div class="next"><div class="main"><p class="crs">' + esc(c.title) + '</p><h2>' + esc(l.title) + '</h2>' +
+      '<p>' + esc(l.locked ? 'This lesson is part of Pro. ' + (l.subtitle || '') : l.subtitle || '') + '</p>' + bar(c.done, c.lessons.length) +
+      '<span class="cnt">' + c.done + ' of ' + plural(c.lessons.length, 'lesson') + ' finished</span><div class="go">' + go + '</div></div>' +
+      '<ol class="steps">' + c.lessons.slice(from, from + 5).map(function (y, i) { return lessonItem(y, from + i + 1, l.slug); }).join('') + '</ol></div>';
+  }
+  function routeList(r) {
+    var here = r.next ? r.next.i : -1, t = TRACKS[r.key];
+    var rows = r.courses.map(function (c, i) {
+      var full = c.done === c.lessons.length, free = c.lessons.filter(function (l) { return !l.locked; }).length;
+      var st = full ? 'Finished' : i === here ? 'You are here' : c.done ? c.done + ' of ' + c.lessons.length : r.open || free === c.lessons.length ? plural(c.lessons.length, 'lesson') : free + ' of ' + c.lessons.length + ' free';
+      return '<details class="crs' + (full ? ' done' : '') + (i === here ? ' here' : '') + '"><summary><span class="no">' + (full ? '<span class="mk">' + CHECK + '</span>' : i + 1) + '</span><b>' + esc(c.title) + '</b>' +
+        bar(c.done, c.lessons.length) + '<span class="st">' + st + '</span><span class="cv" aria-hidden="true">&rsaquo;</span></summary><ol class="les">' +
+        c.lessons.map(function (l, j) { return lessonItem(l, j + 1, r.next && r.next.l.slug); }).join('') +
+        (c.landing ? '<li class="all"><a href="/' + esc(c.landing) + '"><span></span><span class="lnk">About this course</span></a></li>' : '') + '</ol></details>';
+    }).join('');
+    var lockedLeft = r.left.filter(function (x) { return x.l.locked; }).length;
+    var later = r.key === 'foundations' && prefs.track && prefs.track !== 'foundations' ? 'Then on to ' + TRACKS[prefs.track].name + '. ' : '';
+    return '<section class="reg"><div class="rh"><div><h2>Your route: ' + esc(t.name) + '</h2><p>' + later + r.done + ' of ' + plural(r.total, 'lesson') + ' finished in ' + plural(r.courses.length, 'course') + '</p></div>' +
+      '<button type="button" class="lnk" data-pick>Change track</button></div><div class="rows">' + rows + '</div>' +
+      /* One ask on the page: when the next lesson is locked, the card above
+         already makes it. */
+      (lockedLeft && !(r.next && r.next.l.locked) ? '<div class="unlock"><div><b>' + plural(lockedLeft, 'more lesson') + ' on this route come with Pro</b><span>Pro also opens the graded exercises without a monthly limit, and the certificate.</span></div><a class="btn" data-upgrade="route" href="/pricing.html">See Pro plans</a></div>' : '') + '</section>';
+  }
+  function hubName(s) { return String(s).replace(/\.html$/, '').replace(/-in-R$/, '').replace(/-/g, ' '); }
+  function practice() {
+    var rows = [], d = S.daily || {};
+    (d.tasks || []).forEach(function (t) {
+      if (!t.done) rows.push({ t: hubName(t.hub), m: 'Today’s set, ' + (t.reason || t.track || ''), n: '', h: t.href || '/' + t.hub + '.html?studio=1', a: 'Solve' });
+    });
+    ((S.shelf && S.shelf.open) || []).filter(function (o) { return o.slug && !o.finished; }).slice(1).forEach(function (o) {
+      var h = hours(o.closes_at);
+      rows.push({ t: o.subject, m: 'Email lesson', n: h + ' hours left', c: h <= 24 ? 'hot' : h <= 48 ? 'warm' : '', h: href(o.slug), a: 'Open' });
+    });
+    var hubs = (S.hubs && S.hubs.hubs) || {};
+    Object.keys(hubs).filter(function (k) { return hubs[k].total && hubs[k].done < hubs[k].total; })
+      .sort(function (a, b) { return hubs[b].last_at - hubs[a].last_at; }).slice(0, 3).forEach(function (k) {
+        var h = hubs[k], n = h.next;
+        rows.push({ t: hubName(k), m: n ? 'Next: ' + n.num + ' ' + n.title : 'In progress', n: h.done + ' of ' + h.total, h: '/' + k + '.html?studio=1' + (n ? '#' + n.id : ''), a: 'Resume' });
+      });
+    var rd = S.reading && S.reading.items && S.reading.items[0];
+    if (rd) rows.push({ t: title(rd.slug), m: 'Tutorial' + (rd.last_section ? ', ' + rd.last_section : ''), n: Math.round(rd.scroll_pct || 0) + '% read', h: href(rd.slug.replace(/\.html$/, '')), a: 'Resume' });
+    if (!rows.length) return '';
+    var note = d.bonus_xp && (d.tasks || []).length ? (d.all_done ? 'Today’s set is done, +' + d.bonus_xp + ' XP.' : 'Finish today’s set for +' + d.bonus_xp + ' XP.') : '';
+    return '<section class="reg"><div class="rh"><div><h2>Practice and reading</h2><p>' + note + '</p></div><a class="lnk" href="/exercises/">All exercises</a></div><div class="rows">' +
+      rows.slice(0, 7).map(function (r) {
+        return '<a class="row" href="' + esc(r.h) + '"><span class="t"><b>' + esc(r.t) + '</b><small>' + esc(r.m) + '</small></span><span class="n ' + (r.c || '') + '">' + esc(r.n) + '</span><span class="a">' + r.a + '</span></a>';
+      }).join('') + '</div></section>';
+  }
+  function title(slug) { return S.titles[slug.replace(/\.html$/, '')] || hubName(slug); }
+  function others(key) {
+    return '<section class="reg"><div class="rh"><h2>Other tracks</h2></div><div class="others">' + ORDER.filter(function (k) { return k !== key; }).map(function (k) {
+      var r = route(k);
+      return '<button type="button" data-track="' + k + '"><b>' + TRACKS[k].name + '</b><span>' + (r.done ? r.done + ' of ' + r.total + ' finished' : TRACKS[k].goal) + '</span></button>';
+    }).join('') + '</div></section>';
+  }
+  function picker() {
+    function radio(name, v, b, small, on) { return '<label><input type="radio" name="' + name + '" value="' + v + '"' + (on ? ' checked' : '') + ' required><b>' + b + '</b><small>' + small + '</small></label>'; }
+    return '<form class="pick" data-form><h2>' + (picking ? 'Change your track' : 'Two questions, then your first lesson') + '</h2>' +
+      '<fieldset><legend>What do you want to do with R?</legend><div class="opts">' + ORDER.slice(1).map(function (k) { return radio('track', k, TRACKS[k].ask, TRACKS[k].goal, prefs.track === k); }).join('') + '</div></fieldset>' +
+      '<fieldset><legend>How much R do you know?</legend><div class="opts">' + LEVELS.map(function (l) { return radio('level', l[0], l[1], l[2], prefs.level === l[0]); }).join('') + '</div></fieldset>' +
+      '<button class="btn" type="submit">Show my route</button>' + (picking ? ' &nbsp; <button type="button" class="lnk" data-cancel>Cancel</button>' : '') + '<p class="err" role="alert" hidden></p></form>';
+  }
+  function optinCard() {
+    var o = S.optin;
+    if (!o || !o.decided || o.nurture) return '';
+    try { if (Date.now() - (+localStorage.getItem('rsc-optin-dismiss') || 0) < 14 * 864e5) return ''; } catch (e) { return ''; }
+    return '<div class="optin"><div><b>A short lesson in your inbox each morning</b><span>Free. Each one stays open for three days.</span></div><div><button type="button" class="lnk" data-optin>Send me the lessons</button><button type="button" class="lnk" data-optin-no>Not now</button></div></div>';
+  }
+  function drawHome() {
+    var key = trackKey(), r = key && route(key);
+    $('view-home').innerHTML = !key || picking ? picker() : optinCard() + '<div class="duo">' + statusPanel() + nextCard(r) + '</div>' + routeList(r) + practice() + others(key);
   }
 
-  var OPTIN_LIVE = true, OPTIN_DISMISS_KEY = 'rsc-optin-dismiss', OPTIN_ROUTE_KEY = 'rsc-optin-routed';
-  var optin = null;
-  function renderOptin(){
-    var host = $('dh-optin'); if (!host) return;
-    if (!optin || !optin.decided || optin.nurture){ host.innerHTML = ''; return; }
-    try{ var at = parseInt(localStorage.getItem(OPTIN_DISMISS_KEY) || '0', 10) || 0; if (Date.now() - at < 14 * 86400e3){ host.innerHTML = ''; return; } }catch(e){}
-    host.innerHTML = '<div class="card conv rise" data-optin-card><h3>The daily lesson series</h3>' +
-      '<p>One short interactive stats lesson in your inbox each morning, free. Every email opens that day&#39;s lesson for three days.</p>' +
-      '<button class="yes" data-optin-yes>Start getting the lessons</button>' +
-      '<button class="no" data-optin-dismiss>Not now</button></div>';
+  /* ---------- my plan ---------- */
+  function drawPlan() {
+    var key = trackKey(), v = $('view-plan');
+    if (!key) { v.innerHTML = '<div class="phead"><div><h2>Pick a track to get a plan</h2><p class="sub">Your plan sets a finish date from the lessons you have left and your weekly pace.</p></div><button type="button" class="btn" data-pick>Pick a track</button></div>'; return; }
+    var r = route(key), g = goal(), n = lessonsThisWeek(), left = r.left.length;
+    /* This week still has max(0, g - n) lessons in it; every later week has g. */
+    var room = Math.max(0, g - n), end = weekStart(); end.setDate(end.getDate() + 6);
+    function by(count) { var w = count <= room ? 0 : Math.ceil((count - room) / g), d = new Date(end); d.setDate(d.getDate() + 7 * w); return d; }
+    var pickGoal = '<label class="goal">Lessons a week <select data-goal>' + GOALS.map(function (x) { return '<option' + (x === g ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label>';
+    if (!left) { v.innerHTML = '<div class="phead"><div><h2>' + esc(TRACKS[key].name) + ' is finished</h2><p class="sub">Pick another track to plan the next one.</p></div><button type="button" class="btn" data-pick>Change track</button></div>'; return; }
+    var seen = 0, sched = r.courses.map(function (c) {
+      var k = c.lessons.length - c.done; if (!k) return '';
+      seen += k;
+      var pro = c.lessons.filter(function (l) { return l.locked && !(l.slug in done); }).length;
+      return '<li><time>' + day(by(seen)) + '</time><b>' + esc(c.title) + '</b><span class="tag">' + plural(k, 'lesson') + (pro ? ', ' + pro + ' with Pro' : '') + '</span></li>';
+    }).join('');
+    var fin = by(left), now = r.left.slice(0, room);
+    v.innerHTML = '<div class="phead"><div><h2>Finish ' + esc(TRACKS[key].name) + ' by ' + fin.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) + '</h2><p class="sub">' +
+      plural(left, 'lesson') + ' left at ' + g + ' a week. The dates move with you if you fall behind or get ahead.</p></div>' + pickGoal + '</div>' +
+      '<section class="reg"><div class="rh"><div><h2>This week</h2><p>' + n + ' of ' + g + ' lessons finished' + (n >= g ? '. Goal met.' : ', until ' + day(end)) + '</p></div></div>' +
+      (now.length ? '<ol class="les rows" style="padding:8px 4px">' + now.map(function (x) { return lessonItem(x.l, x.c.lessons.indexOf(x.l) + 1, r.next.l.slug); }).join('') + '</ol>' : '') + '</section>' +
+      '<section class="reg"><div class="rh"><h2>Course by course</h2></div><ol class="sched rows">' + sched + '</ol></section>';
   }
-  document.addEventListener('click', function(e){
-    var yes = e.target.closest && e.target.closest('[data-optin-yes]');
-    if (yes){
-      yes.disabled = true;
-      fetch('/api/me/email-optin', { method:'POST', headers:{ Authorization:'Bearer ' + readToken(), 'Content-Type':'application/json' },
-        body: JSON.stringify({ optin:true, surface:'dashboard-card', default_state:'off' }) })
-        .then(function(r){ if (!r.ok) throw 0; return r.json(); })
-        .then(function(){
-          if (optin) optin.nurture = true;
-          var card = document.querySelector('[data-optin-card]');
-          if (card) card.innerHTML = '<h3>You&#39;re in</h3><p style="margin:0">The first lesson lands in your inbox right away. Watch for Akshay.</p>';
-          try{ if (typeof gtag === 'function') gtag('event', 'nurture_optin', { placement:'dashboard-card' }); }catch(err){}
-        }).catch(function(){ yes.disabled = false; });
+
+  /* ---------- achievements ---------- */
+  function drawRecord() {
+    var st = S.stats || {}, q = st.quality || {}, wk = st.weeks || [], max = Math.max.apply(null, wk.concat(1)), m = S.shelf && S.shelf.milestones;
+    var figs = [[Object.keys(done).length, 'lessons finished'], [st.solved, 'exercises solved'], [q.unaided, 'solved with no hint'], [st.longest_streak_days, 'days, longest streak']];
+    var won = {}, certs = ((S.certs && S.certs.items) || []).filter(function (c) { return c.status !== 'revoked'; }).map(function (c) {
+      won[c.track] = 1;
+      return '<div class="cert won"><b>' + esc(c.track_name) + '</b>' + (c.verify_url ? '<a href="' + esc(c.verify_url) + '">View and share</a>' : '<span></span>') + '<small>' + dateOf(c.issued_at) + (c.score != null ? ', ' + c.score + '%' : '') + '</small></div>';
+    }).join('');
+    ((S.tracks && S.tracks.tracks) || []).filter(function (t) { return !won[t.id] && t.pct > 0; }).sort(function (a, b) { return b.pct - a.pct; }).slice(0, 3).forEach(function (t) {
+      var need = Math.round((t.threshold || 0.8) * 100), have = Math.min(100, Math.floor(t.pct * 100));
+      certs += '<div class="cert"><b>' + esc(t.name) + '</b><small>' + (t.claimable ? '<a href="/account-certificates.html">Claim it</a>' : have + '% of the ' + need + '% needed') + '</small>' + bar(Math.min(have, need), need) + '</div>';
+    });
+    var names = {}; ((S.cat && S.cat.courses) || []).forEach(function (c) { names[c.id] = c.title; });
+    var badges = ((S.shelf && S.shelf.badges) || []).map(function (b) { return '<div class="cert won"><b>' + esc(names[b.badge] || hubName(b.badge)) + '</b><a href="/badge/' + esc(b.public_id) + '">View</a><small>' + dateOf(b.earned_at) + '</small></div>'; }).join('');
+    $('view-record').innerHTML = '<div class="figs">' + figs.map(function (f) { return '<div><b>' + fmt(f[0]) + '</b><span>' + f[1] + '</span></div>'; }).join('') + '</div>' +
+      '<div class="cols"><div>' +
+      '<section class="reg"><div class="rh"><div><h2>Your year</h2><p>' + plural(st.active_days_year || 0, 'active day') + ' in the last 52 weeks</p></div></div><div class="year" aria-hidden="true">' +
+      wk.map(function (n) { return '<i class="' + (n ? 'l' + Math.max(1, Math.ceil(4 * n / max)) : '') + '"></i>'; }).join('') + '</div></section>' +
+      (m ? '<section class="reg"><div class="rh"><div><h2>Milestones</h2><p>' + m.earned.length + ' of ' + m.total + (m.next ? '. Next: ' + esc(m.next.name) + ', ' + m.next.left + ' more ' + esc(m.next.unit) : '') + '</p></div></div><div class="gems">' +
+        m.earned.map(function (b) { return '<span title="' + esc(b.blurb) + '">' + b.art + esc(b.name) + '</span>'; }).join('') + '</div></section>' : '') +
+      '</div><div><section class="reg"><div class="rh"><h2>Certificates</h2><a class="lnk" href="/account-certificates.html">All</a></div><div class="rows">' + (certs || '<p class="sub" style="padding:13px 0">Pass 80% of a track’s graded checks to earn its certificate.</p>') + '</div></section>' +
+      (badges ? '<section class="reg"><div class="rh"><h2>Mini course badges</h2></div><div class="rows">' + badges + '</div></section>' : '') +
+      (S.saved && S.saved.total ? '<section class="reg"><a class="lnk" href="/saved-posts.html">' + plural(S.saved.total, 'saved post') + '</a></section>' : '') + '</div></div>';
+  }
+
+  function drawTop() {
+    var u = (S.me && S.me.user) || {}, first = String(u.display_name || (u.email || '').split('@')[0]).split(' ')[0], h = new Date().getHours(), key = trackKey();
+    $('dh-h1').textContent = (Object.keys(done).length ? (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening') : 'Welcome') + (first ? ', ' + first : '') + '.';
+    $('dh-sub').textContent = key ? 'On the ' + TRACKS[key].name + ' track' : 'Let’s find where to start.';
+  }
+  function draw() { drawTop(); drawHome(); drawPlan(); drawRecord(); }
+
+  /* ---------- tabs ---------- */
+  var VIEWS = ['home', 'plan', 'record'];
+  function show(v, focus) {
+    if (VIEWS.indexOf(v) < 0) v = 'home';
+    VIEWS.forEach(function (x) {
+      var t = $('tab-' + x), on = x === v;
+      t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; $('view-' + x).hidden = !on;
+      if (on && focus) t.focus();
+    });
+  }
+  function go(v, focus) { show(v, focus); history.replaceState(null, '', v === 'home' ? location.pathname + location.search : '#' + v); }
+
+  /* ---------- the reader changes something ---------- */
+  function save(patch) { Object.keys(patch).forEach(function (k) { prefs[k] = patch[k]; }); return post('/api/me/learn', patch); }
+  function pick() { picking = true; drawHome(); go('home'); window.scrollTo(0, 0); }
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest ? e.target : null, x;
+    if (!el) return;
+    if ((x = el.closest('[role=tab]'))) return go(x.id.slice(4));
+    if (el.closest('[data-pick]')) return pick();
+    if (el.closest('[data-cancel]')) { picking = false; return drawHome(); }
+    if ((x = el.closest('[data-track]'))) {
+      picking = false;
+      /* Choosing a track by name means that one, so stop routing through New to R. */
+      save(prefs.level === 'new' ? { track: x.dataset.track, level: 'basics' } : { track: x.dataset.track }).catch(function () {});
+      draw(); return window.scrollTo(0, 0);
+    }
+    if ((x = el.closest('[data-upgrade]'))) { try { gtag('event', 'dashboard_upgrade_click', { placement: x.dataset.upgrade }); } catch (err) {} return; }
+    if ((x = el.closest('[data-optin]'))) {
+      x.disabled = true;
+      post('/api/me/email-optin', { optin: true, surface: 'dashboard-card', default_state: 'off' }).then(function () {
+        S.optin.nurture = true; x.closest('.optin').innerHTML = '<div><b>You’re in.</b><span>The first lesson is on its way.</span></div>';
+        try { gtag('event', 'nurture_optin', { placement: 'dashboard-card' }); } catch (err) {}
+      }).catch(function () { x.disabled = false; });
       return;
     }
-    var dis = e.target.closest && e.target.closest('[data-optin-dismiss]');
-    if (dis){ try{ localStorage.setItem(OPTIN_DISMISS_KEY, String(Date.now())); }catch(err){} var c = document.querySelector('[data-optin-card]'); if (c) c.remove(); return; }
-    var mc = e.target.closest && e.target.closest('[data-mc]');
-    try{ if (typeof gtag === 'function' && mc && (mc.getAttribute('href') || '').indexOf('/pricing') === 0) gtag('event', 'minicourse_locked_click', { course: mc.dataset.mc }); }catch(err){}
+    if (el.closest('[data-optin-no]')) { try { localStorage.setItem('rsc-optin-dismiss', String(Date.now())); } catch (err) {} el.closest('.optin').remove(); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!e.target.closest || !e.target.closest('[role=tab]') || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+    go(VIEWS[(VIEWS.indexOf(e.target.id.slice(4)) + (e.key === 'ArrowRight' ? 1 : 2)) % 3], true);
+  });
+  document.addEventListener('change', function (e) {
+    if (!e.target.matches('[data-goal]')) return;
+    save({ weekly_goal: +e.target.value }).catch(function () {});
+    draw(); var s = document.querySelector('[data-goal]'); if (s) s.focus();
+  });
+  document.addEventListener('submit', function (e) {
+    var f = e.target.closest('[data-form]'); if (!f) return;
+    e.preventDefault();
+    var b = f.querySelector('.btn'), err = f.querySelector('.err'); b.disabled = true;
+    save({ track: f.track.value, level: f.level.value }).then(function () { picking = false; draw(); window.scrollTo(0, 0); })
+      .catch(function () { b.disabled = false; err.hidden = false; err.textContent = 'That did not save. Check your connection and try again.'; });
   });
 
-  /* The room switch is gone with the rooms. Desk puts the record in a rail
-     beside the work instead of behind a tab, so there is no second room to
-     remember. The old block queried #dh-seg and bound a listener to it, which
-     on a page without that element threw before anything rendered. */
-
-  function renderAll(){
-    /* The reserved space comes off in the same frame the content goes in,
-       so the page never shows both and never shows neither. */
-    try{ document.body.classList.remove('dh-loading'); }catch(e){}
-    certBy = {}; ((S.certs && S.certs.items) || []).forEach(function(c){ certBy[c.track] = c; });
-    renderHello(); renderWho(); renderStreak(); renderRecord();
-    renderMilestones(); renderBadges(); renderCreds(); renderRailFoot();
-    renderAct(); renderFlight(); renderYear();
-  }
-
-  /* ONE settled payload, then ONE render pass.
-     Until 2026-12-31 this file fired nine requests that landed at nine
-     different moments, and every arrival re-ran a render function that
-     replaced a container with innerHTML: renderFlight() up to six times in a
-     single load, renderAct() four, renderBadges() and renderMilestones()
-     three. Nothing reserved height, so each pass pushed the rest of the page
-     down. That was the redrawing.
-     These five run in parallel and nothing paints until all five have
-     settled. Four of them are cacheable static or edge-cached JSON; the one
-     that is not, /api/me/dash, replaces eight separate authenticated reads.
-     Do not add a request here that renders on arrival. Add it to this list
-     instead, or the redrawing comes straight back. */
-  function soft(url, opts){
-    return fetch(url, opts || {}).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
-  }
-  function absorbSidebar(sb){
-    if (!sb) return;
-    sb.forEach(function(sec){
-      (sec.items || []).forEach(function(it){
-        if (it.href && it.text) sbTitle[String(it.href).replace(/^\//, '')] = it.text;
+  /* ---------- boot ---------- */
+  function start(me, d, cs, sidebar, cat) {
+    S = d || {}; S.me = me; S.courses = cs; S.cat = cat; S.titles = {};
+    (sidebar || []).forEach(function (sec) { (sec.items || []).forEach(function (it) { if (it.href && it.text) S.titles[it.href.replace(/^\/|\.html$/g, '')] = it.text; }); });
+    var L = S.learner || { prefs: {}, done: [] };
+    prefs = L.prefs; done = {};
+    L.done.forEach(function (x) { done[x.slug] = x.at; });
+    if (!demo) {
+      var fresh = [];
+      ((cs && cs.courses) || []).forEach(function (c) {
+        var got = {}; try { got = (JSON.parse(localStorage.getItem('rsc-course-v1:' + c.course_id)) || {}).completed || {}; } catch (e) { /* unreadable */ }
+        c.lessons.forEach(function (l) { if (got[l.slug] && !(l.slug in done)) { done[l.slug] = 0; fresh.push(l.slug); } });
       });
-    });
+      if (fresh.length && S.learner) post('/api/me/learn', { done: fresh }).catch(function () {});
+    }
+    draw(); show(location.hash.slice(1));
   }
-
-  if (isDemo){
-    var dn = Math.floor(Date.now() / 1000), dpro = /[?&]demo=pro/.test(location.search);
-    var days = []; for (var i = 89; i >= 0; i--){ var on = (i * 7 + 3) % 10 > 3 && i !== 2; days.push({ d: dayKey(i), xp: on ? 20 + (i % 4) * 12 : 0, solved: on ? 1 + (i % 3) : 0 }); }
-    S.me = { user:{ display_name:'Selva Prabhakaran', email:'selva@example.com' }, pro:dpro };
-    S.stats = { total_xp:4820, current_streak_days:12, longest_streak_days:14, streak_freezes:2, days:days };
-    S.tracks = { total_solved:64, tracks:[{ id:'r-fundamentals', pct:1 }, { id:'data-analyst', pct:1 }, { id:'data-scientist', pct:0.46 }, { id:'forecaster', pct:0.22 }] };
-    S.certs = { items:[{ public_id:'RST-2026-DEMO02', track:'data-analyst', track_name:'Certified R Data Analyst', issued_at:dn - 1000000, score:88, verify_url:'#' }, { public_id:'RST-2026-DEMO01', track:'r-fundamentals', track_name:'Certified R Fundamentals', issued_at:dn - 3000000, score:94, verify_url:'#' }] };
-    S.reading = { items:[{ slug:'Linear-Regression', scroll_pct:62, last_section:'Model diagnostics' }] };
-    S.saved = { total:34, items:[{ slug:'Logistic-Regression' }, { slug:'Random-Forest' }, { slug:'GARCH-Models-in-R' }, { slug:'Quantile-Regression-in-R' }] };
-    S.daily = { bonus_xp:25, all_done:false, tasks:[
-      { hub:'dplyr-Exercises', href:'#', reason:'keeps your wrangling sharp', difficulty:'core', done:true, track:'Data Analyst' },
-      { hub:'Cross-Validation-Exercises', href:'#', reason:'practice from your active course', difficulty:'stretch', done:true, track:'Machine Learning' },
-      { hub:'Inference-Exercises', href:'#', reason:'retries a question you missed on Tuesday', difficulty:'review', done:false, track:'Statistics' }] };
-    S.hubs = { hubs: {
-      'dplyr-Exercises': { done:38, total:50, sections:6, last_at:dn - 3600,
-        next:{ id:'dplyr-Exercises-ex-4-7', num:'4.7', title:'Left joins that keep every row',
-               section:4, section_title:'Joins and combining tables', section_done:6, section_total:8, last_section:false } },
-      'Data-Cleaning-Exercises-in-R': { done:12, total:28, sections:5, last_at:dn - 90000,
-        next:{ id:'Data-Cleaning-Exercises-in-R-ex-2-3', num:'2.3', title:'Fix the dates before the join',
-               section:2, section_title:'Dates and types', section_done:3, section_total:6, last_section:false } },
-      'stringr-Exercises-in-R': { done:18, total:22, sections:4, last_at:dn - 400000,
-        next:{ id:'stringr-Exercises-in-R-ex-3-2', num:'3.2', title:'Capture groups that hold up',
-               section:3, section_title:'Patterns', section_done:4, section_total:6, last_section:false } },
-      'ggplot2-Exercises-in-R': { done:50, total:50, sections:6, last_at:dn - 900000, next:null }
-    } };
-    S.stats.solved = 312;
-    S.stats.quality = { unaided:214, hinted:71, seen:27, unrated:0 };
-    S.stats.weeks = (function(){ var w = [], k = 3; for (var j = 0; j < 52; j++){ k = (k * 37 + 11) % 97; w.push(k % 11 === 0 ? 0 : k % 14); } return w; })();
-    S.stats.active_days_year = 186;
-    S.shelf = { position:39, badges:[
-        { badge:'inference-from-zero', public_id:'B-DEMO1', earned_at:dn - 3300000 },
-        { badge:'regression-health-check', public_id:'B-DEMO2', earned_at:dn - 400000 },
-        { badge:'which-test', public_id:'B-DEMO3', earned_at:dn - 90000 }],
-      open:[{ seq:19, subject:'Autocorrelation in residuals: how to test and fix it', slug:'Regression-Health-Mini-2', course:'regression-health-check', closes_at:dn + 12 * 3600 },
-            { seq:38, subject:'ANOVA post-hoc tests: Tukey vs Bonferroni', slug:'Which-Test-Mini-6', course:'which-test', closes_at:dn + 63 * 3600 },
-            { seq:39, subject:'Kruskal-Wallis: the nonparametric ANOVA', slug:'Which-Test-Mini-7', course:'which-test', closes_at:dn + 39 * 3600 },
-            { seq:37, subject:'Chi-square tests: which one to use and how', slug:'Which-Test-Mini-5', course:'which-test', closes_at:dn + 70 * 3600 }] };
-    /* The demo waits for the same two catalogues the real page waits for,
-       so ?demo=1 shows the same single paint rather than a faster one that
-       would hide a regression in the thing being demonstrated. */
-    Promise.all([soft('/courses.json', { cache:'no-cache' }), soft('/www/sidebar.json')])
-      .then(function(r){ S.courses = r[0]; absorbSidebar(r[1]); renderAll(); });
-  } else {
-    if (!readToken()){ toSignin(); }
-    else Promise.all([
-      api('/api/me'),
-      api('/api/me/dash'),
-      soft('/courses.json', { cache:'no-cache' }),
-      soft('/www/sidebar.json'),
-      soft('/api/nurture/catalog')
-    ]).then(function(r){
-      if (!r[0] || !r[0].user) return toSignin();
-      S.me = r[0];
-      var d = r[1] || {};
-      S.stats = d.stats; S.tracks = d.tracks; S.certs = d.certs;
-      S.reading = d.reading; S.saved = d.saved; S.daily = d.daily;
-      S.shelf = d.shelf; S.hubs = d.hubs;
-      S.courses = r[2];
-      absorbSidebar(r[3]);
-      S.cat = r[4];
-      optin = d.optin || null;
-      /* The opt-in screen is a redirect, so it has to be decided BEFORE the
-         first paint. Painting a dashboard and then navigating away from it
-         is the most jarring redraw of all. */
-      if (OPTIN_LIVE && optin && !optin.decided){
-        var routed = false;
-        try{ routed = !!sessionStorage.getItem(OPTIN_ROUTE_KEY); }catch(e){}
-        if (!routed){
-          try{ sessionStorage.setItem(OPTIN_ROUTE_KEY, '1'); }catch(e){}
-          location.href = '/email-optin.html?next=%2Fdashboard.html';
-          return;
-        }
+  function boot() {
+    var shared = [soft('/courses.json', { cache: 'no-cache' }), soft('/www/sidebar.json'), soft('/api/nurture/catalog')];
+    if (demo) return Promise.all([soft('/www/dashboard-demo.json')].concat(shared)).then(function (r) {
+      var f = r[0], now = Date.now() / 1000 | 0, d = demo === 'new' ? { learner: { prefs: {}, done: [] }, stats: {} } : f.dash;
+      (f.dash.shelf.open || []).forEach(function (o, i) { o.closes_at = now + (12 + 27 * i) * 3600; });
+      if (demo !== 'new') {
+        S.courses = r[1]; var ls = courses('ts');
+        ls.slice(0, 2).forEach(function (c, i) { c.lessons.slice(0, i ? 3 : 8).forEach(function (l, j) { d.learner.done.push({ slug: l.slug, at: now - (i ? j * 86400 : (20 - j) * 86400) }); }); });
       }
-      renderAll();
-      renderOptin();
-    }).catch(function(e){
-      if (e && e.a401) return toSignin();
-      var sub = $('dh-sub'); if (sub){ sub.classList.remove('dh-skel'); sub.textContent = 'Could not load your dashboard. Please refresh.'; }
-      try{ console.error('[dashboard]', e); }catch(err){}
+      start({ user: { display_name: 'Selva Prabhakaran' }, pro: demo === 'pro' }, d, r[1], r[2], r[3]);
+    });
+    if (!token()) return toSignin();
+    Promise.all([api('/api/me'), api('/api/me/dash')].concat(shared)).then(function (r) {
+      if (!r[0] || !r[0].user) return toSignin();
+      /* The opt-in screen is another page, so go there before painting this one. */
+      var o = r[1].optin, routed;
+      if (o && !o.decided) {
+        try { routed = sessionStorage.getItem('rsc-optin-routed'); sessionStorage.setItem('rsc-optin-routed', '1'); } catch (e) { routed = 1; }
+        if (!routed) { location.href = '/email-optin.html?next=%2Fdashboard.html'; return; }
+      }
+      start(r[0], r[1], r[2], r[3], r[4]);
+    }).catch(function (e) {
+      if (e && e.signedOut) return toSignin();
+      $('dh-sub').textContent = 'Your dashboard did not load. Refresh the page to try again.';
+      try { console.error('[dashboard]', e); } catch (err) {}
     });
   }
-
-  var prog = $('prog');
-  if (prog){ var os = function(){ var h = document.documentElement, m = h.scrollHeight - h.clientHeight; prog.style.width = (m > 0 ? (h.scrollTop / m * 100) : 0) + '%'; }; window.addEventListener('scroll', os, { passive:true }); os(); }
+  boot();
 })();
