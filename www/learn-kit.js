@@ -36,7 +36,12 @@
   K.fresh = () => {
     const t = K.token();
     if (!t || !stale(t)) return Promise.resolve(t);
-    return new Promise((ok) => { const go = () => ok(K.token()); document.addEventListener('auth-hydrated', go, { once: true }); setTimeout(go, 6000); });
+    /* The first auth-hydrated can still carry the old token, so look at the
+       token itself. No token after that event means they are signed out. */
+    return new Promise((ok) => {
+      const end = Date.now() + 6000, look = (ev) => { const n = K.token(); if (n ? stale(n) && Date.now() < end : !ev && Date.now() < end) return; clearInterval(id); document.removeEventListener('auth-hydrated', look); ok(n); };
+      const id = setInterval(() => look(), 150); document.addEventListener('auth-hydrated', look);
+    });
   };
   const answer = (path) => (r) => {
     if (r.status === 401) throw Object.assign(new Error('401'), { signedOut: true });
