@@ -154,7 +154,7 @@
     const open = c.lessons.filter((l) => !isDone(l));
     const l = open.find((x) => reached(x) && !locked(x)) || open[0];
     const free = r.lessons.find((x) => !isDone(x) && !locked(x));
-    return { c, l, at: demo ? 4 : reached(l), locked: locked(l), free: free || null, stage: r.stages.findIndex((s) => s.courses.includes(c)) };
+    return { c, l, at: demo ? 1 : reached(l), locked: locked(l), free: free || null, stage: r.stages.findIndex((s) => s.courses.includes(c)) };
   }
 
   /* ---------- numbers ---------- */
