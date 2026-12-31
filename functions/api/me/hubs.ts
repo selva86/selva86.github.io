@@ -39,11 +39,15 @@ interface HubRow {
   } | null;
 }
 
-export const onRequestGet: PagesFunction<Env, string, RequestData> = async (context) => {
-  const u = context.data.user;
-  if (!u) return err401();
-  const DB = context.env.DB;
-
+/* The body lives in a function rather than in the handler so that
+   /api/me/dash can build the same map in its own single round of queries.
+   Two copies of this logic would drift the moment a hub outline changes,
+   and the dashboard would then disagree with itself depending on which
+   request happened to answer last. */
+export async function buildHubs(
+  DB: D1Database,
+  userId: string,
+): Promise<Record<string, HubRow>> {
   const out: Record<string, HubRow> = {};
   try {
     const rows = (await DB.prepare(
@@ -53,7 +57,7 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
          FROM exercise_attempts
         WHERE user_id = ?1 AND passed = 1
         GROUP BY hub_slug`,
-    ).bind(u.id).all<{ hub_slug: string; n: number; last_at: number }>()).results ?? [];
+    ).bind(userId).all<{ hub_slug: string; n: number; last_at: number }>()).results ?? [];
 
     for (const r of rows) {
       if (!r.hub_slug) continue;
@@ -83,7 +87,7 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
       const solved = (await DB.prepare(
         `SELECT hub_slug, exercise_id FROM exercise_attempts
           WHERE user_id = ? AND passed = 1 AND hub_slug IN (${marks})`,
-      ).bind(u.id, ...open).all<{ hub_slug: string; exercise_id: string }>()).results ?? [];
+      ).bind(userId, ...open).all<{ hub_slug: string; exercise_id: string }>()).results ?? [];
 
       const done: Record<string, Set<string>> = {};
       for (const r of solved) {
@@ -119,5 +123,11 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
        counts of zero rather than failing the page. */
   }
 
-  return json({ hubs: out });
+  return out;
+}
+
+export const onRequestGet: PagesFunction<Env, string, RequestData> = async (context) => {
+  const u = context.data.user;
+  if (!u) return err401();
+  return json({ hubs: await buildHubs(context.env.DB, u.id) });
 };

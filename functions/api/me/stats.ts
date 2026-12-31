@@ -16,16 +16,15 @@ import type { Env, RequestData } from "../../_middleware";
 import { json, err401 } from "../../_lib/errors";
 import { getStats } from "../../_lib/db";
 
-export const onRequestGet: PagesFunction<Env, string, RequestData> = async (context) => {
-  const u = context.data.user;
-  if (!u) return err401();
-  const DB = context.env.DB;
+/* Extracted so /api/me/dash builds the same stats object without a second
+   request. The handler below is now a one-line wrapper. */
+export async function buildStats(DB: D1Database, userId: string) {
 
-  const stats = await getStats(DB, u.id);
+  const stats = await getStats(DB, userId);
 
   const fz = await DB
     .prepare("SELECT COALESCE(streak_freezes, 0) AS n FROM users WHERE id = ?")
-    .bind(u.id)
+    .bind(userId)
     .first<{ n: number }>()
     .catch(() => ({ n: 0 } as { n: number }));
 
@@ -47,7 +46,7 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
             SUM(CASE WHEN COALESCE(source,'') != 'backfill'
                       AND COALESCE(solution_seen,0) = 1 THEN 1 ELSE 0 END) AS seen
        FROM exercise_attempts WHERE user_id = ?1 AND passed = 1`,
-  ).bind(u.id).first<{ solved: number; unrated: number; unaided: number; hinted: number; seen: number }>()
+  ).bind(userId).first<{ solved: number; unrated: number; unaided: number; hinted: number; seen: number }>()
     .catch(() => null);
 
   /* Fifty-two weeks, dense.
@@ -65,7 +64,7 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
        FROM exercise_attempts
       WHERE user_id = ?1 AND passed = 1 AND submitted_at >= ?2
       GROUP BY d`,
-  ).bind(u.id, yearFrom).all<{ d: string; n: number }>().catch(() => ({ results: [] })))
+  ).bind(userId, yearFrom).all<{ d: string; n: number }>().catch(() => ({ results: [] })))
     .results ?? [];
 
   const weeks = new Array<number>(WEEKS).fill(0);
@@ -84,11 +83,11 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
   const xpDays = (await DB.prepare(
     `SELECT date(at, 'unixepoch') AS d, SUM(xp) AS xp
      FROM xp_ledger WHERE user_id = ?1 AND at >= ?2 GROUP BY d`,
-  ).bind(u.id, since).all<{ d: string; xp: number }>()).results ?? [];
+  ).bind(userId, since).all<{ d: string; xp: number }>()).results ?? [];
   const solvedDays = (await DB.prepare(
     `SELECT date(submitted_at, 'unixepoch') AS d, COUNT(*) AS solved
      FROM exercise_attempts WHERE user_id = ?1 AND passed = 1 AND submitted_at >= ?2 GROUP BY d`,
-  ).bind(u.id, since).all<{ d: string; solved: number }>()).results ?? [];
+  ).bind(userId, since).all<{ d: string; solved: number }>()).results ?? [];
 
   const byDay: Record<string, { d: string; xp: number; solved: number }> = {};
   for (const r of xpDays) byDay[r.d] = { d: r.d, xp: r.xp, solved: 0 };
@@ -98,7 +97,7 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
   }
   const days = Object.values(byDay).sort((a, b) => (a.d < b.d ? -1 : 1));
 
-  return json({
+  return {
     total_xp: stats.total_xp,
     current_streak_days: stats.current_streak_days,
     longest_streak_days: stats.longest_streak_days,
@@ -114,5 +113,11 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
     },
     weeks,
     active_days_year: activeYear,
-  });
+  };
+}
+
+export const onRequestGet: PagesFunction<Env, string, RequestData> = async (context) => {
+  const u = context.data.user;
+  if (!u) return err401();
+  return json(await buildStats(context.env.DB, u.id));
 };

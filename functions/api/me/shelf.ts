@@ -10,7 +10,7 @@
 
 import type { Env, RequestData } from "../../_middleware";
 import { json, err401 } from "../../_lib/errors";
-import { getUserById } from "../../_lib/db";
+import { getUserById, type User } from "../../_lib/db";
 import { resolvePro } from "../../_lib/entitlement";
 import { BADGE_DEFS, loadUserBadges, badgeArt, LADDER_MARKS } from "../../_lib/badges";
 import miniCoursesJson from "../../_data/mini-courses.json";
@@ -137,25 +137,18 @@ function timingSafeEq(a: string, b: string): boolean {
   return x === 0;
 }
 
-export const onRequestGet: PagesFunction<Env, string, RequestData> = async (context) => {
-  /* A session always wins. The signed link is consulted only when nobody is
-   * signed in, so a link can never be used to read one account's shelf from
-   * inside another's session. */
-  let uid = context.data.user?.id ?? null;
-  let viaLink = false;
-  if (!uid) {
-    const url = new URL(context.request.url);
-    const lu = url.searchParams.get("u") || "";
-    const lt = (url.searchParams.get("t") || "").toLowerCase();
-    const secret = (context.env as { EMAIL_UNSUB_SECRET?: string }).EMAIL_UNSUB_SECRET || "";
-    if (secret && lu && lt && timingSafeEq(await hmacHex(secret, lu), lt)) {
-      uid = lu;
-      viaLink = true;
-    }
-  }
-  if (!uid) return err401();
+/* The signed-in payload is built here rather than in the handler so that
+   /api/me/dash can ask for exactly the same object in its own single pass.
+   includePrivate is false for the signed-link caller, which gets the
+   windowed lessons and nothing else. */
+export async function buildShelf(
+  env: Env,
+  uid: string,
+  sessionUser: User | null,
+  includePrivate: boolean,
+) {
   const now = Math.floor(Date.now() / 1000);
-  const rows = (await context.env.DB.prepare(
+  const rows = (await env.DB.prepare(
     "SELECT email_key, sent_at FROM sent_emails WHERE user_id = ?1 AND email_key LIKE 'seq:%'",
   ).bind(uid).all<{ email_key: string; sent_at: number }>()).results ?? [];
 
@@ -185,7 +178,7 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
 
   // one query for both lists
   const fin = await finishedSlugs(
-    context.env.DB, uid,
+    env.DB, uid,
     [...open, ...closed].map((r) => r.slug).filter((x): x is string => !!x),
   ).catch(() => new Set<string>());
   const withFin = <T extends { slug: string | null }>(r: T) =>
@@ -195,8 +188,8 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
    * paying member arriving from an email link would otherwise be shown
    * countdowns and a pitch for something they already have. The server knows;
    * it should say so. */
-  const user = context.data.user ?? await getUserById(context.env.DB, uid).catch(() => null);
-  const ent = await resolvePro(context.env.DB, user).catch(() => null);
+  const user = sessionUser ?? await getUserById(env.DB, uid).catch(() => null);
+  const ent = await resolvePro(env.DB, user).catch(() => null);
   const pro = !!ent?.pro;
 
   const base = {
@@ -210,16 +203,36 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
    * user's windowed lessons, so listing them adds little. Their badge and
    * streak record is a different kind of data and an emailed link was never
    * meant to carry it. */
-  if (viaLink) return json(base);
+  if (!includePrivate) return base;
 
-  const badges = (await context.env.DB.prepare(
+  const badges = (await env.DB.prepare(
     "SELECT badge, public_id, earned_at FROM badges_earned WHERE user_id = ?1 ORDER BY earned_at DESC",
   ).bind(uid).all<{ badge: string; public_id: string; earned_at: number }>()).results ?? [];
   const streakBest = Math.max(
     Number((user as { longest_streak_days?: number } | null)?.longest_streak_days || 0),
     Number((user as { current_streak_days?: number } | null)?.current_streak_days || 0),
   );
-  const milestones = await ladderFor(context.env.DB, uid, streakBest)
+  const milestones = await ladderFor(env.DB, uid, streakBest)
     .catch(() => null);   // the section disappears, the dashboard does not
-  return json({ ...base, badges, milestones });
+  return { ...base, badges, milestones };
+}
+
+export const onRequestGet: PagesFunction<Env, string, RequestData> = async (context) => {
+  /* A session always wins. The signed link is consulted only when nobody is
+   * signed in, so a link can never be used to read one account's shelf from
+   * inside another's session. */
+  let uid = context.data.user?.id ?? null;
+  let viaLink = false;
+  if (!uid) {
+    const url = new URL(context.request.url);
+    const lu = url.searchParams.get("u") || "";
+    const lt = (url.searchParams.get("t") || "").toLowerCase();
+    const secret = (context.env as { EMAIL_UNSUB_SECRET?: string }).EMAIL_UNSUB_SECRET || "";
+    if (secret && lu && lt && timingSafeEq(await hmacHex(secret, lu), lt)) {
+      uid = lu;
+      viaLink = true;
+    }
+  }
+  if (!uid) return err401();
+  return json(await buildShelf(context.env, uid, context.data.user ?? null, !viaLink));
 };

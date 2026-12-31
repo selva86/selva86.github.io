@@ -19,26 +19,26 @@
 
 import type { Env, RequestData } from "../../_middleware";
 import { json, err401 } from "../../_lib/errors";
-import { getSolvedByHub, listCertificates } from "../../_lib/db";
+import { getSolvedByHub, listCertificates, type User } from "../../_lib/db";
 import { getAllTracks, computeTrackProgress } from "../../_lib/tracks";
 import { certAccess, claimBlock } from "../../_lib/cert-access";
 
-export const onRequestGet: PagesFunction<Env, string, RequestData> = async (context) => {
-  const u = context.data.user;
-  if (!u) return err401();
+/* Extracted from the handler so /api/me/dash composes the identical object
+   in its own pass. The origin is passed in rather than read off the
+   request, because the two callers sit at different routes. */
+export async function buildTracks(env: Env, u: User, origin: string) {
 
   const [solvedByHub, certs, access] = await Promise.all([
-    getSolvedByHub(context.env.DB, u.id),
-    listCertificates(context.env.DB, u.id),
-    certAccess(context.env, u),
+    getSolvedByHub(env.DB, u.id),
+    listCertificates(env.DB, u.id),
+    certAccess(env, u),
   ]);
   const mintedByTrack = new Map<string, { public_id: string | null; issued_at: number }>();
   for (const c of certs) {
     mintedByTrack.set(c.track, { public_id: c.public_id, issued_at: c.issued_at });
   }
 
-  const origin = new URL(context.request.url).origin;
-  const tracks = getAllTracks().map(t => {
+    const tracks = getAllTracks().map(t => {
     const p = computeTrackProgress(t, solvedByHub);
     const minted = mintedByTrack.get(t.id);
     // block: null = the plan covers it; "closed" | "needs_pro" | "needs_track".
@@ -80,5 +80,11 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
   let total_solved = 0;
   for (const ids of solvedByHub.values()) total_solved += ids.size;
 
-  return json({ tracks, total_solved });
+  return { tracks, total_solved };
+}
+
+export const onRequestGet: PagesFunction<Env, string, RequestData> = async (context) => {
+  const u = context.data.user;
+  if (!u) return err401();
+  return json(await buildTracks(context.env, u, new URL(context.request.url).origin));
 };
