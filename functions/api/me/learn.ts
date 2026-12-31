@@ -1,7 +1,8 @@
-// POST /api/me/learn { track?, level?, weekly_goal?, done?: [slug] }
-//
-// Saves what the learner picked on the dashboard, and once per browser the
-// lessons they finished there while signed out. See _lib/learner.ts.
+// POST /api/me/learn: whatever the learner just changed on the dashboard
+// (track, level, weekly goal, plan, known or added courses, notifications
+// read, a recall answer), and once per browser the lessons they finished
+// there while signed out. Fields left out keep their value. _lib/learner.ts
+// says what each may hold.
 
 import type { Env, RequestData } from "../../_middleware";
 import { json, err401, err500, jsonError } from "../../_lib/errors";
@@ -14,7 +15,7 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (con
   try { body = await context.request.json(); } catch { return jsonError(400, "bad_body", "Invalid JSON"); }
   if (!body || typeof body !== "object") return jsonError(400, "bad_body", "Expected an object");
   const patch = parsePatch(body as Record<string, unknown>);
-  if (!patch) return jsonError(400, "bad_body", "Unknown track, level or weekly_goal");
+  if (!patch) return jsonError(400, "bad_body", "Nothing to save, or a value the dashboard does not offer");
   try {
     await saveLearner(context.env.DB, u.id, patch);
     return json({ ok: true });

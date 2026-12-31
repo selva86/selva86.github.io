@@ -136,7 +136,7 @@ export interface Tier {
 }
 
 // Verifiable activity only - PRO never affects tier. Tunable in one place.
-const TIER_LADDER: Array<{ name: string; color: string; xp: number; solved: number; certs: number; anyOf?: boolean }> = [
+export const TIER_LADDER: Array<{ name: string; color: string; xp: number; solved: number; certs: number; anyOf?: boolean }> = [
   { name: "Newcomer",     color: "#8a8f98", xp: 0,     solved: 0,   certs: 0 },
   { name: "Apprentice",   color: "#7f8fb8", xp: 250,   solved: 10,  certs: 0, anyOf: true },
   { name: "Practitioner", color: "#3f7fbf", xp: 1000,  solved: 25,  certs: 0 },
@@ -529,6 +529,7 @@ export function describeAction(action: string, ref: string | null): string {
   switch (action) {
     case "exercise.passed": return hub ? `Solved an exercise in ${hub}` : "Solved an exercise";
     case "cert.earned": return "Earned a certificate";
+    case "quest.done": return "Finished a weekly quest";
     case "streak.day": return "Kept the daily streak alive";
     case "post.upvote": return "Upvoted a tutorial";
     default: return "Made progress";

@@ -79,6 +79,10 @@ const SIGNALS = new Set([
      dropped here every time, because it was never added. The third instance
      of this exact bug found today, after announce_click and track_view. */
   "lesson_window_closed",
+  /* 2026-12-31: dashboard v2. One view per page load, and one name for every
+     click with the target in meta ("continue", "upgrade:next", "tab:plan"),
+     so adding a button never means adding a signal here. */
+  "dash_view", "dash_click",
 ]);
 
 let tableReady = false;

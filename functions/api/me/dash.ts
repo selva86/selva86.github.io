@@ -30,6 +30,9 @@ import { buildTracks } from "./tracks";
 import { buildShelf } from "./shelf";
 import { buildHubs } from "./hubs";
 import { buildLearner } from "../../_lib/learner";
+import { buildActivity } from "../../_lib/activity";
+import { buildQuests } from "../../_lib/quests";
+import { computeTier, linkedInAddUrl, TIER_LADDER } from "../../_lib/profile";
 
 const SAVED_LIMIT = 5;
 
@@ -46,7 +49,17 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
   const DB = context.env.DB;
   const origin = new URL(context.request.url).origin;
 
-  const [stats, tracks, certRows, reading, savedRes, daily, shelf, hubs, optinRow, learner, savedTotal] =
+  /* These two come first because quests are cut from them, and a quest that
+     has just been finished pays XP that the stats below should include. */
+  const [learner, activity] = await Promise.all([
+    soft(buildLearner(DB, u.id)),
+    soft(buildActivity(DB, u.id)),
+  ]);
+  const quests = await soft(
+    buildQuests(DB, u.id, learner?.state.weekly_goal ?? 5, activity?.unfinished.length ?? 0),
+  );
+
+  const [stats, tracks, certRows, reading, savedRes, daily, shelf, hubs, optinRow, savedTotal] =
     await Promise.all([
       soft(buildStats(DB, u.id)),
       soft(buildTracks(context.env, u, origin)),
@@ -71,13 +84,22 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
           email_offers: number;
         }>(),
       ),
-      soft(buildLearner(DB, u.id)),
       // The page prints "34 saved posts" and fetches five, so count separately.
       soft(
         DB.prepare("SELECT COUNT(*) AS n FROM saved_posts WHERE user_id = ?")
           .bind(u.id).first<{ n: number }>(),
       ),
     ]);
+
+  /* The rank the public profile shows, so the two pages can never disagree
+     about what someone is. */
+  const live = (certRows ?? []).filter((c) => c.status !== "revoked").length;
+  const rank = stats
+    ? {
+        ...computeTier(stats.total_xp, stats.solved, live),
+        ladder: TIER_LADDER.map(({ name, color, xp, solved, certs }) => ({ name, color, xp, solved, certs })),
+      }
+    : null;
 
   return json({
     stats,
@@ -94,6 +116,9 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
             score: c.score,
             status: c.status,
             verify_url: c.public_id ? `${origin}/cert/${c.public_id}` : null,
+            linkedin: c.public_id
+              ? linkedInAddUrl({ public_id: c.public_id, track_name: c.track_name || "", issued_at: c.issued_at })
+              : null,
           })),
         }
       : null,
@@ -108,6 +133,10 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
     shelf,
     hubs: hubs ? { hubs } : null,
     learner,
+    activity,
+    quests,
+    rank,
+    profile: { handle: u.handle ?? null, public: (u as { public_profile?: number }).public_profile !== 0 },
     optin: optinRow
       ? {
           decided: !!optinRow.email_optin_decided_at,
