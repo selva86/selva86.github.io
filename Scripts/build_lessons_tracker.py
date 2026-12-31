@@ -272,12 +272,29 @@ def short_title(full, course_title):
     return full
 
 
+STEP_LETTER = {'cover': 'o', 'concept': 'c', 'widget': 'w', 'tryit': 't', 'complete': 'e'}
+
+
+def lesson_shape(body):
+    """(steps, minutes) for one built lesson.
+
+    steps: one letter per step in page order; anything the reader has to
+    answer that is not a coding step is 'q'. minutes: reading at 230 words a
+    minute, plus time to answer. An estimate, shown as one ("about 14 min").
+    """
+    steps = ''.join(STEP_LETTER.get(t, 'q') for t in re.findall(r'data-step-type="(\w+)"', body))
+    text = re.sub(r'(?s)<(script|style|svg|pre|button)\b.*?</\1>', ' ', body)
+    words = len(re.sub(r'<[^>]+>', ' ', text).split())
+    mins = words / 230.0 + 0.5 * steps.count('q') + 1.5 * steps.count('t')
+    return steps, max(3, int(round(mins)))
+
+
 def build():
     courses = {}
     missing_access = []
     for path in sorted(glob.glob(os.path.join(LESSONS_DIR, '*.html'))):
         with open(path, encoding='utf-8') as f:
-            fm, _ = parse_frontmatter(f.read())
+            fm, body = parse_frontmatter(f.read())
         if str(fm.get('post_type', '')).strip().upper() != 'LESSON':
             continue
         # Windowed nurture lessons are non-public: never in courses.json or
@@ -309,6 +326,7 @@ def build():
                               if re.match(r'\s*(\d+\.\d+)', str(fm.get('curriculum_id', ''))) else '',
             'lessons': [],
         })
+        steps, mins = lesson_shape(body)
         c['lessons'].append({
             'slug': slug,
             'title': LESSON_CATALOG_TITLE.get(slug) or short_title(fm.get('title'), c['title']),
@@ -317,6 +335,8 @@ def build():
             'order': order,
             'access': access,
             'built': True,
+            'steps': steps,
+            'min': mins,
         })
 
     if missing_access:
