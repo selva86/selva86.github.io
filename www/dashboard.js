@@ -38,7 +38,6 @@
   // ----- auth plumbing -----
   function readToken(){ try{ for (var i = 0; i < localStorage.length; i++){ var k = localStorage.key(i); if (!k || k.indexOf('sb-') !== 0 || k.indexOf('-auth-token') < 0) continue; var raw = localStorage.getItem(k); if (!raw) continue; var p = JSON.parse(raw); if (p && typeof p.access_token === 'string') return p.access_token; if (Array.isArray(p) && typeof p[0] === 'string') return p[0]; } }catch(e){} return null; }
   function api(path){ var t = readToken(), h = { Accept:'application/json' }; if (t) h.Authorization = 'Bearer ' + t; return fetch(path, { credentials:'same-origin', headers:h }).then(function(r){ if (r.status === 401){ var e = new Error('401'); e.a401 = true; throw e; } if (!r.ok) throw new Error(path + ' ' + r.status); return r.json(); }); }
-  function soft(path){ var t = readToken(); if (!t) return Promise.resolve(null); return fetch(path, { headers:{ Authorization:'Bearer ' + t } }).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; }); }
   function toSignin(){ location.replace('/signin.html?next=/dashboard.html'); }
 
   var courseFirst = /[?&]start(?:=|&|$)/.test(location.search);
@@ -546,21 +545,6 @@
 
   var OPTIN_LIVE = true, OPTIN_DISMISS_KEY = 'rsc-optin-dismiss', OPTIN_ROUTE_KEY = 'rsc-optin-routed';
   var optin = null;
-  function checkOptin(){
-    if (!OPTIN_LIVE || isDemo || optin) return;
-    var t = readToken(); if (!t) return;
-    fetch('/api/me/email-optin', { headers:{ Authorization:'Bearer ' + t } })
-      .then(function(r){ if (!r.ok) throw 0; return r.json(); })
-      .then(function(s){
-        optin = s;
-        if (!s.decided){
-          var routed = false;
-          try{ routed = !!sessionStorage.getItem(OPTIN_ROUTE_KEY); }catch(e){}
-          if (!routed){ try{ sessionStorage.setItem(OPTIN_ROUTE_KEY, '1'); }catch(e){} location.href = '/email-optin.html?next=%2Fdashboard.html'; return; }
-        }
-        renderOptin();
-      }).catch(function(){});
-  }
   function renderOptin(){
     var host = $('dh-optin'); if (!host) return;
     if (!optin || !optin.decided || optin.nurture){ host.innerHTML = ''; return; }
@@ -597,16 +581,38 @@
      on a page without that element threw before anything rendered. */
 
   function renderAll(){
+    /* The reserved space comes off in the same frame the content goes in,
+       so the page never shows both and never shows neither. */
+    try{ document.body.classList.remove('dh-loading'); }catch(e){}
     certBy = {}; ((S.certs && S.certs.items) || []).forEach(function(c){ certBy[c.track] = c; });
     renderHello(); renderWho(); renderStreak(); renderRecord();
     renderMilestones(); renderBadges(); renderCreds(); renderRailFoot();
     renderAct(); renderFlight(); renderYear();
   }
 
-  fetch('/www/sidebar.json').then(function(r){ return r.ok ? r.json() : null; }).then(function(sb){ if (!sb) return; sb.forEach(function(sec){ (sec.items || []).forEach(function(it){ if (it.href && it.text) sbTitle[String(it.href).replace(/^\//, '')] = it.text; }); }); if (S.me){ renderAct(); renderFlight(); } }).catch(function(){});
-  fetch('/courses.json', { cache:'no-cache' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d){ S.courses = d; if (S.me){ renderAct(); renderFlight(); renderCreds(); } } }).catch(function(){});
-  fetch('/api/nurture/catalog').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d){ S.cat = d; if (S.me){ renderBadges(); renderMilestones(); } } }).catch(function(){});
-  document.addEventListener('auth-hydrated', function(){ checkOptin(); });
+  /* ONE settled payload, then ONE render pass.
+     Until 2026-12-31 this file fired nine requests that landed at nine
+     different moments, and every arrival re-ran a render function that
+     replaced a container with innerHTML: renderFlight() up to six times in a
+     single load, renderAct() four, renderBadges() and renderMilestones()
+     three. Nothing reserved height, so each pass pushed the rest of the page
+     down. That was the redrawing.
+     These five run in parallel and nothing paints until all five have
+     settled. Four of them are cacheable static or edge-cached JSON; the one
+     that is not, /api/me/dash, replaces eight separate authenticated reads.
+     Do not add a request here that renders on arrival. Add it to this list
+     instead, or the redrawing comes straight back. */
+  function soft(url, opts){
+    return fetch(url, opts || {}).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
+  }
+  function absorbSidebar(sb){
+    if (!sb) return;
+    sb.forEach(function(sec){
+      (sec.items || []).forEach(function(it){
+        if (it.href && it.text) sbTitle[String(it.href).replace(/^\//, '')] = it.text;
+      });
+    });
+  }
 
   if (isDemo){
     var dn = Math.floor(Date.now() / 1000), dpro = /[?&]demo=pro/.test(location.search);
@@ -645,22 +651,44 @@
             { seq:38, subject:'ANOVA post-hoc tests: Tukey vs Bonferroni', slug:'Which-Test-Mini-6', course:'which-test', closes_at:dn + 63 * 3600 },
             { seq:39, subject:'Kruskal-Wallis: the nonparametric ANOVA', slug:'Which-Test-Mini-7', course:'which-test', closes_at:dn + 39 * 3600 },
             { seq:37, subject:'Chi-square tests: which one to use and how', slug:'Which-Test-Mini-5', course:'which-test', closes_at:dn + 70 * 3600 }] };
-    renderAll();
+    /* The demo waits for the same two catalogues the real page waits for,
+       so ?demo=1 shows the same single paint rather than a faster one that
+       would hide a regression in the thing being demonstrated. */
+    Promise.all([soft('/courses.json', { cache:'no-cache' }), soft('/www/sidebar.json')])
+      .then(function(r){ S.courses = r[0]; absorbSidebar(r[1]); renderAll(); });
   } else {
     if (!readToken()){ toSignin(); }
     else Promise.all([
-      api('/api/me'), api('/api/me/stats'), api('/api/me/tracks'), api('/api/me/certificates'),
-      api('/api/me/reading?kind=in_progress&limit=1'), api('/api/me/saved?limit=5')
+      api('/api/me'),
+      api('/api/me/dash'),
+      soft('/courses.json', { cache:'no-cache' }),
+      soft('/www/sidebar.json'),
+      soft('/api/nurture/catalog')
     ]).then(function(r){
       if (!r[0] || !r[0].user) return toSignin();
-      S.me = r[0]; S.stats = r[1]; S.tracks = r[2]; S.certs = r[3]; S.reading = r[4]; S.saved = r[5];
+      S.me = r[0];
+      var d = r[1] || {};
+      S.stats = d.stats; S.tracks = d.tracks; S.certs = d.certs;
+      S.reading = d.reading; S.saved = d.saved; S.daily = d.daily;
+      S.shelf = d.shelf; S.hubs = d.hubs;
+      S.courses = r[2];
+      absorbSidebar(r[3]);
+      S.cat = r[4];
+      optin = d.optin || null;
+      /* The opt-in screen is a redirect, so it has to be decided BEFORE the
+         first paint. Painting a dashboard and then navigating away from it
+         is the most jarring redraw of all. */
+      if (OPTIN_LIVE && optin && !optin.decided){
+        var routed = false;
+        try{ routed = !!sessionStorage.getItem(OPTIN_ROUTE_KEY); }catch(e){}
+        if (!routed){
+          try{ sessionStorage.setItem(OPTIN_ROUTE_KEY, '1'); }catch(e){}
+          location.href = '/email-optin.html?next=%2Fdashboard.html';
+          return;
+        }
+      }
       renderAll();
-      soft('/api/me/daily').then(function(d){ if (d){ S.daily = d; renderHello(); renderFlight(); } });
-      soft('/api/me/shelf').then(function(d){ if (d){ S.shelf = d; renderBadges(); renderMilestones(); renderFlight(); } });
-      /* The hub rows are what the In flight list is mostly made of, so they
-         arrive on their own request rather than holding up the first paint. */
-      soft('/api/me/hubs').then(function(d){ if (d){ S.hubs = d; renderAct(); renderFlight(); } });
-      checkOptin();
+      renderOptin();
     }).catch(function(e){
       if (e && e.a401) return toSignin();
       var sub = $('dh-sub'); if (sub){ sub.classList.remove('dh-skel'); sub.textContent = 'Could not load your dashboard. Please refresh.'; }
