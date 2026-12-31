@@ -55,8 +55,12 @@
       return r.json();
     });
   }
+  /* Six seconds at most: one paint means a stalled request would hold up the
+     whole page, and nothing asked for this way is worth that. */
   function soft(url, opts) {
-    return fetch(url, opts || {}).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+    opts = opts || {};
+    if (window.AbortSignal && AbortSignal.timeout) opts.signal = AbortSignal.timeout(6000);
+    return fetch(url, opts).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
   }
   function post(path, body) {
     if (demo) return Promise.resolve({ ok: true });
@@ -372,6 +376,7 @@
     if (!token()) return toSignin();
     Promise.all([api('/api/me'), api('/api/me/dash')].concat(shared)).then(function (r) {
       if (!r[0] || !r[0].user) return toSignin();
+      if (!r[2]) throw new Error('courses.json did not load');
       /* The opt-in screen is another page, so go there before painting this one. */
       var o = r[1].optin, routed;
       if (o && !o.decided) {
