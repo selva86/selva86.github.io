@@ -19,7 +19,7 @@
   const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many || one + 's'}`;
   const pct = (a, b) => (b > 0 ? Math.max(0, Math.min(100, Math.round((100 * a) / b))) : 0);
   const bar = (a, b, label) => `<span class="bar" role="progressbar" aria-label="${esc(label || 'Progress')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct(a, b)}"><i data-w="${pct(a, b)}"></i></span>`;
-  const len = (m) => (m < 60 ? `${m} min` : `${(m / 60).toFixed(m < 600 ? 1 : 0).replace('.0', '')} h`);
+  const len = (m) => (m < 60 ? `${m} min` : `${m < 150 ? (m / 60).toFixed(1).replace('.0', '') : Math.round(m / 60)} h`);
   const DAY = 864e5, MON = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   const noon = (d) => { const x = d ? new Date(d) : new Date(); x.setHours(12, 0, 0, 0); return x; };
   const plus = (d, n) => { const x = noon(d); x.setDate(x.getDate() + n); return x; };
@@ -34,25 +34,25 @@
   const ic = (d, c) => `<svg class="i${c || ''}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const I = {
     ok: ic('<path d="M20 6 9 17l-5-5" stroke-width="3"/>'), x: ic('<path d="M18 6 6 18M6 6l12 12"/>'), play: ic('<path d="M7 4l13 8-13 8z"/>', ' f'),
-    lock: ic('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'), bell: ic('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a2 2 0 0 0 3.4 0"/>'),
-    flag: ic('<path d="M4 22V4h14l-3 4 3 4H4"/>'), quiz: ic('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/>'), fire: ic('<path d="M12 2c1 4 7 6 7 12a7 7 0 0 1-14 0c0-3 2-4 3-7 1 2 2 2 2 2 0-3 1-5 2-7z"/>', ' f'),
+    lock: ic('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'), bell: ic('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a2 2 0 0 0 3.4 0"/>'), quiz: ic('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/>'), fire: ic('<path d="M12 2c1 4 7 6 7 12a7 7 0 0 1-14 0c0-3 2-4 3-7 1 2 2 2 2 2 0-3 1-5 2-7z"/>', ' f'),
     book: ic('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 0 2 2h13"/>'), target: ic('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'),
     seal: ic('<circle cx="12" cy="9" r="6"/><path d="M8.5 14 7 22l5-3 5 3-1.5-8"/>'), code: ic('<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>'), mail: ic('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'),
-    cap: ic('<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 3 9 3 12 0v-5"/>'), cal: ic('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/>'), dot: ic('<circle cx="12" cy="12" r="4"/>'), gift: ic('<path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7S9 1 6.5 3.500 12 7 12 7zM12 7s3-6 5.500-3.500S12 7 12 7z"/>')
+    cap: ic('<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 3 9 3 12 0v-5"/>'), cal: ic('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/>'), down: ic('<path d="M6 9l6 6 6-6"/>'), gift: ic('<path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7S9 1 6.5 3.500 12 7 12 7zM12 7s3-6 5.500-3.500S12 7 12 7z"/>')
   };
   const CERT = '<svg class="certi" viewBox="0 0 56 42" aria-hidden="true"><rect x=".75" y=".75" width="54.500" height="40.500" rx="4" fill="#fbf7ea" stroke="#e4d9b8" stroke-width="1.500"/><path d="M11 12h23M11 18h15M11 24h19" stroke="#c9b988" stroke-width="2.200" stroke-linecap="round"/><path d="M38 31l-1.500 7 5-2.400 5 2.400L45 31" fill="#e3bb5f"/><circle cx="41.500" cy="25" r="7.500" fill="#1f7a55"/><path d="M38.500 25.200l2.200 2 3.800-4" fill="none" stroke="#fff" stroke-width="1.800" stroke-linecap="round"/></svg>';
   const FLAME = (c) => `<svg class="flame${c ? ' cold' : ''}" viewBox="0 0 32 40" aria-hidden="true"><path fill="#e8842c" d="M16 1c2 7.500 12 12 12 24a12 12 0 0 1-24 0c0-6.500 4.200-9.600 5.600-14.400C11.200 13.400 12.600 15 14.200 16 13.600 10.400 14.400 5.600 16 1z"/><path fill="#ffd98a" d="M16 21.500c1.400 3.200 5.600 4.800 5.600 9a5.600 5.600 0 0 1-11.200 0c0-3.400 3.400-5.300 5.600-9z"/></svg>`;
 
   /* ---------- tracks and their stages (sections are courses.json's own) ---------- */
   const TRACKS = {
-    foundations: { name: 'New to R', ask: 'R from scratch', goal: 'Learn R from the first line', cert: 'r-fundamentals', stages: [['The language', 'Values, data frames and your own functions', [1, 2, 3]], ['Real data', 'Files, text and dates', [4, 5]], ['Good habits', 'Iteration, debugging and reproducible work', [6, 7, 8]]] },
-    analyst: { name: 'Data Analyst', ask: 'Data Analysis', goal: 'Clean, explore, chart and report', cert: 'data-analyst', stages: [['Get data in shape', 'Wrangle, join and reshape with dplyr and tidyr', [1, 2]], ['Explore and chart', 'Find the pattern, then draw it well', [3, 4, 5]], ['Scale and deliver', 'Big tables, dashboards and automated reports', [6, 7, 8, 9]]] },
-    ds: { name: 'Data Scientist', ask: 'Machine Learning', goal: 'Build and judge predictive models', cert: 'data-scientist', stages: [['First models', 'Regression, classification and trees', [1, 2, 3, 4]], ['The modeling craft', 'Features, tuning and honest evaluation', [5, 6, 7, 8, 9]], ['Explain and ship', 'Cause, interpretation and production', [10, 11, 12]], ['Advanced models', 'GLMs, kernels, survival and Bayes', [13, 14, 15, 16]], ['Decide under uncertainty', 'Experiments, drift, anomalies and intervals', [17, 18, 19, 20, 21]]] },
-    researcher: { name: 'Applied Statistician', ask: 'Applied Statistics', goal: 'Tests, regression and study design', cert: 'researcher', stages: [['Probability to p-values', 'Sampling, estimation and the right test', [1, 2, 3, 4]], ['The regression family', 'ANOVA, linear models and GLMs', [5, 6, 7, 8]], ['Flexible models', 'Mixed effects, smooths and Bayes', [9, 10, 11]], ['Design and cause', 'Experiments, causal inference and survival', [12, 13, 14]], ['Measure and report', 'Latent variables, missing data and meta-analysis', [15, 16]]] },
-    ts: { name: 'Forecaster', ask: 'Forecasting', goal: 'Time series and forecasts', cert: 'forecaster', stages: [['Read a series', 'Trend, seasonality and how to judge a forecast', [1, 2, 3]], ['Core methods', 'Regression, smoothing and ARIMA', [4, 5, 6, 7]], ['Advanced models', 'State space, cycles, volatility and many series', [8, 9, 10, 11]], ['Forecast at scale', 'Hierarchies, machine learning and production', [12, 13, 14, 15, 16]]] },
-    'product-ds': { name: 'Product Data Scientist', ask: 'Product Analytics', goal: 'Metrics and experiments', cert: 'product-ds', stages: [['Metrics that matter', 'Diagnose a drop, then design the measure', [1, 2]], ['Experiments you can trust', 'Power, validity and sensitivity', [3, 4, 5]], ['When A/B tests get hard', 'Networks, segments and no randomisation', [6, 7, 8]], ['Long-term and decisions', 'What lasts, and what to ship', [9, 10]]] }
+    foundations: { name: 'New to R', ask: 'R from scratch', goal: 'Learn R from the first line', cert: 'r-fundamentals', stages: [['Learn to speak R', 'Values, data frames and functions', [1, 2, 3]], ['Work with real data', 'Files, text and dates', [4, 5]], ['Write code that lasts', 'Iteration, debugging and projects', [6, 7, 8]]] },
+    analyst: { name: 'Data Analyst', ask: 'Data Analysis', goal: 'Clean, explore, chart and report', cert: 'data-analyst', stages: [['Get data into shape', 'Filter, join and reshape', [1, 2]], ['Find the story', 'Explore, then chart it in ggplot2', [3, 4, 5]], ['Share it at work', 'Big tables, dashboards and reports', [6, 7, 8, 9]]] },
+    ds: { name: 'Data Scientist', ask: 'Machine Learning', goal: 'Build and judge predictive models', cert: 'data-scientist', stages: [['Train your first models', 'Regression, classification and trees', [1, 2, 3, 4]], ['Make models better', 'Features, tuning and honest evaluation', [5, 6, 7, 8, 9]], ['Put models to work', 'Explain, test cause and ship', [10, 11, 12]], ['Go deeper', 'GLMs, kernels, survival and Bayes', [13, 14, 15, 16]], ['Decide with confidence', 'Experiments, drift and uncertainty', [17, 18, 19, 20, 21]]] },
+    researcher: { name: 'Applied Statistician', ask: 'Applied Statistics', goal: 'Tests, regression and study design', cert: 'researcher', stages: [['Reason from a sample', 'Probability, estimation and the right test', [1, 2, 3, 4]], ['Model relationships', 'ANOVA, regression and GLMs', [5, 6, 7, 8]], ['Handle messy structure', 'Mixed effects, smooth curves and Bayes', [9, 10, 11]], ['Get to cause', 'Experiments, causal methods and survival', [12, 13, 14]], ['Defend your results', 'Measurement, missing data and reporting', [15, 16]]] },
+    ts: { name: 'Forecaster', ask: 'Forecasting', goal: 'Time series and forecasts', cert: 'forecaster', stages: [['Read a time series', 'Trend, seasonality and forecast accuracy', [1, 2, 3]], ['Build your first forecasts', 'Regression, smoothing and ARIMA', [4, 5, 6, 7]], ['Model harder series', 'Hidden states, cycles and volatility', [8, 9, 10, 11]], ['Forecast in the real world', 'Hierarchies, machine learning and live systems', [12, 13, 14, 15, 16]]] },
+    'product-ds': { name: 'Product Data Scientist', ask: 'Product Analytics', goal: 'Metrics and experiments', cert: 'product-ds', stages: [['Pick the right metric', 'Diagnose a drop, design the measure', [1, 2]], ['Run tests you can trust', 'Power, validity and sensitivity', [3, 4, 5]], ['Measure the hard cases', 'Networks, segments and no A/B test', [6, 7, 8]], ['Make the call', 'Long-term effects and decisions', [9, 10]]] }
   };
   const ORDER = ['analyst', 'ds', 'researcher', 'ts', 'product-ds', 'foundations'];
+  const FACE = { analyst: 'da-eda', ds: 'ds-classification', researcher: 'res-estimation', ts: 'ts-expert', 'product-ds': 'pds-causal', foundations: 'nr-basics' };
   const LEVELS = [['new', 'New to R', 'Start with the basics, then your track'], ['basics', 'Know the basics', 'I have written some R'], ['comfortable', 'Comfortable', 'I use R regularly']];
   const GOALS = [3, 5, 7, 10, 14];
   const XP = { beginner: 10, intermediate: 25, advanced: 50 };
@@ -128,10 +128,10 @@
   const lastAt = (c) => Math.max(0, ...c.lessons.map((l) => done[l.slug] || 0));
   function buildRoute(key) {
     const T = TRACKS[key], stages = [], add = (title, line, list) => list.length && stages.push({ title, line, courses: list });
-    if (st.level === 'new' && key !== 'foundations') add('R basics', 'What every later course assumes', all.filter((c) => c.key === 'foundations'));
+    if (st.level === 'new' && key !== 'foundations') add('Learn R first', 'The basics every course here uses', all.filter((c) => c.key === 'foundations'));
     const extra = (st.extra || []).map((id) => C[id]).filter((c) => c && c.key !== key);
     T.stages.forEach(([title, line, secs]) => add(title, line, all.filter((c) => c.key === key && secs.includes(c.sec))));
-    add('Added by you', 'Courses you picked from other tracks', extra.filter((c) => !stages.some((s) => s.courses.includes(c))));
+    add('Added by you', 'From other tracks', extra.filter((c) => !stages.some((s) => s.courses.includes(c))));
     const courses = stages.flatMap((s) => s.courses), lessons = courses.flatMap((c) => c.lessons);
     return { key, T, stages, courses, lessons, done: lessons.filter(isDone).length };
   }
@@ -185,7 +185,7 @@
   const tile = (c) => `<span class="tile">${RSArt.svg(c.id, { sm: 1 })}</span>`;
   function lessonRow(l, now) {
     const d = isDone(l);
-    return `<li class="${d ? 'd' : l === now ? 'n' : ''}"><a href="${href(l.slug)}" data-sig="lesson"><span class="k">${d ? I.ok : l.quiz ? I.quiz : l.n}</span><span class="t">${esc(l.title)}</span><small>${l === now && F && F.at ? 'Step ' + (F.at + 1) : locked(l) && !d ? 'Pro' : l.quiz ? 'Quiz' : l.min + ' min'}</small></a></li>`;
+    return `<li class="${d ? 'd' : l === now ? 'n' : ''}"><a href="${href(l.slug)}" data-sig="lesson"><span class="k">${d ? I.ok : l.quiz ? I.quiz : l.n}</span><span class="t">${esc(l.title)}</span>${locked(l) && !d ? `<small title="Part of Pro">${I.lock}</small>` : ''}</a></li>`;
   }
   const go6 = (url, label, s) => `<a class="go6" href="${esc(url)}" data-sig="${s}"><i>${I.play}</i>${label}</a>`;
   const upgrade = (label, where, cls) => `<a class="btn ${cls || ''}" href="/pricing.html" data-upgrade="${where}" data-sig="upgrade:${where}">${label}</a>`;
@@ -193,18 +193,17 @@
   /* ---------- home ---------- */
   function statusBox() {
     const lv = level((S.stats && S.stats.total_xp) || 0), rk = rank(), d = studyDays(), q = (S.quests && S.quests.items) || [], qd = q.filter((x) => x.progress >= x.target).length;
-    const mail = ((S.shelf && S.shelf.open) || []).find((o) => o.slug && !o.finished), m = milestone(), n = weekLessons();
+    const mail = ((S.shelf && S.shelf.open) || []).find((o) => o.slug && !o.finished), n = weekLessons();
     const wk = MON.map((x, i) => { const at = plus(MONDAY, i), v = d[iso(at)] || 0; return `<div title="${FULL[i]}${v ? ': studied' : ''}"><i class="${v ? 'l' + (v > 5 ? 3 : v > 2 ? 2 : 1) : ''}${i === wd(TODAY) ? ' t' : ''}"></i>${x[0]}</div>`; }).join('');
     return `<section class="status" aria-label="Your progress">
-      <div class="lv">${emblem(lv.n, 56, RANKC[rk.name], '#e3bb5f')}<div><b>Level ${lv.n}</b><span class="tag g">${esc(rk.name)}</span></div></div>
-      <div class="xp"><div><span><b>${fmt(lv.into)}</b> of ${fmt(lv.need)} XP</span><span>${fmt(lv.need - lv.into)} to level ${lv.n + 1}</span></div>${bar(lv.into, lv.need, 'XP to the next level')}</div>
+      <div class="lv">${emblem(lv.n, 52, RANKC[rk.name], '#e3bb5f')}<div><b>Level ${lv.n}</b><span>${esc(rk.name)}</span></div><small>${fmt(lv.into)} / ${fmt(lv.need)} XP</small></div>
+      ${bar(lv.into, lv.need, 'XP to the next level')}
       <button type="button" class="cells" data-week aria-expanded="false" aria-label="This week: ${plural(streak(), 'day')} streak, ${n} of ${goal()} lessons, ${qd} of ${q.length} quests">
-        <span>Streak<b class="${risk() ? 'risk' : ''}"><span class="fire">${I.fire}</span> ${plural(streak(), 'day')}</b></span><span>This week<b>${n} of ${goal()}</b></span><span>Quests<b>${qd} of ${q.length || 3}</b></span></button>
+        <span>Streak<b class="${risk() ? 'risk' : ''}"><span class="fire">${I.fire}</span> ${streak()}</b></span><span>Lessons<b>${n} / ${goal()}</b></span><span>Quests<b>${qd} / ${q.length || 3}</b></span></button>
       ${weekPop(q)}
       <div class="wk" aria-label="Days you studied this week">${wk}</div>
-      ${mail ? `<div class="mailbox"><small>From your email, open ${hours(mail.closes_at)} more hours</small><b>${esc(mail.subject)}</b><a class="btn" href="${href(mail.slug)}" data-sig="email-lesson">Open the lesson</a></div>` : ''}
-      ${m ? `<p class="mile">${I.flag}<span>Milestone: <b>${esc(m.text)}</b> by ${FULL[wd(m.at)]}, ${short(m.at)}</span></p>` : ''}
-      ${F && F.locked || !R.lessons.some((l) => !isDone(l) && locked(l)) ? '' : upgrade(`Unlock all of ${esc(R.T.name)}`, 'status', 'gold')}
+      <div class="foot">${mail ? `<a href="${href(mail.slug)}" data-sig="email-lesson">${I.mail}<span>${esc(mail.subject)}</span><small>${hours(mail.closes_at)} h left</small></a>` : ''}</div>
+      ${F && F.locked || !R.lessons.some((l) => !isDone(l) && locked(l)) ? '' : upgrade('Unlock the full track', 'status', 'gold')}
     </section>`;
   }
   const hours = (at) => Math.max(1, Math.round((at * 1000 - Date.now()) / 36e5));
@@ -222,21 +221,19 @@
       const c = certOf(R.key);
       return `<section class="card next"><h2>You finished every lesson on this route.</h2><p class="meta">${R.lessons.length} lessons in ${plural(R.courses.length, 'course')}.</p><div class="secb"><div class="cov">${cover(R.courses[R.courses.length - 1])}</div><p>${c.own ? 'Your certificate is ready to share.' : `Your certificate needs ${c.need}% of the graded checks. You have ${c.have}%.`}</p></div><div class="act">${go6('/account-certificates.html', c.own ? 'See my certificate' : 'Check my certificate', 'certificate')}<button type="button" class="lnk" data-pick>Pick your next track</button></div></section>`;
     }
-    const { c, l, at } = F, i = l.n - 1, from = Math.max(0, Math.min(i - 2, c.lessons.length - 5));
+    const { c, l, at } = F, i = l.n - 1, from = Math.max(0, Math.min(i - 1, c.lessons.length - 4));
     const act = F.locked
-      ? `<a class="go6" href="/pricing.html" data-upgrade="next" data-sig="upgrade:next"><i>${I.lock}</i>Unlock this lesson</a>${F.free ? `<a class="lnk" href="${href(F.free.slug)}" data-sig="free-lesson">Take a free lesson instead</a>` : ''}`
-      : go6(href(l.slug), `${at ? 'Continue' : 'Start'} lesson ${l.n}`, 'continue');
-    return `<section class="card next" aria-label="Your next lesson"><h2>${esc(l.title)}</h2><p class="meta">Lesson ${l.n} of ${c.lessons.length} in <a href="/${c.landing}">${esc(c.title)}</a>, about ${l.min} min</p>
-      ${F.locked ? `<p class="lockline">${I.lock}<span><b>This lesson is part of Pro.</b> ${plural(R.lessons.filter((x) => !isDone(x) && locked(x)).length, 'lesson')} on your route open with it, and the certificate.</span></p>` : ''}
-      <div class="secb"><a class="slide" id="dh-slide" href="${F.locked ? '/pricing.html' : href(l.slug)}" data-sig="slide">${slide(null)}</a><ol class="tl" aria-label="Lessons in this course">${c.lessons.slice(from, from + 5).map((x) => lessonRow(x, l)).join('')}</ol></div>
-      <div class="act" id="dh-act">${act}</div></section>`;
+      ? `<a class="go6" href="/pricing.html" data-upgrade="next" data-sig="upgrade:next"><i>${I.lock}</i>Unlock this lesson</a>${F.free ? `<a class="lnk" href="${href(F.free.slug)}" data-sig="free-lesson">Try a free one</a>` : ''}`
+      : go6(href(l.slug), at ? 'Continue' : 'Start lesson', 'continue') + `<span class="sub">${l.min} min</span>`;
+    return `<section class="card next" aria-label="Your next lesson"><h2>${esc(l.title)}</h2><p class="meta">Lesson ${l.n} of ${c.lessons.length}, <a href="/${c.landing}">${esc(c.title)}</a></p>
+      <div class="secb"><a class="slide" id="dh-slide" href="${F.locked ? '/pricing.html' : href(l.slug)}" data-sig="slide" aria-label="Open ${esc(l.title)}">${slide(null)}</a><ol class="tl" aria-label="Lessons in this course">${c.lessons.slice(from, from + 4).map((x) => lessonRow(x, l)).join('')}</ol></div>
+      <div class="act" id="dh-act">${act}${F.locked ? `<span class="sub">Pro opens ${R.lessons.filter((x) => !isDone(x) && locked(x)).length} more lessons</span>` : ''}</div></section>`;
   }
-  /* The slide they will land on: its real heading, text and picture. */
+  /* The slide they will land on: its real heading and picture, no body text. */
   function slide(pg) {
     const { l, at } = F, n = l.steps.length || 1, i = Math.min(at, n - 1);
     const segs = l.steps.split('').map((s, k) => `<i class="${k < i ? 'd' : k === i ? 'n' : s === 'q' || s === 't' ? 'q' : ''}"></i>`).join('');
-    const quiz = l.steps.split('').filter((s) => s === 'q' || s === 't').length;
-    return `<span class="segs">${segs}</span><span class="top"><span><b>Step ${i + 1}</b> of ${n}</span><span>${plural(quiz, 'check')}</span></span><span class="page">${pg || `<b class="t">${esc(l.title)}</b><p>${esc(l.blurb)}</p><span class="vis cov">${cover(l.c)}</span>`}</span>`;
+    return `<span class="segs">${segs}</span><span class="top"><span><b>Step ${i + 1}</b> of ${n}</span></span><span class="page">${pg || `<span class="vis cov">${cover(l.c)}</span>`}</span>`;
   }
   function loadPage(slug) { return fetch(href(slug), { credentials: 'same-origin' }).then((r) => (r.ok ? r.text() : Promise.reject(r.status))).then((t) => new DOMParser().parseFromString(t, 'text/html')); }
   function miniChart(cfg) {
@@ -257,26 +254,22 @@
       if (!F || F.l !== l) return;
       const steps = doc.querySelectorAll('.lesson-step'), s = steps[Math.min(F.at, l.steps.length - 1)], h = s && s.querySelector('h2');
       if (!h) return;                                   // a Pro page arrives without its later steps: keep the art
-      const text = [...s.querySelectorAll('p')].map((p) => p.textContent.trim()).filter((t) => t.length > 30)[0] || '';
-      const opts = [...s.querySelectorAll('.lesson-opt-tx')].slice(0, 4), pre = s.querySelector('pre'), img = s.querySelector('img[src^="/www/"]'), w = s.querySelector('[data-widget-type="chart-plotter"]');
+      const quiz = s.querySelector('.lesson-opt-tx'), pre = s.querySelector('pre'), img = s.querySelector('img[src^="/www/"]'), w = s.querySelector('[data-widget-type="chart-plotter"]');
       let v = '';
-      if (opts.length) v = `<ol class="op">${opts.map((o) => `<li>${esc(o.textContent.trim())}</li>`).join('')}</ol>`;
-      else if (img) v = `<span class="vis"><img src="${esc(img.getAttribute('src'))}" alt=""></span>`;
+      if (img) v = `<span class="vis"><img src="${esc(img.getAttribute('src'))}" alt=""></span>`;
       else if (w) { try { v = miniChart(JSON.parse(w.dataset.widgetConfig)); } catch (e) { v = ''; } v = v && `<span class="vis">${v}</span>`; }
-      else if (pre) v = `<pre>${esc(pre.textContent.trim().split('\n').slice(0, 6).join('\n'))}</pre>`;
-      box.innerHTML = slide(`<b class="t">${esc(h.textContent.trim())}</b>${opts.length || !text ? '' : `<p>${esc(text)}</p>`}${v || `<span class="vis cov">${cover(l.c)}</span>`}`);
+      else if (pre && !quiz) v = `<pre>${esc(pre.textContent.trim().split('\n').slice(0, 6).join('\n'))}</pre>`;
+      box.innerHTML = slide(`<b class="t">${esc(h.textContent.trim())}</b>${v || `<span class="vis cov">${cover(l.c)}</span>`}`);
     }).catch(() => { /* the course art stays */ });
   }
-  function courseCard() {
-    const c = F ? F.c : null; if (!c) return '';
-    const got = c.lessons.filter((l) => isDone(l) && !l.quiz), to = c.lessons.filter((l) => !isDone(l) && !l.quiz), quiz = c.lessons.find((l) => l.quiz), ct = certOf(c.key), T = TRACKS[c.key];
-    const li = (l, i) => `<li>${i}<span>${esc(l.blurb || l.title)}</span></li>`;
-    return `<section class="card course" aria-label="Your current course"><div class="pic cov">${RSArt.svg(c.id, { lg: 1 })}</div><div class="bd">
-      <div class="hd"><span class="tag">${got.length ? 'Current course' : 'Next course'}</span>${F.stage >= 0 ? `<span class="tag o">Stage ${F.stage + 1}: ${esc(R.stages[F.stage].title)}</span>` : ''}<a class="lnk" href="/${c.landing}" data-sig="course-page">Course page</a></div>
-      <h2>${esc(c.title)}</h2><div class="cp">${bar(cDone(c), c.lessons.length)}<span><b>${cDone(c)} of ${c.lessons.length}</b> lessons, about ${len(left(c))} left</span></div>
-      <div class="can">${got.length ? `<div><h3>You can now</h3><ul>${got.slice(-3).map((l) => li(l, I.ok)).join('')}</ul></div>` : ''}<div class="to"><h3>${got.length ? 'Still to come' : 'By the end you can'}</h3><ul>${to.slice(0, got.length ? 3 : 4).map((l) => li(l, I.dot)).join('') || '<li>' + I.ok + '<span>Only the quiz is left.</span></li>'}</ul></div></div>
-      <div class="ahead">${quiz ? `<a href="${href(quiz.slug)}" data-sig="course-quiz"><span class="q">${I.quiz}</span><span><b>Course quiz</b><small>${isDone(quiz) ? 'Passed' : to.length ? 'Ready after ' + plural(to.length, 'more lesson') : 'Ready when you are'}</small></span></a>` : ''}
-      <a href="${ct.own ? esc(ct.own.verify_url || '/account-certificates.html') : '/account-certificates.html'}" data-sig="certificate">${CERT}<span><b>${esc((ct.t && ct.t.name) || T.name + ' certificate')}</b><small>${ct.own ? 'Earned ' + short(new Date(ct.own.issued_at * 1000)) : `${ct.have}% of checks passed, ${ct.need}% earns it`}</small></span></a></div></div></section>`;
+  /* Two things the rest of Home does not say: when they will finish, and what
+     is due for review. The course itself is above and below this row already. */
+  function strips() {
+    if (!F) return '';
+    const p = planOf(), g = schedule(p), d = due(), e = g.end;
+    const say = !st.plan ? ['Set a finish date', `You could be done by then at ${goal()} lessons a week`] : [g.gap < 0 ? `${plural(-g.gap, 'lesson')} behind` : g.gap > 0 ? `${plural(g.gap, 'lesson')} ahead` : 'On track', `Your finish date for ${R.T.name}`];
+    return `<div class="pair${d.length ? '' : ' solo'}"><a class="card strip" href="#plan" data-goplan data-sig="plan-strip"><span class="due d"><small>${e.toLocaleDateString('en-US', { month: 'short' })}</small>${e.getDate()}</span><span><b class="${st.plan && g.gap < 0 ? 'late' : ''}">${say[0]}</b><small>${esc(say[1])}</small></span><i>${I.cal}</i></a>
+      ${d.length ? `<button type="button" class="card strip" data-review="${d[0].slug}" data-sig="review"><span class="due">${d.length}</span><span><b>Still remember these?</b><small>Quick questions from lessons you finished</small></span><i>${I.play}</i></button>` : ''}</div>`;
   }
 
   /* ---------- one from memory: a question out of a lesson they finished ----------
@@ -289,7 +282,6 @@
     const now = Date.now() / 1000, seen = st.recall || {};
     return Object.keys(done).filter((s) => !skip.has(s) && (done[s] || seen[s])).map((s) => ({ s, at: seen[s] ? seen[s][1] : done[s] + 2 * 86400 })).filter((x) => x.at <= now).sort((a, b) => a.at - b.at).map((x) => bySlug(x.s)).filter((l) => l && l.steps.includes('q'));
   }
-  const recallHome = () => (due().length ? '<section class="card recall" id="dh-recall" aria-label="A question from memory"><div><h2>One from memory</h2><p class="sub">Finding your question...</p></div></section>' : '');
   function plain(el) {      // keep code, drop everything else
     const walk = (n) => (n.nodeType === 3 ? esc(n.nodeValue) : n.nodeName === 'CODE' ? `<code>${esc(n.textContent)}</code>` : [...n.childNodes].map(walk).join(''));
     return el ? walk(el).trim() : '';
@@ -332,7 +324,7 @@
     const n = c.lessons.length, d = cDone(c), cur = F && F.c === c, free = c.lessons.filter((l) => !locked(l)).length, known = (st.known || []).includes(c.id), mins = c.lessons.reduce((a, l) => a + l.min, 0);
     let tag = '', meta = `${plural(n, 'lesson')}, ${len(mins)}`, foot = 'Not started', cls = '';
     if (d === n) { cls = ' done'; meta = known ? 'You know this' : lastAt(c) ? 'Finished ' + short(new Date(lastAt(c) * 1000)) : 'Finished'; foot = `<span class="lnk">Look back</span>`; }
-    else if (cur) { cls = ' now'; tag = '<span class="tag g">Current</span>'; foot = bar(d, n) + pct(d, n) + '%'; }
+    else if (cur) { cls = ' now'; foot = bar(d, n) + pct(d, n) + '%'; }
     else if (d) { tag = '<span class="tag o">In progress</span>'; foot = bar(d, n) + pct(d, n) + '%'; }
     else if (free < n) foot = I.lock + (free ? ` ${free} free, ${n - free} with Pro` : ' With Pro');
     return `<button type="button" class="card cc${cls}" data-course="${c.id}"><span class="p cov">${cover(c)}${tag}${d === n ? `<span class="ok">${I.ok}</span>` : ''}</span><span class="b"><b>${esc(c.title)}</b><small>${meta}</small><span class="f">${foot}</span></span></button>`;
@@ -340,22 +332,23 @@
   function routeView() {
     const here = F ? F.stage : -1, ct = certOf(R.key);
     const stages = R.stages.map((s, i) => {
-      const d = s.courses.filter(full).length, past = d === s.courses.length, open = i === here || (here < 0 && i === 0), mins = s.courses.reduce((a, c) => a + left(c), 0);
-      const lab = past ? ['', 'Finished'] : i === here ? ['g', 'You are here'] : d ? ['o', `${d} of ${s.courses.length} done`] : i === here + 1 ? ['o', 'Next stage'] : ['o', 'Not started'];
-      return `<div class="stage${past ? ' past' : ''}${i === here ? ' here' : ''}${open ? '' : ' shut'}"><span class="sn">${past ? I.ok : i + 1}</span><div class="sh"><h3>${esc(s.title)}</h3><span class="tag">${plural(s.courses.length, 'course')}${past ? '' : ', ' + len(mins)}</span><span class="tag r ${lab[0]}">${lab[1]}</span></div><p>${esc(s.line)}</p>
-        <div class="thumbs">${s.courses.slice(0, 6).map(tile).join('')}<button type="button" class="lnk" data-open>Show the courses</button></div><div class="cards${s.courses.length === 4 ? ' four' : ''}">${s.courses.map(courseTile).join('')}</div></div>`;
+      const d = s.courses.filter(full).length, past = d === s.courses.length, begun = !past && s.courses.some(cDone), open = i === here || (here < 0 && i === 0), n = s.courses.length;
+      return `<div class="stage${past ? ' past' : ''}${i === here ? ' here' : ''}${open ? '' : ' shut'}"><span class="sn">${past ? I.ok : i + 1}</span><div class="sh"><div><h3>${esc(s.title)}${i === here ? ' <span class="tag g">You are here</span>' : ''}</h3><p>${esc(s.line)}</p></div><p class="sm"><b>${past ? 'Done' : len(s.courses.reduce((a, c) => a + left(c), 0)) + (begun ? ' left' : '')}</b>${begun ? `${d} of ${n} courses` : plural(n, 'course')}</p></div>
+        <div class="thumbs">${s.courses.map((c) => `<button type="button" class="tile" data-course="${c.id}" title="${esc(c.title)}" aria-label="${esc(c.title)}">${RSArt.svg(c.id, { sm: 1 })}</button>`).join('')}<button type="button" class="more" data-open aria-label="Show the courses in ${esc(s.title)}">${I.down}</button></div><div class="cards${n === 4 ? ' four' : ''}">${s.courses.map(courseTile).join('')}</div></div>`;
     }).join('');
-    return `<section class="route" aria-label="Your route"><div class="rh"><h2>Your route to ${esc(R.T.name)}</h2><button type="button" class="lnk" data-pick>Change track</button></div>${stages}
-      <div class="stage"><span class="sn">${I.seal}</span><div class="card goalcard">${CERT}<div><h3>${esc((ct.t && ct.t.name) || R.T.name + ' certificate')}</h3>${ct.own ? `<p class="sub">Earned ${long(new Date(ct.own.issued_at * 1000))}.</p>` : bar(ct.have, ct.need) + `<p class="sub">${ct.have}% of the graded checks passed. ${ct.need}% earns it.</p>`}</div>${ct.own ? `<a class="btn" href="${esc(ct.own.verify_url || '/account-certificates.html')}">View and share</a>` : ct.t && ct.t.claimable ? '<a class="btn" href="/account-certificates.html">Claim it</a>' : ''}</div></div></section>`;
+    return `<section class="route" aria-label="Your route"><div class="rh"><h2>Your route to ${esc(R.T.name)}</h2><span>${R.done} of ${R.lessons.length} lessons</span></div>${stages}
+      <div class="stage end"><span class="sn">${I.seal}</span><div class="sh"><div><h3>${ct.own ? 'You are certified' : 'Get certified'}</h3><p>${esc((ct.t && ct.t.name) || R.T.name + ' certificate')}</p></div>${ct.own ? `<a class="btn" href="${esc(ct.own.verify_url || '/account-certificates.html')}">View and share</a>` : ct.t && ct.t.claimable ? '<a class="btn" href="/account-certificates.html">Claim it</a>' : `<p class="sm"><b>${ct.have}%</b>${ct.need}% needed</p>`}</div>${ct.own ? '' : bar(ct.have, ct.need, 'Checks passed')}</div></section>`;
   }
-  function otherTracks() {
-    return `<section class="sec" style="border:0;padding-top:0"><div class="h"><h2>Other tracks</h2></div><div class="others">${ORDER.filter((k) => k !== R.key).map((k) => { const cs = all.filter((c) => c.key === k), n = cs.reduce((a, c) => a + c.lessons.length, 0), d = cs.reduce((a, c) => a + cDone(c), 0); return `<button type="button" class="ot" data-track="${k}">${tile(cs[Math.min(4, cs.length - 1)])}<span><b>${TRACKS[k].name}</b><small>${d ? `${d} of ${n} lessons done` : TRACKS[k].goal}</small></span></button>`; }).join('')}</div></section>`;
+  /* The switcher under the greeting. It is the only way to change track on the
+     page: a second link beside the route title and a list of the other tracks
+     at the foot said the same thing twice more. */
+  function trackMenu() {
+    return `<h3>Switch track</h3>${ORDER.map((k) => { const cs = all.filter((c) => c.key === k), n = cs.reduce((a, c) => a + c.lessons.length, 0), d = cs.reduce((a, c) => a + cDone(c), 0), fr = cs.reduce((a, c) => a + c.lessons.filter((l) => !locked(l)).length, 0), on = R && k === R.key; return `<button type="button" class="ti" ${on ? 'aria-current="true"' : `data-track="${k}"`}><span class="tile">${RSArt.svg(FACE[k], { sm: 1 })}</span><span><b>${TRACKS[k].name}</b><small>${d ? `${d} of ${n} lessons` : fr < n ? `${fr} free lessons` : `${n} lessons`}</small></span>${on ? I.ok : ''}</button>`; }).join('')}<button type="button" class="lnk" data-pick>Change my R level</button>`;
   }
   function picker() {
-    const face = { analyst: 'da-eda', ds: 'ds-classification', researcher: 'res-estimation', ts: 'ts-expert', 'product-ds': 'pds-causal' };
     const chosen = TRACKS[st.track] ? st.track : null;
-    return `<form class="card pad pick" data-form><h2>${picking ? 'Change your track' : 'Two questions, then your first lesson'}</h2>
-      <fieldset><legend>What do you want to do with R?</legend><div class="optg">${ORDER.slice(0, 5).map((k) => `<label><input type="radio" name="track" value="${k}" required${chosen === k ? ' checked' : ''}><span class="p cov">${RSArt.svg(face[k])}</span><span class="x"><b>${TRACKS[k].ask}</b><small>${TRACKS[k].goal}</small></span></label>`).join('')}</div></fieldset>
+    return `<form class="card pad pick" data-form><h2>${picking ? 'What are you here for?' : 'Two questions, then your first lesson'}</h2>
+      <fieldset><legend>What do you want to do with R?</legend><div class="optg">${ORDER.slice(0, 5).map((k) => `<label><input type="radio" name="track" value="${k}" required${chosen === k ? ' checked' : ''}><span class="p cov">${RSArt.svg(FACE[k])}</span><span class="x"><b>${TRACKS[k].ask}</b><small>${TRACKS[k].goal}</small></span></label>`).join('')}</div></fieldset>
       <fieldset><legend>How much R do you know?</legend><div class="optg three">${LEVELS.map(([v, t, s]) => `<label><input type="radio" name="level" value="${v}" required${st.level === v ? ' checked' : ''}><span class="x"><b>${t}</b><small>${s}</small></span></label>`).join('')}</div></fieldset>
       <div class="act"><button class="go6" type="submit"><i>${I.play}</i>Show my route</button>${picking ? '<button type="button" class="lnk" data-cancel>Cancel</button>' : ''}</div><p class="err" role="alert" hidden></p></form>`;
   }
@@ -364,7 +357,7 @@
     try { if (Date.now() - (+localStorage.getItem('rsc-optin-dismiss') || 0) < 14 * DAY) return ''; } catch (e) { return ''; }
     return '<div class="card optin"><div><b>A short lesson in your inbox each morning</b><span class="sub">Free. Each one stays open for three days.</span></div><div><button type="button" class="btn line" data-optin>Send me the lessons</button><button type="button" class="lnk" data-optin-no>Not now</button></div></div>';
   }
-  const drawHome = () => { $('view-home').innerHTML = !R || picking ? picker() : `<div class="duo">${statusBox()}${nextCard()}</div>${courseCard()}${recallHome()}${optinCard()}${routeView()}${otherTracks()}`; };
+  const drawHome = () => { $('view-home').innerHTML = !R || picking ? picker() : `<div class="duo">${statusBox()}${nextCard()}</div>${strips()}${optinCard()}${routeView()}`; };
 
   /* ---------- my plan ---------- */
   const DEFAULT_DAYS = [0, 1, 2, 3, 4];
@@ -384,11 +377,6 @@
     return { items, courses, end: items.length ? items[items.length - 1].d : TODAY, gap: got - want };
   }
   const planOf = () => st.plan || { start: iso(TODAY), days: DEFAULT_DAYS, own: [] };
-  function milestone() {
-    if (!R || !st.plan) return null;
-    const c = [...schedule(st.plan).courses.filter((x) => x.got < x.n && x.to >= plus(TODAY, 0)).map((x) => ({ text: 'finish ' + x.c.title, at: x.to })), ...st.plan.own.filter((m) => !m.done && day(m.due) >= plus(TODAY, 0)).map((m) => ({ text: m.text, at: day(m.due) }))];
-    return c.sort((a, b) => a.at - b.at)[0] || null;
-  }
   function planSet(p, live) {
     return `<div class="set"><div><span>Lessons a week</span><div class="seg">${GOALS.map((g) => `<button type="button" data-goal="${g}" aria-pressed="${g === goal()}">${g}</button>`).join('')}</div></div><div><span>Study days</span><div class="seg">${MON.map((d, i) => `<button type="button" data-day="${i}" aria-pressed="${p.days.includes(i)}">${d}</button>`).join('')}</div></div>${live ? `<div><span>Remind me at</span><div class="seg"><input type="time" id="dh-time" value="18:00" aria-label="Study time"><button type="button" class="btn line" data-ics>${I.cal}Add to my calendar</button></div></div>` : ''}</div>`;
   }
@@ -519,7 +507,8 @@
   function drawTop() {
     const u = (S.me && S.me.user) || {}, first = String(u.display_name || (u.email || '').split('@')[0]).trim().split(/\s+/)[0].slice(0, 18), h = new Date().getHours(), pass = S.me && S.me.pass;
     $('dh-h1').innerHTML = `${Object.keys(done).length || (S.stats && S.stats.solved) ? (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening') : 'Welcome'}${first ? `, <em>${esc(first)}</em>` : ''}`;
-    $('dh-sub').innerHTML = !R ? 'Let’s find where to start' : `Route: <b>${esc(R.T.name)}</b>${F && F.stage >= 0 ? `, stage ${F.stage + 1}: <b>${esc(R.stages[F.stage].title)}</b>` : ''}${pass && pass.active && !S.me.pro ? `. Data Analyst is open free until <b>${short(new Date(pass.ends_at * 1000))}</b>` : ''}`;
+    $('dh-sub').innerHTML = !R ? 'Let’s find where to start' : `<button type="button" class="tsw" data-tracks aria-expanded="false" aria-haspopup="true" aria-label="Track: ${esc(R.T.name)}. Switch track">${esc(R.T.name)}${I.down}</button>${pass && pass.active && !S.me.pro && R.key === pass.track ? `<span>Free until ${short(new Date(pass.ends_at * 1000))}</span>` : F && F.stage >= 0 ? `<span>Stage ${F.stage + 1} of ${R.stages.length}</span>` : ''}`;
+    $('dh-tracks').innerHTML = R ? trackMenu() : '';
   }
   function drawBar() {
     const b = $('dh-bar'), ok = R && F && !F.locked && !picking; b.hidden = !ok || view !== 'home';
@@ -532,7 +521,7 @@
   function draw() {
     const k = trackKey(); R = k ? buildRoute(k) : null; F = R ? focus(R) : null;
     drawTop(); drawHome(); drawPlan(); drawPractice(); drawRecord(); drawBell(); drawBar(); grow(); heatEnd();
-    if (R && !picking) { fillSlide(); const r = $('dh-recall'); if (r) askRecall(r); }
+    if (R && !picking) fillSlide();
     drawn = true;
   }
   const heatEnd = () => document.querySelectorAll('.heat').forEach((h) => { h.scrollLeft = h.scrollWidth; });
@@ -546,8 +535,11 @@
   }
   const go = (v, f) => { show(v, f); history.replaceState(null, '', v === 'home' ? location.pathname + location.search : '#' + v); };
   function pop(id, btn) { const p = $(id); if (!p) return; const open = p.hidden; closePops(); if (open) { p.hidden = false; btn.setAttribute('aria-expanded', 'true'); } }
-  function closePops() { ['dh-week', 'dh-notes'].forEach((id) => { const p = $(id); if (p) p.hidden = true; }); document.querySelectorAll('[data-week],[data-bell]').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
-  function repick() { picking = true; $('dh-sheet').close(); drawHome(); go('home'); window.scrollTo(0, 0); }
+  function closePops() { ['dh-week', 'dh-notes', 'dh-tracks'].forEach((id) => { const p = $(id); if (p) p.hidden = true; }); document.querySelectorAll('[data-week],[data-bell],[data-tracks]').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
+  function repick() { picking = true; closePops(); $('dh-sheet').close(); drawHome(); go('home'); window.scrollTo(0, 0); }
+  /* A plan's dates belong to one track. Switching keeps the pace and the days
+     and starts the clock again, or the new track would open weeks behind. */
+  const restart = () => (st.plan ? { plan: { ...st.plan, start: iso(TODAY) } } : {});
   const setPlan = (p) => { quiet(save({ plan: p })); draw(); };
 
   /* ---------- the reader does something ---------- */
@@ -557,6 +549,11 @@
     if (sg) sig('dash_click', sg.dataset.sig);
     if (on('[data-upgrade]')) { try { gtag('event', 'dashboard_upgrade_click', { placement: on('[data-upgrade]').dataset.upgrade }); } catch (err) { /* blocked */ } return; }
     if ((x = on('[role=tab]'))) return go(x.id.slice(4));
+    if ((x = on('[data-tracks]'))) {
+      const b = x.getBoundingClientRect(), box = $('dh').getBoundingClientRect(), p = $('dh-tracks');
+      p.style.top = `${b.bottom - box.top + 8}px`; p.style.left = `${b.left - box.left}px`; return pop('dh-tracks', x);
+    }
+    if (on('[data-goplan]')) { e.preventDefault(); go('plan'); return window.scrollTo(0, 0); }
     if ((x = on('[data-week]'))) return pop('dh-week', x);
     if ((x = on('[data-bell]'))) { pop('dh-notes', x); if (!$('dh-notes').hidden) { const b = x.querySelector('span'); if (b) { b.remove(); quiet(save({ notes_seen: Math.floor(Date.now() / 1000) })); } } return; }
     if ((x = on('.bellpop a[href^="#"]'))) { e.preventDefault(); closePops(); return go(x.getAttribute('href').slice(1)); }
@@ -576,7 +573,7 @@
     if ((x = on('[data-course]'))) { sig('dash_click', 'course:' + x.dataset.course); return openCourse(x.dataset.course); }
     if ((x = on('[data-know]'))) { quiet(save({ known: [...(st.known || []), x.dataset.know] })); $('dh-sheet').close(); return draw(); }
     if ((x = on('[data-unknow]'))) { quiet(save({ known: st.known.filter((y) => y !== x.dataset.unknow) })); $('dh-sheet').close(); return draw(); }
-    if ((x = on('[data-track]'))) { picking = false; quiet(save({ track: x.dataset.track })); draw(); return window.scrollTo(0, 0); }
+    if ((x = on('[data-track]'))) { picking = false; closePops(); quiet(save({ track: x.dataset.track, ...restart() })); draw(); return window.scrollTo(0, 0); }
     if ((x = on('.opt'))) return answer(x);
     if ((x = on('[data-recall]'))) return askRecall(x.closest('.recall'));
     if ((x = on('[data-review]'))) { sheet(`<button type="button" class="x" data-close aria-label="Close">${I.x}</button><section class="recall"><div><h2>One from memory</h2><p class="sub">Finding your question...</p></div></section>`); return askRecall($('dh-sheet').querySelector('.recall'), bySlug(x.dataset.review)); }
@@ -597,7 +594,7 @@
     if (f.matches('[data-ownform]')) return setPlan({ ...st.plan, own: [...st.plan.own, { id: Date.now().toString(36), text: f.elements.text.value.trim(), due: f.elements.due.value, done: false }] });
     if (f.matches('[data-extraform]')) { quiet(save({ extra: [...new Set([...(st.extra || []), f.elements.id.value])].slice(0, 12) })); return draw(); }
     const b = f.querySelector('[type=submit]'), err = f.querySelector('.err'); b.disabled = true;
-    save({ track: f.elements.track.value, level: f.elements.level.value }).then(() => { picking = false; sig('dash_click', 'track:' + st.track); draw(); window.scrollTo(0, 0); }).catch(() => { b.disabled = false; err.hidden = false; err.textContent = 'That did not save. Check your connection and try again.'; });
+    save({ track: f.elements.track.value, level: f.elements.level.value, ...(f.elements.track.value === st.track ? {} : restart()) }).then(() => { picking = false; sig('dash_click', 'track:' + st.track); draw(); window.scrollTo(0, 0); }).catch(() => { b.disabled = false; err.hidden = false; err.textContent = 'That did not save. Check your connection and try again.'; });
   });
   window.addEventListener('hashchange', () => show(location.hash.slice(1)));
 

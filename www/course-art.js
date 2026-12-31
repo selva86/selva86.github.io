@@ -19,8 +19,15 @@
    and hairline gridlines behind anything with an axis. */
 (function () {
   'use strict';
-  var GROUND = '#edf5f0', WHITE = '#ffffff', DEEP = '#0f5239', A = '#1f7a55', MID = '#7fb99d', C = '#cbe3d6', HAIR = '#bdd6c9', B = '#dd9c2a', PALE = '#f5e2b6';
-  var D = MID, BG = WHITE, SM = 0, EDGE = GROUND;
+  /* Two inks. A cover has room for quiet tones; a thumbnail is a few dozen
+     pixels, so its ground is a step deeper than the page behind it, its lines
+     are near the darkest green, and its context marks are still clearly there. */
+  var INK = {
+    cover: { GROUND: '#e6f2eb', DEEP: '#0a4630', A: '#146b48', MID: '#5ba380', C: '#b7dac7', HAIR: '#a6cbb8', B: '#dc9115', PALE: '#f7dd9f', soft: [183, 218, 199], mid: [58, 148, 104] },
+    thumb: { GROUND: '#d9eee2', DEEP: '#074230', A: '#0c6142', MID: '#45a077', C: '#9ed4b8', HAIR: '#86c4a4', B: '#e8920c', PALE: '#ffd68a', soft: [140, 204, 171], mid: [34, 138, 93] }
+  };
+  var WHITE = '#ffffff', BG = WHITE, SM = 0, GROUND, DEEP, A, MID, C, HAIR, B, PALE, D, EDGE, SOFT, CLEAR;
+  function ink(k) { var t = INK[k]; GROUND = t.GROUND; DEEP = t.DEEP; A = t.A; MID = D = t.MID; C = t.C; HAIR = t.HAIR; B = t.B; PALE = t.PALE; SOFT = t.soft; CLEAR = t.mid; }
   function rng(seed) {
     var h = 2166136261;
     for (var i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
@@ -31,11 +38,11 @@
   }
   function n(v) { return Math.round(v * 10) / 10; }
   function seq(k, f) { var o = []; for (var i = 0; i < k; i++) o.push(f(i, k > 1 ? i / (k - 1) : 0)); return o; }
-  function wide(w) { return SM ? w * 1.5 : w; }
+  function wide(w) { return SM ? w * 1.75 : w * 1.08; }
   /* a green between soft and deep, t from 0 to 1, by way of a clear mid green
      (a straight mix of the two ends goes grey in the middle) */
   function tone(t) {
-    var S = [[203, 227, 214], [84, 166, 126], [31, 122, 85], [15, 82, 57]], x = Math.max(0, Math.min(.999, t)) * 3, k = Math.floor(x);
+    var S = [SOFT, CLEAR, [18, 104, 70], [8, 66, 45]], x = Math.max(0, Math.min(.999, t)) * 3, k = Math.floor(x);
     return 'rgb(' + S[k].map(function (v, q) { return Math.round(v + (S[k + 1][q] - v) * (x - k)); }).join(',') + ')';
   }
 
@@ -54,7 +61,7 @@
     return '<rect x="' + n(x) + '" y="' + n(y) + '" width="' + n(Math.max(0, w)) + '" height="' + n(Math.max(0, h)) + '" rx="' + (r == null ? 2 : r) + '" fill="' + (stroke && (!col || col === C) ? WHITE : col || C) + '"' + (stroke ? ' stroke="' + stroke + '" stroke-width="' + n(wide(1.9)) + '"' : '') + '/>';
   }
   function dot(x, y, r, col, ring) {
-    return '<circle cx="' + n(x) + '" cy="' + n(y) + '" r="' + n((r || 3) * (SM ? 1.2 : 1)) + '" fill="' + (col || A) + '" stroke="' + (ring || (SM ? 'none' : EDGE)) + '" stroke-width="' + (ring ? n(wide(2.2)) : 1.1) + '"/>';
+    return '<circle cx="' + n(x) + '" cy="' + n(y) + '" r="' + n((r || 3) * (SM ? 1.38 : 1.06)) + '" fill="' + (col || A) + '" stroke="' + (ring || EDGE) + '" stroke-width="' + (ring ? n(wide(2.2)) : 1.1) + '"/>';
   }
   function curve(f, x0, x1, k) { return seq(k || 70, function (i, t) { var x = x0 + t * (x1 - x0); return [x, f(t, x)]; }); }
   function bell(mu, sd, h, base) { return curve(function (t, x) { return base - h * Math.exp(-Math.pow((x - mu) / sd, 2) / 2); }, mu - 3.2 * sd, mu + 3.2 * sd, 80); }
@@ -191,14 +198,14 @@
   window.RSArt = {
     has: function (id) { return !!MAP[id]; },
     svg: function (id, o) {
-      SM = o && o.sm ? 1 : 0; EDGE = o && o.lg ? WHITE : GROUND;
+      SM = o && o.sm ? 1 : 0; ink(SM ? 'thumb' : 'cover'); EDGE = o && o.lg ? WHITE : GROUND;
       var paper = '';
       if (o && o.lg) {
         for (var i = -30; i <= 46; i++) paper += 'M' + i * 10 + ' -250V350';
         for (i = -25; i <= 35; i++) paper += 'M-300 ' + i * 10 + 'H460';
         paper = '<path d="' + paper + '" stroke="' + HAIR + '" stroke-width=".5" opacity=".6"/><rect x="0" y="-10" width="160" height="120" rx="6" fill="' + WHITE + '" stroke="' + HAIR + '" stroke-width=".6"/>';
       }
-      return '<svg class="art" viewBox="0 0 160 100" aria-hidden="true" focusable="false"><rect x="-300" y="-250" width="760" height="600" fill="' + GROUND + '"/>' + paper + '<g' + (SM ? ' transform="translate(80 50) scale(1.1) translate(-80 -50)"' : '') + '>' + (M[MAP[id]] || M.scatter)(rng(id)) + '</g></svg>';
+      return '<svg class="art" viewBox="0 0 160 100" aria-hidden="true" focusable="false"><rect x="-300" y="-250" width="760" height="600" fill="' + GROUND + '"/>' + paper + '<g' + (SM ? ' transform="translate(80 50) scale(1.02) translate(-80 -50)"' : '') + '>' + (M[MAP[id]] || M.scatter)(rng(id)) + '</g></svg>';
     }
   };
 })();
