@@ -86,7 +86,7 @@ exercises and the track certificate. Plans, read off `pricing.html` itself on
 | Single Track | $65 a year or $14 a month | One track in full |
 | All-Access Pro | $128 a year or $27 a month | Every track, tool and certificate |
 | Lifetime | $278 once | All-Access forever |
-| Teams | $115 a seat a year, minimum 5 | All-Access for a group, one invoice |
+| Teams | $115 a seat a year, minimum 3 | All-Access for a group, one invoice |
 
 Three of those five rows were wrong until 2026-12-23: Single Track monthly
 read $9, All-Access read $129 a year and $14 a month, and Lifetime read $449

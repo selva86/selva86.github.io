@@ -45,7 +45,7 @@ export interface OrgInvite {
 }
 
 export const INVITE_TTL_SEC = 14 * 24 * 60 * 60; // invites expire after 14 days
-export const MIN_TEAM_SEATS = 5;
+export const MIN_TEAM_SEATS = 3;
 
 // ---------- reads ----------
 

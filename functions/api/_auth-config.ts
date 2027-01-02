@@ -42,7 +42,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         environment: paddleEnv,
         teamsPriceId: context.env.PADDLE_TEAMS_PRICE_ID || null,
         teamsSeatPriceUsd: 115,
-        teamsMinSeats: 5,
+        teamsMinSeats: 3,
         // Individual-plan price ids (null until provisioned; each CTA activates
         // independently so a partial rollout degrades to the waitlist, never 500s).
         prices: {

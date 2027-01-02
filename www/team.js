@@ -179,7 +179,7 @@
         '<input type="number" min="' + (s.total + 1) + '" max="100" value="' + (s.total + 1) + '" data-seat-input="' + oid + '" style="max-width:90px" aria-label="New seat total">' +
         '<button class="ghost" data-act="addseats" data-team="' + oid + '">Add seats</button>' +
         "</div>" +
-        '<p class="tm-note">Seat additions bill the prorated difference now at $115/seat/yr. Reductions apply at renewal via Manage billing.</p>'
+        '<p class="tm-note">Seat additions bill the prorated difference now. Reductions apply at renewal via Manage billing.</p>'
       : "";
 
     return '<div class="card" data-teamcard="' + oid + '">' +

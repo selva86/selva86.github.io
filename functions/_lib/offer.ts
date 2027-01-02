@@ -174,7 +174,7 @@ export async function readBarOfferConfig(env: { KV: KVNamespace }): Promise<BarO
 /* Every individual price, which is what "all plans" means here.
 
    TEAMS IS DELIBERATELY ABSENT, and leaving it out is load-bearing in two
-   directions. It is a $115-a-seat invoice with a five-seat minimum, which is
+   directions. It is a $115-a-seat invoice with a three-seat minimum, which is
    not something to discount to anonymous traffic; and because it is absent,
    pricing.html must refuse to carry a BAR code into the Teams checkout, since
    Paddle rejects a whole checkout when the code cannot apply to any line in
