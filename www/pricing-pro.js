@@ -6,7 +6,7 @@
    tier/lifetime/final blocks already on the page. */
 (function () {
   'use strict';
-  var TRACK = { ds: 'Data Scientist', ts: 'Forecaster', researcher: 'Applied Statistician', developer: 'R Developer' };
+  var TRACK = { ds: 'Data Scientist', ts: 'Forecaster', researcher: 'Applied Statistician', 'product-ds': 'Product Data Scientist', developer: 'R Developer' };
   /* A member's billing cycle, in the two word-forms this page's copy needs.
      Quarterly members exist, because the plan is sold from the roadmap Pro
      panel, and a two-way month-or-year test would tell every one of them that
