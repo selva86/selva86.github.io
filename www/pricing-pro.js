@@ -254,27 +254,17 @@
       } else {
         var onSub = kind === 'single' || kind === 'allaccess';
         if (p) p.textContent = onSub
-          ? 'Every All-Access feature, every future track and course, for as long as the site is online. Switching from ' + cycleAdj(plan.term) + '? The months you have not used yet are taken off the Lifetime price before you pay. Your ' + cycleAdj(plan.term) + ' plan ends the same day.'
+          ? 'Every All-Access feature, every future track and course, for as long as the site is online. Switching from ' + cycleAdj(plan.term) + '? Your ' + cycleAdj(plan.term) + ' plan ends the same day, so you are not billed for it again.'
           : 'Every All-Access feature, every future track and course, for as long as the site is online. A personal Lifetime plan stays with you even if your team seat ends.';
         if (lifeCta) {
           lifeCta.innerHTML = 'Go Lifetime &rarr;';
           if (onSub) {
             var ln2 = document.createElement('span'); ln2.className = 'lnote';
-            ln2.textContent = 'Your unused ' + cycleAdj(plan.term) + ' months less from this price at checkout.';
+            /* Full price at checkout, owner decision 2027-01-02. Credit for
+               unused months is given by hand, as a code in the member's own
+               currency, so the offer is stated here and not in the price. */
+            ln2.innerHTML = 'Have unused months? Email <a href="mailto:support@r-statistics.co?subject=Lifetime%20credit">support@r-statistics.co</a> before you pay and we send you a code for them.';
             lifeCta.insertAdjacentElement('afterend', ln2);
-            lifeCta.addEventListener('click', function (e) {
-              e.preventDefault(); e.stopImmediatePropagation();
-              if (lifeCta.getAttribute('aria-busy') === 'true') return;
-              lifeCta.setAttribute('aria-busy', 'true'); lifeCta.textContent = 'Working out your credit';
-              api('/api/billing/lifetime-credit', token, {}).then(function (r) {
-                lifeCta.removeAttribute('aria-busy'); lifeCta.innerHTML = 'Go Lifetime &rarr;';
-                var codeStr = r && r.code;
-                if (codeStr) ln2.textContent = money(r.credit, r.currency) + ' off for your unused time. Applied at checkout.';
-                else ln2.textContent = 'No unused time left to credit. Full price applies.';
-                if (window.rsOpenCheckout) window.rsOpenCheckout('lifetime', codeStr || null);
-                else location.href = '/pricing.html#plans';
-              }).catch(function () { lifeCta.removeAttribute('aria-busy'); lifeCta.innerHTML = 'Go Lifetime &rarr;'; ln2.textContent = 'Could not work out the credit. Email support@r-statistics.co and we apply it by hand.'; });
-            }, true);
           }
         }
       }
