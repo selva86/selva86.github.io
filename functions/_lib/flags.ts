@@ -73,4 +73,6 @@ export const FLAGS = {
   // flip:at = <unix seconds>; only accounts created before it are mailed.
   WALL_EMAIL: "wall-email",
   FLIP_BROADCAST: "flip-broadcast",
+  // Lifetime price rise emails; also needs KV lifeprice:at (see lifeprice.ts).
+  LIFETIME_PRICE: "lifetime-price",
 } as const;

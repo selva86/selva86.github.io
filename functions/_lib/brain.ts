@@ -34,6 +34,7 @@ import { renderDailyEmail, getDailyCopy, dailyUrl, taperPick, titleFromSlug } fr
 import { DAILY_WINDOW_SEC, DAILY_COUPON_HOURS, mintDailyCoupon, checksNeeded } from "./dailyflagship";
 import { createPaddleDiscount } from "./cartrecovery";
 import { SITE_KEY } from "./site-key";
+import { lifepriceSends } from "./lifeprice";
 
 export interface BrainEnv {
   DB: D1Database;
@@ -622,6 +623,18 @@ export async function runBrain(
           data: { first_name: u.display_name }, why: "flip announcement (one-time)" });
       }
     }
+  }
+
+  // ---- the Lifetime price rise (offers, FAST, dated; lifeprice.ts). Top priority
+  // because it is the only email here with a real deadline. ---------------------
+  // Caught here so a fault in a one-off campaign can never stop the daily lessons.
+  const lifeprice = await lifepriceSends(env, now).catch((e) => {
+    console.error("lifeprice failed", e);
+    return [];
+  });
+  for (const s of lifeprice) {
+    candidates.push({ u: s.u as UserRow, key: s.key, template: s.key, category: "offers", priority: 0,
+      data: s.data, why: "Lifetime price rise" });
   }
 
   // ---- cap-hit (progress, DAILY; only meaningful while the meter is live).

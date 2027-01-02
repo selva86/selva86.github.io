@@ -36,7 +36,7 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
      daily-funnel would have joined them the moment the funnel cards landed. */
   const flagNames = ["email-engine", "email-live", "welcome-email", "lifecycle-engine",
     "cap-email", "da-pass", "exercise-meter", "cart-recovery",
-    "price-alerts", "quiet-probe", "wall-email", "flip-broadcast",
+    "price-alerts", "quiet-probe", "wall-email", "flip-broadcast", "lifetime-price",
     "nurture-sequence", "daily-funnel", "alert-reoffer"];
   const flags: Record<string, boolean> = {};
   for (const f of flagNames) flags[f] = (await KV.get(`flag:${f}`)) === "on";

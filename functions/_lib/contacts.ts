@@ -560,6 +560,7 @@ export function autoLabel(key: string): string | null {
   if (key.startsWith("invite-series")) return "Daily-series invite";
   if (key === "cap") return "Monthly practice cap note";
   if (key === "flip") return "Announcement";
+  if (key.startsWith("lifeprice-")) return "Lifetime price notice";
   return key;
 }
 

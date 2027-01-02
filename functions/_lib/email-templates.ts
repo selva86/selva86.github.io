@@ -62,6 +62,8 @@ export interface TemplateData {
   course_title?: string;       // 1b
   next_lesson_url?: string;    // falls back to the DA roadmap
   reset_date?: string;         // cap-hit
+  change_date?: string;        // lifeprice-*: the day Lifetime goes up
+  last_day?: string;           // lifeprice-*: the day before it
   join_url?: string;           // invite-series one-click opt-in (signed)
   unsubscribe_url?: string;    // one-click, HMAC-signed
   // Daily lesson series (nurture.ts): which day of the user's own walk this
@@ -447,6 +449,47 @@ Object.assign(LIFECYCLE, {
     fills: (d: TemplateData) => ({
       first_name: firstName(d),
       confirm_url: d.confirm_url || "",
+    }),
+  },
+  // The Lifetime price rise (lifeprice.ts). The dates come from KV lifeprice:at, never from copy.
+  "lifeprice-free": {
+    key: "lifeprice-free", category: "offers", reason: "you said yes to offers from r-statistics.co",
+    linkTokens: ["price_url"], required: ["change_date", "price_url", "last_day"],
+    fills: (d: TemplateData) => ({
+      first_name: firstName(d),
+      change_date: d.change_date || "",
+      last_day: d.last_day || "",
+      price_url: utm("/pricing.html", "lifeprice-free") + "#lifetime",
+    }),
+  },
+  "lifeprice-member": {
+    key: "lifeprice-member", category: "offers", reason: "you have an annual plan and said yes to offers",
+    linkTokens: ["price_url"], required: ["change_date", "price_url", "last_day"],
+    fills: (d: TemplateData) => ({
+      first_name: firstName(d),
+      change_date: d.change_date || "",
+      last_day: d.last_day || "",
+      price_url: utm("/pricing.html", "lifeprice-member") + "#lifetime",
+    }),
+  },
+  "lifeprice-free-last": {
+    key: "lifeprice-free-last", category: "offers", reason: "you said yes to offers from r-statistics.co",
+    linkTokens: ["price_url"], required: ["change_date", "price_url"],
+    fills: (d: TemplateData) => ({
+      first_name: firstName(d),
+      change_date: d.change_date || "",
+      last_day: d.last_day || "",
+      price_url: utm("/pricing.html", "lifeprice-free-last") + "#lifetime",
+    }),
+  },
+  "lifeprice-member-last": {
+    key: "lifeprice-member-last", category: "offers", reason: "you have an annual plan and said yes to offers",
+    linkTokens: ["price_url"], required: ["change_date", "price_url"],
+    fills: (d: TemplateData) => ({
+      first_name: firstName(d),
+      change_date: d.change_date || "",
+      last_day: d.last_day || "",
+      price_url: utm("/pricing.html", "lifeprice-member-last") + "#lifetime",
     }),
   },
   "alert-offer": {
