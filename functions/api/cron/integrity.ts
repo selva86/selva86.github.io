@@ -46,12 +46,24 @@ interface PaddlePrice {
 
 type Finding = { check: string; severity: "critical" | "warn"; detail: string };
 
-async function getPrice(apiKey: string, id: string): Promise<PaddlePrice | { error: string }> {
+/* 401 and 403 mean Paddle refused US, and say nothing about the thing asked
+   for. Keeps Paddle's own error code, because the fix depends on it: forbidden
+   is a missing permission, anything else is the key itself. */
+async function refusal(r: Response): Promise<string | null> {
+  if (r.status !== 401 && r.status !== 403) return null;
+  const b = (await r.json().catch(() => null)) as { error?: { code?: string } } | null;
+  return `HTTP ${r.status}, ${b?.error?.code || "no error code"}`;
+}
+
+async function getPrice(apiKey: string, id: string): Promise<PaddlePrice | { error: string; refused?: string }> {
   try {
     const r = await fetch(`${paddleApiBase(apiKey)}/prices/${id}`, {
       headers: { Authorization: `Bearer ${apiKey}` },
     });
-    if (!r.ok) return { error: `HTTP ${r.status}` };
+    if (!r.ok) {
+      const refused = await refusal(r);
+      return refused ? { error: refused, refused } : { error: `HTTP ${r.status}` };
+    }
     const b = (await r.json()) as { data?: PaddlePrice };
     return b.data ?? { error: "no data" };
   } catch (e) {
@@ -95,6 +107,10 @@ export const onRequestPost: PagesFunction<Env & { CRON_SECRET?: string }, string
   ];
 
   const findings: Finding[] = [];
+  /* What Paddle refused to answer. On 2027-01-01 an expired key was reported as
+     nine missing prices, which sent the reader to the catalog when the catalog
+     was fine. Refusals are one problem with one fix, so they make one finding. */
+  const refusals: Array<{ what: string; why: string }> = [];
   const fetched: Record<string, PaddlePrice> = {};
   const checked: Array<{ name: string; id: string; status: string }> = [];
 
@@ -103,6 +119,7 @@ export const onRequestPost: PagesFunction<Env & { CRON_SECRET?: string }, string
     if (!id) continue;                        // unset is a decision, not drift
     const p = await getPrice(apiKey, id);
     if ("error" in p) {
+      if (p.refused) { refusals.push({ what: name, why: p.refused }); continue; }
       findings.push({ check: "price_missing", severity: "critical",
         detail: `${name} (${id}) could not be read from Paddle: ${p.error}` });
       continue;
@@ -152,7 +169,14 @@ export const onRequestPost: PagesFunction<Env & { CRON_SECRET?: string }, string
              back to the catalog metadata for exactly that case, so ask the
              same function the webhook asks rather than a copy of its rule. */
           const p = await getPrice(apiKey, pid);
-          const viaCatalog = "error" in p ? null : planFromCatalog(p.custom_data);
+          /* An unreadable price is not an orphaned one. */
+          if ("error" in p) {
+            if (p.refused) refusals.push({ what: `price ${pid}`, why: p.refused });
+            else findings.push({ check: "price_unreadable", severity: "warn",
+              detail: `Could not read ${pid}, billed by ${s.id}: ${p.error}` });
+            continue;
+          }
+          const viaCatalog = planFromCatalog(p.custom_data);
           if (viaCatalog) {
             legacy.push(`${s.id} bills retired price ${pid}, entitling ${viaCatalog} from catalog metadata`);
             continue;
@@ -163,12 +187,25 @@ export const onRequestPost: PagesFunction<Env & { CRON_SECRET?: string }, string
         }
       }
     } else {
-      findings.push({ check: "subscriptions_unreadable", severity: "warn",
+      const refused = await refusal(r);
+      if (refused) refusals.push({ what: "subscription list", why: refused });
+      else findings.push({ check: "subscriptions_unreadable", severity: "warn",
         detail: `Could not list subscriptions: HTTP ${r.status}` });
     }
   } catch (e) {
     findings.push({ check: "subscriptions_unreadable", severity: "warn",
       detail: `Could not list subscriptions: ${(e as Error).message}` });
+  }
+
+  if (refusals.length) {
+    const permissionOnly = refusals.every((x) => x.why.endsWith("forbidden"));
+    findings.unshift({ check: "paddle_key_rejected", severity: "critical",
+      detail: `${[...new Set(refusals.map((x) => x.why))].join("; ")}. Refused: ${refusals.map((x) => x.what).join(", ")}. ` +
+        (permissionOnly
+          ? "The key works but lacks a permission. Edit its permissions in Paddle > Settings > Authentication."
+          : "The key is probably expired or revoked. Create a new one in Paddle > Settings > Authentication, " +
+            "save it as PADDLE_API_KEY on Cloudflare Pages, then redeploy: a new secret does nothing until a new deployment.") +
+        " Until then plan upgrades, Manage billing, Lifetime credit and new discount codes may fail." });
   }
 
   // ---- report -------------------------------------------------------------
@@ -179,10 +216,12 @@ export const onRequestPost: PagesFunction<Env & { CRON_SECRET?: string }, string
        with one fix. The dedupe ref keeps a daily run from re-emailing an
        unfixed finding more than its hourly ceiling allows. */
     await alertOps(context.env, {
-      kind: "catalog_drift",
+      kind: refusals.length ? "paddle_key_rejected" : "catalog_drift",
       severity: critical.length ? "critical" : "warn",
       ref: `integrity:${findings.map((f) => f.check).sort().join(",")}`,
-      summary: critical.length
+      summary: refusals.length
+        ? "Paddle rejected the API key: billing is partly down"
+        : critical.length
         ? `Pricing integrity: ${critical.length} problem${critical.length === 1 ? "" : "s"} that will cost a sale`
         : `Pricing integrity: ${findings.length} thing${findings.length === 1 ? "" : "s"} to look at`,
       rows: findings.map((f) => [f.check, f.detail] as [string, string]),

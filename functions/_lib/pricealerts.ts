@@ -243,7 +243,8 @@ export async function sendAlertConfirmation(env: AlertEnv, row: AlertRow): Promi
   }, `asked from ${row.surface || "pricing"}, awaiting confirmation`);
 }
 
-async function purchased(env: AlertEnv, row: AlertRow, now: number): Promise<boolean> {
+// null = Paddle could not be asked. Callers hold the email and retry next sweep.
+async function purchased(env: AlertEnv, row: AlertRow, now: number): Promise<boolean | null> {
   if (row.pro_until === -1 || (row.pro_until ?? 0) > now) return true;
   if (row.user_id) {
     const u = await env.DB.prepare("SELECT pro_until FROM users WHERE id = ?1").bind(row.user_id).first<{ pro_until: number | null }>();
@@ -394,7 +395,9 @@ export async function sweepPriceAlerts(
       // 1) the offer
       if (!row.offer_sent_at) {
         if (due > now) continue;
-        if (await purchased(env, row, now)) { await markPurchased(env, row, now); continue; }
+        const bought = await purchased(env, row, now);
+        if (bought === null) continue;
+        if (bought) { await markPurchased(env, row, now); continue; }
         const cfg = await readOfferConfig(env);
         const code = genCode(String(cfg.percent));
         /* A re-offer is the same percentage and a much shorter window. 24
@@ -445,7 +448,9 @@ export async function sweepPriceAlerts(
             having opened something rather than on the clock alone. */
       if (!row.reminder_sent_at && (row.reoffer_count ?? 0) === 0
           && left <= 25 * 3600 && left > 24 * 3600 - 300) {
-        if (await purchased(env, row, now)) { await markPurchased(env, row, now); continue; }
+        const bought = await purchased(env, row, now);
+        if (bought === null) continue;
+        if (bought) { await markPurchased(env, row, now); continue; }
         if (await sendTemplate(env, row, "alert-reminder", "alert-reminder",
           { code: row.offer_code || "", offer_url: offerUrl, expires_line: fmtExpiry(exp) }, "24h before expiry")) {
           sends++;
@@ -457,7 +462,9 @@ export async function sweepPriceAlerts(
       // 3) the last 30 minutes: only the people who opened and still hold back
       if (!row.last30_sent_at && left > 0 && left <= 45 * 60) {
         if (!(await engaged(env, row))) continue;
-        if (await purchased(env, row, now)) { await markPurchased(env, row, now); continue; }
+        const bought = await purchased(env, row, now);
+        if (bought === null) continue;
+        if (bought) { await markPurchased(env, row, now); continue; }
         if (await sendTemplate(env, row, "alert-last30", "alert-last30",
           { code: row.offer_code || "", offer_url: offerUrl }, "30 minutes before expiry, engaged")) {
           sends++;
@@ -468,7 +475,9 @@ export async function sweepPriceAlerts(
 
       // 4) the close, after expiry
       if (left <= 0 && exp > 0) {
-        if (await purchased(env, row, now)) { await markPurchased(env, row, now); continue; }
+        const bought = await purchased(env, row, now);
+        if (bought === null) continue;
+        if (bought) { await markPurchased(env, row, now); continue; }
         const t = await alertSig(env, row.id);
         if (await sendTemplate(env, row, "alert-closed", "alert-closed",
           { renew_url: `${SITE}/api/email/intent?a=${row.id}&t=${t}&w=renew` }, "code expired, closing")) {

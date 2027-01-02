@@ -81,12 +81,18 @@ async function paddleGet(env: PaddleEnv, path: string): Promise<any | null> {
 // Has this email completed (or be mid-flight on) a Paddle transaction?
 // Authoritative check against Paddle itself, so buyers whose checkout email
 // differs from any site account are never nagged.
-export async function hasPurchased(env: PaddleEnv, email: string): Promise<boolean> {
+//
+// Three answers, not two. null means Paddle could not be asked, and a caller
+// must then send nothing and leave no marker, so the next sweep tries again.
+// Reading a failed lookup as "no" would nag people who have already paid.
+export async function hasPurchased(env: PaddleEnv, email: string): Promise<boolean | null> {
   const cust = await paddleGet(env, `/customers?email=${encodeURIComponent(email)}`);
-  const id = cust?.data?.[0]?.id;
+  if (!Array.isArray(cust?.data)) return null;
+  const id = cust.data[0]?.id;
   if (!id) return false;
   const tx = await paddleGet(env, `/transactions?customer_id=${encodeURIComponent(id)}&per_page=10`);
-  const rows: Array<{ status?: string }> = tx?.data ?? [];
+  if (!Array.isArray(tx?.data)) return null;
+  const rows: Array<{ status?: string }> = tx.data;
   return rows.some((t) => ["completed", "paid", "billed"].includes(t.status || ""));
 }
 
@@ -263,7 +269,9 @@ async function sweepCodeOffers(env: Env & PaddleEnv, now: number): Promise<void>
   for (const d of due.results ?? []) {
     const email = (d.email || "").trim().toLowerCase();
     if (!looksLikeEmail(email)) continue;
-    if (await hasPurchased(env, email)) {
+    const bought = await hasPurchased(env, email);
+    if (bought === null) continue;   // Paddle did not answer: hold, retry next sweep
+    if (bought) {
       await env.DB.prepare(
         "INSERT INTO intent_signals (at, user_id, anon_id, signal, path, meta) VALUES (?, ?, ?, 'recovery2_sent', 'skipped:purchased', ?)"
       ).bind(now, d.user_id, d.anon_id, email).run().catch(() => {});
@@ -320,7 +328,9 @@ async function sweepFinalReminders(env: Env & PaddleEnv, now: number): Promise<v
   for (const d of due.results ?? []) {
     const email = (d.email || "").trim().toLowerCase();
     if (!looksLikeEmail(email) || !d.code) continue;
-    if (await hasPurchased(env, email)) {
+    const bought = await hasPurchased(env, email);
+    if (bought === null) continue;   // Paddle did not answer: hold, retry next sweep
+    if (bought) {
       await env.DB.prepare(
         "INSERT INTO intent_signals (at, user_id, anon_id, signal, path, meta) VALUES (?, ?, ?, 'recovery3_sent', 'skipped:purchased', ?)"
       ).bind(now, d.user_id, d.anon_id, email).run().catch(() => {});
@@ -367,7 +377,9 @@ export async function sweepAbandonedCheckouts(env: Env & PaddleEnv): Promise<voi
       if (sent >= MAX_SENDS_PER_SWEEP) break;
       const email = (lead.email || "").trim().toLowerCase();
       if (!looksLikeEmail(email)) continue;
-      if (await hasPurchased(env, email)) {
+      const bought = await hasPurchased(env, email);
+      if (bought === null) continue;   // Paddle did not answer: hold, retry next sweep
+      if (bought) {
         // record so the dashboard shows the lead converted and we never re-check
         await env.DB.prepare(
           "INSERT INTO intent_signals (at, user_id, anon_id, signal, path, meta) VALUES (?, ?, ?, 'recovery_sent', 'skipped:purchased', ?)"

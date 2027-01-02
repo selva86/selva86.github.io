@@ -42,7 +42,7 @@ import {
   applyLifetimePurchase, linkPaddleCustomer,
 } from "../../_lib/billing";
 import { individualPlan, isPriceLock, teamsSeatQuantity, planLabel } from "../../_lib/paddle-plan";
-import { recordPayment, recordAdjustment, subHistory, money, ordinal, type PaymentKind } from "../../_lib/payments";
+import { recordPayment, recordAdjustment, adjustmentMovesMoney, adjustmentLabel, subHistory, money, ordinal, type PaymentKind } from "../../_lib/payments";
 
 interface PaddlePrice {
   id?: string;
@@ -458,6 +458,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           // was credited at checkout (api/billing/lifetime-credit), so the
           // subscription ends today. Paddle's subscription.canceled event then
           // updates the mirror row; pro_until is already -1 (lifetime).
+          const buyerEmail = user.email;
+          const lifetimeCancelAlert = (sub: string, why: string) => alertOps(context.env, {
+            kind: "double_billing_risk", severity: "critical", ref: `${data.id}:${sub}`,
+            summary: `Lifetime buyer may still be billed: ${buyerEmail}`,
+            rows: [
+              ["Customer", buyerEmail], ["Subscription", sub],
+              ["Lifetime payment", data.id || ""], ["Why", why],
+              ["Fix", "Cancel this customer's old subscription in Paddle, effective immediately."],
+            ],
+          });
           try {
             const subs = await context.env.DB
               .prepare("SELECT external_id FROM subscriptions WHERE provider = 'paddle' AND user_id = ? AND external_id LIKE 'sub_%' AND status IN ('active','trialing','past_due')")
@@ -465,8 +475,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
             for (const r of subs.results || []) {
               const done = await cancelSubscriptionNow(context.env, r.external_id);
               console.log(`[webhook.paddle] lifetime ${data.id}: cancel ${r.external_id} -> ${done}`);
+              if (!done) await lifetimeCancelAlert(r.external_id, "Paddle did not accept the cancellation");
             }
-          } catch (e) { console.error(`[webhook.paddle] lifetime cancel sweep failed: ${(e as Error).message}`); }
+          } catch (e) {
+            console.error(`[webhook.paddle] lifetime cancel sweep failed: ${(e as Error).message}`);
+            await lifetimeCancelAlert("(could not be looked up)", (e as Error).message);
+          }
           await context.env.KV.delete(`tracks:${user.id}`).catch(() => {});
           await context.env.KV.delete(`prolesson:${user.id}`).catch(() => {});
         }
@@ -505,13 +519,30 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
          a refunded customer keeping access to the end of the period they paid
          for is the owner's stated policy, and reversing it silently from a
          webhook is not a decision this code should make. */
-      const applied = await recordAdjustment(context.env.DB, {
-        txnId: data.transaction_id,
-        action: data.action || "refund",
-        total: intOrNull(data.totals?.total),
-        at: occurredAt,
-      });
-      processedNote = applied ? `adjustment_${data.action || "refund"}_recorded` : "adjustment_no_matching_payment";
+      if (!adjustmentMovesMoney(data.action, data.status)) {
+        processedNote = `adjustment_${data.action || "unknown"}_not_applied`;
+      } else {
+        const already = await context.env.DB
+          .prepare(
+            `SELECT 1 AS ok FROM webhook_events
+              WHERE provider = 'paddle' AND processed_at IS NOT NULL
+                AND json_extract(payload_json, '$.event_type') LIKE 'adjustment.%'
+                AND json_extract(payload_json, '$.data.id') = ?
+                AND json_extract(payload_json, '$.data.status') = 'approved' LIMIT 1`,
+          )
+          .bind(data.id || "").first();
+        if (already) {
+          processedNote = "adjustment_duplicate";
+        } else {
+          const applied = await recordAdjustment(context.env.DB, {
+            txnId: data.transaction_id,
+            action: data.action || "refund",
+            total: intOrNull(data.totals?.total),
+            at: occurredAt,
+          });
+          processedNote = applied ? `adjustment_${data.action}_recorded` : "adjustment_no_matching_payment";
+        }
+      }
     } else if ((eventType === "customer.created" || eventType === "customer.updated") && data.id && data.email) {
       // Customer entity: link paddle_customer_id to the account with that email.
       const user = await getUserByEmail(context.env.DB, data.email).catch(() => null);
@@ -551,7 +582,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     // Owner notification for revenue-relevant events. Fire-and-forget after
     // the response so webhook latency is unaffected; replays never re-notify.
-    const buyer = (data.custom_data?.email as string | undefined)
+    const eventEmail = (data.custom_data?.email as string | undefined)
       || (data.email as string | undefined) || "";
     const T = data.details?.totals;
     const moneyStr = money(intOrNull(T?.grand_total ?? T?.total), T?.currency_code || data.currency_code || null);
@@ -571,8 +602,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       && (intOrNull(T?.grand_total ?? T?.total) ?? 0) <= 0;
     // An adjustment knows its own amount and which way the money went.
     const adjMoney = money(intOrNull(data.totals?.total), data.currency_code || null);
-    const adjLabel = data.action === "chargeback" ? "Chargeback"
-      : data.action === "credit" ? "Credit issued" : "Refund issued";
+    const adjLabel = adjustmentLabel(data.action, data.status);
     const NOTIFY: Record<string, string> = {
       "transaction.completed": isRenewal ? "Renewal charged" : "Payment received",
       "transaction.payment_failed": "Payment FAILED",
@@ -582,12 +612,19 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       "adjustment.updated": adjLabel,
       "adjustment.created": adjLabel,
     };
-    const headline = zeroValueTxn ? undefined : NOTIFY[eventType];
+    const headline = zeroValueTxn || processedNote === "adjustment_duplicate" ? undefined : NOTIFY[eventType];
     if (headline) {
       /* Built inside waitUntil because the extra context costs a DB read or
          two, and the webhook response must not wait for an email. */
       context.waitUntil((async () => {
         const extra: Array<[string, string]> = [];
+        /* Transactions and adjustments carry a customer id, not an email, so
+           without this the owner was told a payment failed but not whose. */
+        const buyer = eventEmail || (data.customer_id
+          ? (await context.env.DB
+              .prepare("SELECT email FROM users WHERE paddle_customer_id = ? AND deleted_at IS NULL LIMIT 1")
+              .bind(data.customer_id).first<{ email: string }>().catch(() => null))?.email || ""
+          : "");
         const ledgerSub = data.subscription_id || (eventType.startsWith("subscription.") ? subId : "");
         try {
           if (ledgerSub) {

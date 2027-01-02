@@ -140,6 +140,30 @@ export async function recordAdjustment(
   return (r?.meta?.changes ?? 0) > 0;
 }
 
+/* What an adjustment event should do to the ledger. Paddle sends .created and
+   then .updated for one refund, so applying every event counts it twice, and a
+   refund still pending approval has not moved any money. Warnings and reversals
+   are announced but never applied: a warning takes no money, and a reversal has
+   to be undone against the original, which Reconcile does from Paddle's list. */
+export function adjustmentMovesMoney(action?: string, status?: string): boolean {
+  return status === "approved" && ["refund", "chargeback", "credit"].includes(action || "");
+}
+
+const ADJUSTMENT_LABEL: Record<string, string> = {
+  refund: "Refund",
+  credit: "Credit",
+  credit_reverse: "Credit reversed",
+  chargeback: "CHARGEBACK",
+  chargeback_warning: "CHARGEBACK WARNING",
+  chargeback_reverse: "Chargeback reversed",
+  chargeback_warning_reverse: "Chargeback warning lifted",
+};
+
+export function adjustmentLabel(action?: string, status?: string): string {
+  const label = ADJUSTMENT_LABEL[action || ""] || `Adjustment (${action || "unknown"})`;
+  return status ? `${label}, ${status.replace(/_/g, " ")}` : label;
+}
+
 export interface SubHistory {
   charges: number;       // how many paid charges on this subscription
   firstAt: number | null;
