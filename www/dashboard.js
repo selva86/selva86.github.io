@@ -159,14 +159,14 @@
   /* ---------- home ---------- */
   function statusBox() {
     const q = (S.quests && S.quests.items) || [], qd = q.filter((x) => x.progress >= x.target).length, n = weekLessons();
-    const mail = ((S.shelf && S.shelf.open) || []).find((o) => o.slug && !o.finished);
-    return `<section class="card status" aria-label="Today and this week">
+    const mail = ((S.shelf && S.shelf.open) || []).find((o) => o.slug && !o.finished), sell = !(F && F.locked) && R.lessons.some((l) => !isDone(l) && locked(l));
+    /* One line at the foot, so the card keeps its height: the email lesson is in the bell as well. */
+    return `<section class="card status" aria-label="Today and this week"><div class="dayrow">
       ${RSDaily.dial()}
-      <div class="cellw"><button type="button" class="cells" data-week aria-expanded="false" aria-label="This week: ${plural(streak(), 'day')} streak, ${n} of ${goal()} lessons, ${qd} of ${q.length} quests">
-        <span>Streak<b class="${risk() ? 'risk' : ''}"><span class="fire">${I.fire}</span> ${streak()}</b></span><span>Lessons<b>${n} / ${goal()}</b></span><span>Quests<b>${qd} / ${q.length || 3}</b></span></button>${weekPop(q)}</div>
+      <button type="button" class="cells" data-week aria-expanded="false" aria-label="This week: ${plural(streak(), 'day')} streak, ${n} of ${goal()} lessons, ${qd} of ${q.length} quests">
+        <span>Streak<b class="${risk() ? 'risk' : ''}"><span class="fire">${I.fire}</span>${streak()}</b></span><span>Lessons<b>${n} / ${goal()}</b></span><span>Quests<b>${qd} / ${q.length || 3}</b></span></button>${weekPop(q)}</div>
       <ol id="dh-wk" aria-label="This week, day by day"></ol>
-      ${mail ? `<a class="mail" href="${href(mail.slug)}" data-sig="email-lesson">${I.mail}<span>${esc(mail.subject)}</span><small>${hours(mail.closes_at)} h left</small></a>` : ''}
-      ${F && F.locked || !R.lessons.some((l) => !isDone(l) && locked(l)) ? '' : upgrade('Unlock the full track', 'status', 'gold')}
+      ${sell ? upgrade('Unlock the full track', 'status', 'gold') : mail ? `<a class="mail" href="${href(mail.slug)}" data-sig="email-lesson">${I.mail}<span>${esc(mail.subject)}</span><small>${hours(mail.closes_at)} h left</small></a>` : ''}
     </section>`;
   }
   const hours = (at) => Math.max(1, Math.round((at * 1000 - Date.now()) / 36e5));
@@ -189,7 +189,7 @@
     const act = F.locked
       ? `<span><b>Part of Pro</b><small>${F.free ? `<a class="lnk" href="${href(F.free.slug)}" data-sig="free-lesson">Try a free lesson</a>` : `Opens ${plural(R.lessons.filter((x) => !isDone(x) && locked(x)).length, 'lesson')}`}</small></span><a class="go6" href="/pricing.html" data-upgrade="next" data-sig="upgrade:next"><i>${I.lock}</i>Unlock this lesson</a>`
       : `<span><b>${at ? `Step ${k + 1} of ${n}` : plural(n, 'step')}</b><small>${mins} min${at ? ' left' : ''}</small></span>${go6(url, at ? 'Continue' : 'Start lesson', 'continue')}`;
-    return `<section class="card player" aria-label="Your next lesson"><div class="rail"><a class="crs" href="/${c.landing}"><b>${esc(c.title)}</b><small>${cDone(c)} of ${plural(c.lessons.length, 'lesson')} done</small></a>${bar(cDone(c), c.lessons.length, 'Lessons done in this course')}<ol class="tl" aria-label="Lessons in this course">${c.lessons.slice(from, from + N).map((x) => lessonRow(x, l)).join('')}</ol></div>
+    return `<section class="card player" aria-label="Your next lesson"><div class="rail"><a class="crs" href="/${c.landing}"><b>${esc(c.title)}</b></a><div class="rp">${bar(cDone(c), c.lessons.length, 'Lessons done in this course')}<small>${cDone(c)} of ${c.lessons.length}</small></div><ol class="tl" aria-label="Lessons in this course">${c.lessons.slice(from, from + N).map((x) => lessonRow(x, l)).join('')}</ol></div>
       <div class="pane"><span class="segs" aria-hidden="true">${l.steps.split('').map((s, x) => `<i class="${x < k ? 'd' : x === k ? 'n' : ''}"></i>`).join('')}</span>
         <a class="slide" id="dh-slide" href="${url}" data-sig="slide" aria-label="Open ${esc(l.title)}">${slide(null)}</a>
         <div class="pbar" id="dh-act">${act}</div></div></section>`;
@@ -225,19 +225,19 @@
   /* When they will finish: the one thing Home does not say anywhere else. */
   function strips() {
     if (!F) return '';
-    const g = schedule(planOf()), e = g.end;
-    const say = !st.plan ? ['Set a finish date', `You could be done by then at ${goal()} lessons a week`] : [g.gap < 0 ? `${plural(-g.gap, 'lesson')} behind` : g.gap > 0 ? `${plural(g.gap, 'lesson')} ahead` : 'On track', `Your finish date for ${R.T.name}`];
-    return `<a class="card strip" href="#plan" data-goplan data-sig="plan-strip"><span class="due d"><small>${e.toLocaleDateString('en-US', { month: 'short' })}</small>${e.getDate()}</span><span><b class="${st.plan && g.gap < 0 ? 'late' : ''}">${say[0]}</b><small>${esc(say[1])}</small></span><i>${I.cal}</i></a>`;
+    const g = schedule(planOf()), e = g.end, n = R.lessons.length, late = st.plan && g.gap < 0;
+    const say = !st.plan ? ['Set a finish date', `At ${goal()} lessons a week`] : [late ? `${plural(-g.gap, 'lesson')} behind` : g.gap > 0 ? `${plural(g.gap, 'lesson')} ahead` : 'On track', 'Your finish date'];
+    return `<a class="card strip" href="#plan" data-goplan data-sig="plan-strip"><span class="due d"><small>${e.toLocaleDateString('en-US', { month: 'short' })}</small>${e.getDate()}</span><span class="w"><b class="${late ? 'late' : ''}">${say[0]}</b><small>${esc(say[1])}</small></span><span class="road" aria-hidden="true"><span class="bar"><i data-w="${pct(R.done, n)}"></i></span><small>${R.done} of ${n} lessons</small></span><span class="btn line">${I.cal}${st.plan ? 'My plan' : 'Plan it'}</span></a>`;
   }
   /* The daily habit beside the lessons: play, revise, write R. */
   function doors() {
     const d = due(), tasks = ((S.daily && S.daily.tasks) || []).filter((t) => !t.done), h = hub(), o = [];
-    const door = (tag, attrs, pic, name, line, xp, cls) => `<${tag} class="card door ${cls || ''}" ${attrs}><span class="p">${pic}</span><span class="b"><b>${name}</b><small>${line}</small><em class="xpn">${xp}</em></span></${tag}>`;
-    if (h) o.push(door('a', `href="${h}#play" data-sig="play"`, ['draw', 'match', 'speed'].map(K.pic).join(''), 'Play eight rounds', 'Draw a forecast, find the shift, beat the clock', 'About 100 XP', 'big'));
-    if (d.length) o.push(door('button', `type="button" data-review="${d[0].slug}" data-sig="review"`, K.pic('memory'), 'Still remember these?', `${plural(d.length, 'question')} from your lessons`, '+5 XP each'));
-    else if (h) o.push(door('a', `href="${h}#talk" data-sig="talk"`, K.pic('talk'), 'Interview room', 'Pick the strongest answer', '+10 XP each'));
-    o.push(tasks.length ? door('a', 'href="#practice" data-gopractice data-sig="code"', K.pic('code'), 'Write some R', `${plural(tasks.length, 'exercise')} picked for you`, `+${tasks.reduce((a, t) => a + (XP[t.difficulty] || 10), 0)} XP`) : door('a', 'href="/exercises/" data-sig="code"', K.pic('code'), 'Write some R', 'Exercises on every topic', '10 to 50 XP each'));
-    return `<section class="today2" aria-label="Practice"><div class="rh"><h2>Practice</h2>${h ? `<a class="lnk" href="${h}">All games and questions</a>` : ''}</div><div class="doors n${o.length}${h ? ' hub' : ''}">${o.join('')}</div></section>`;
+    const door = (tag, attrs, pic, name, line, cls) => `<${tag} class="card door ${cls || ''}" ${attrs}><span class="p">${pic}</span><span class="b"><b>${name}</b><small>${line}</small></span>${cls ? `<i>${I.play}</i>` : ''}</${tag}>`;
+    if (h) o.push(door('a', `href="${h}#play" data-sig="play"`, K.pic('draw'), 'Play the next set', 'Games and questions, easy to expert', 'big'));
+    if (d.length) o.push(door('button', `type="button" data-review="${d[0].slug}" data-sig="review"`, K.pic('memory'), 'Still remember these?', `${plural(d.length, 'question')} from your lessons`));
+    else if (h) o.push(door('a', `href="${h}#talk" data-sig="talk"`, K.pic('talk'), 'Mock interview', 'Pick the strongest answer'));
+    o.push(tasks.length ? door('a', 'href="#practice" data-gopractice data-sig="code"', K.pic('code'), 'Write some R', `${plural(tasks.length, 'exercise')} picked for you`) : door('a', 'href="/exercises/" data-sig="code"', K.pic('code'), 'Write some R', 'Exercises on every topic'));
+    return `<section class="today2" aria-label="Practice"><div class="rh"><h2>Practice</h2>${h ? `<a class="lnk" href="${h}">Everything in ${esc(R.T.name)} practice</a>` : ''}</div><div class="doors n${o.length}">${o.join('')}</div></section>`;
   }
 
   /* ---------- one from memory: a question out of a lesson they finished ----------
@@ -269,7 +269,7 @@
     quiet(post('/api/me/play', { track: R ? R.key : 'foundations', game: 'memory', right: ok ? 1 : 0, asked: 1, best: 0 }).then((r) => { if (r.play) { S.play = r.play; drawXp(); } }));
     st.recall = { ...st.recall, [slug]: row }; quiet(post('/api/me/learn', { recall: { [slug]: row } })); sig('dash_click', 'recall:' + (ok ? 'right' : 'wrong'));
     const more = due().length;
-    box.firstElementChild.insertAdjacentHTML('beforeend', `<div class="fb" role="status"><b>${ok ? 'Right.' : 'Not this time.'}</b> ${ok ? z.yes : z.no}${ok ? ' <span class="xpn">+5 XP</span>' : ''}<div class="act"><span class="sub">Back ${ok ? 'in ' + K.GAPS[row[0]] + ' days' : 'tomorrow'}.</span>${more ? `<button type="button" class="lnk" data-recall>Another one (${more} due)</button>` : ''}</div></div>`);
+    box.firstElementChild.insertAdjacentHTML('beforeend', `<div class="fb" role="status"><b>${ok ? 'Right.' : 'Not this time.'}</b> ${ok ? z.yes : z.no}${ok ? ' <span class="xpn">+2 XP</span>' : ''}<div class="act"><span class="sub">Back ${ok ? 'in ' + K.GAPS[row[0]] + ' days' : 'tomorrow'}.</span>${more ? `<button type="button" class="lnk" data-recall>Another one (${more} due)</button>` : ''}</div></div>`);
   }
 
   /* ---------- the route ---------- */
@@ -384,7 +384,7 @@
     const wk = MON.map((_, i) => days[iso(plus(MONDAY, i))] || 0), max = Math.max(5, ...wk), rd = S.reading && S.reading.items && S.reading.items[0];
     const sec = (t, note, html) => (html ? `<div class="sec"><div class="h"><h2>${t}</h2><span>${note}</span></div>${html}</div>` : '');
     const main = sec('Solve what you missed', 'Tried, not solved yet', un.slice(0, 4).map(unRow).join('')) + sec('Review from memory', `${plural(dl.length, 'lesson')} due`, dl.slice(0, 4).map(revRow).join('')) + sec('Exercise sets in progress', '<a class="lnk" href="/exercises/">All exercises</a>', hubs.map(hubRow).join(''));
-    $('view-practice').innerHTML = `${hub() ? `<a class="card hubrow" href="${hub()}" data-sig="hub-row"><span class="p">${['draw', 'match', 'shift', 'talk'].map(K.pic).join('')}</span><span><b>${esc(R.T.name)} practice</b><small>Ten games, interview questions and R exercises</small></span><i>${I.play}</i></a>` : ''}<div class="card pad">${today}<div class="two"><div>${main || '<div class="sec"><div class="h"><h2>Nothing waiting</h2></div><p class="sub">Exercises you miss and lessons due for review show up here. <a class="lnk" href="/exercises/">Browse the exercises</a></p></div>'}</div><div>
+    $('view-practice').innerHTML = `${hub() ? `<a class="card hubrow" href="${hub()}" data-sig="hub-row"><span class="p">${['draw', 'match', 'shift', 'talk'].map(K.pic).join('')}</span><span><b>${esc(R.T.name)} practice</b><small>23 games, mock interviews and R exercises, easy to expert</small></span><i>${I.play}</i></a>` : ''}<div class="card pad">${today}<div class="two"><div>${main || '<div class="sec"><div class="h"><h2>Nothing waiting</h2></div><p class="sub">Exercises you miss and lessons due for review show up here. <a class="lnk" href="/exercises/">Browse the exercises</a></p></div>'}</div><div>
       <div class="sec"><div class="h"><h2>First-try streak</h2></div><div class="spree"><b>${sp.current}</b><span>solved in a row on the first try, with no hint. Your best is ${sp.best}.</span></div><div class="dots">${Array.from({ length: 10 }, (_, i) => `<i class="${i < sp.current ? 'on' : ''}"></i>`).join('')}</div></div>
       <div class="sec"><div class="h"><h2>Solved this week</h2><span>${fmt(wk.reduce((a, b) => a + b, 0))} in all</span></div><div class="bars">${wk.map((n, i) => `<div class="${n ? '' : 'z'}" title="${FULL[i]}: ${n}"><em>${n}</em><i style="height:${Math.max(4, Math.round((n / max) * 88))}px"></i>${MON[i]}</div>`).join('')}</div></div>
       ${rd ? `<div class="sec"><div class="h"><h2>Still reading</h2></div><p><a class="lnk" href="${href(rd.slug.replace(/\.html$/, ''))}">${esc(S.titles[rd.slug.replace(/\.html$/, '')] || hubName(rd.slug))}</a></p><p class="sub">${Math.round(rd.scroll_pct || 0)}% read${rd.last_section ? ', last at ' + esc(rd.last_section) : ''}</p></div>` : ''}
@@ -460,7 +460,7 @@
   function drawXp() {
     const el = $('dh-xp'); if (!R) { el.innerHTML = ''; return; }
     const c = F && F.c, x = c ? c.lessons.filter((l) => !isDone(l)).reduce((a, l) => a + l.xp, 0) : 0, h = hub();
-    K.navBar(el, { name: R.T.name, lv: level(), ways: [x ? { url: F.locked ? '/' + c.landing : href(F.l.slug), pic: tile(c), name: c.title, line: 'Lessons left in this course', xp: `${fmt(x)} XP` } : null, h ? { url: h, pic: `<span class="tile">${K.pic('draw')}</span>`, name: 'Practice games', line: 'New rounds every day', xp: 'Up to 300 a day' } : null, { url: '/exercises/', pic: `<span class="tile">${K.pic('code')}</span>`, name: 'R exercises', line: 'Solve one with no hints', xp: '10 to 50 XP' }].filter(Boolean) });
+    K.navBar(el, { name: R.T.name, lv: level(), ways: [x ? { url: F.locked ? '/' + c.landing : href(F.l.slug), pic: tile(c), name: c.title, line: 'Lessons left in this course', xp: `${fmt(x)} XP` } : null, h ? { url: h, pic: `<span class="tile">${K.pic('draw')}</span>`, name: 'Practice games', line: 'Harder rounds pay more', xp: '1 to 4 XP each' } : null, { url: '/exercises/', pic: `<span class="tile">${K.pic('code')}</span>`, name: 'R exercises', line: 'Solve one with no hints', xp: '10 to 50 XP' }].filter(Boolean) });
   }
   function drawTop() {
     const u = (S.me && S.me.user) || {}, first = String(u.display_name || (u.email || '').split('@')[0]).trim().split(/\s+/)[0].slice(0, 18), h = new Date().getHours(), pass = S.me && S.me.pass;

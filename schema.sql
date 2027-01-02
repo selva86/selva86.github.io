@@ -638,7 +638,9 @@ CREATE TABLE IF NOT EXISTS learner_quests (
   PRIMARY KEY (user_id, week)
 );
 -- One row per game a learner has played in a track's practice hub. XP for it
--- is in xp_ledger as action 'play', ref '<track>:<game>'.
+-- is in xp_ledger as action 'play', ref '<track>:<game>'. A finished set of rounds is
+-- a row too, game 'set:<id>' with its most stars in best. A level's checkpoint pays
+-- once: action 'play.check', ref '<track>:<set id>'.
 CREATE TABLE IF NOT EXISTS learner_plays (
   user_id TEXT NOT NULL,
   track   TEXT NOT NULL,

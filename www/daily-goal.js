@@ -119,7 +119,7 @@
   /* Called wherever stopping costs the reader nothing: between two slides,
      after an answer, at the end of a round. Never in the middle of one. */
   D.pause = () => { if (pending && !box) party(); return !!box; };
-  D.party = party; D.paint = paint; D.left = () => Math.max(0, Math.ceil((D.target - total()) / 60)); D.run = (v) => { on = v; last = Date.now(); used = Date.now(); if (!v) send(); };
+  D.party = party; D.paint = paint; D.now = total; D.left = () => Math.max(0, Math.ceil((D.target - total()) / 60)); D.run = (v) => { on = v; last = Date.now(); used = Date.now(); if (!v) send(); };
 
   document.addEventListener('click', (e) => {
     const t = (s) => e.target.closest && e.target.closest(s); let x;
