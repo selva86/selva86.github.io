@@ -65,8 +65,8 @@ const denied = (code) => () => [403, { error: { code } }];
 const alerts = (ran) => ran.filter((r) => /INSERT INTO ops_alerts/.test(r.sql)).map((r) => r.args);
 
 // ---- the pricing check ---------------------------------------------------
-async function integrity(paddle, answer) {
-  net(paddle); const f = fakeEnv(answer);
+async function integrity(paddle, answer, extra) {
+  net(paddle); const f = fakeEnv(answer, extra);
   const r = await I.onRequestPost({ env: f.env, request: new Request("https://x/api", { method: "POST", headers: { Authorization: "Bearer s" } }) });
   return { body: await r.json(), ran: f.ran };
 }
@@ -77,6 +77,11 @@ async function integrity(paddle, answer) {
   ok(r.body.findings[0].detail.includes("redeploy"), "and says to redeploy");
   eq(alerts(r.ran).map((a) => a[0]), ["paddle_key_rejected"], "one alert, of the right kind");
   eq(mails.length, 1, "one email");
+}
+for (const [days, want] of [[10, 0], [3, 1], [0.5, 1], [-1, 0]]) {
+  const r = await integrity(denied("forbidden"), undefined, { kv: { "lifeprice:at": String(Math.floor(Date.now() / 1000 + days * 86400)) } });
+  eq(alerts(r.ran).filter((a) => a[0] === "price_change_due").length, want, `Lifetime price reminder with ${days} days left`);
+  eq(mails.filter((m) => m.includes("$348")).length, want, `and it is emailed: ${days}`);
 }
 {
   const r = await integrity(denied("forbidden"));

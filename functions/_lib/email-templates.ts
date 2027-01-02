@@ -453,7 +453,7 @@ Object.assign(LIFECYCLE, {
   },
   // The Lifetime price rise (lifeprice.ts). The dates come from KV lifeprice:at, never from copy.
   "lifeprice-free": {
-    key: "lifeprice-free", category: "offers", reason: "you said yes to offers from r-statistics.co",
+    key: "lifeprice-free", category: "offers", reason: "you have a free account at r-statistics.co",
     linkTokens: ["price_url"], required: ["change_date", "price_url", "last_day"],
     fills: (d: TemplateData) => ({
       first_name: firstName(d),
@@ -463,7 +463,7 @@ Object.assign(LIFECYCLE, {
     }),
   },
   "lifeprice-member": {
-    key: "lifeprice-member", category: "offers", reason: "you have an annual plan and said yes to offers",
+    key: "lifeprice-member", category: "offers", reason: "you have an annual plan at r-statistics.co",
     linkTokens: ["price_url"], required: ["change_date", "price_url", "last_day"],
     fills: (d: TemplateData) => ({
       first_name: firstName(d),
@@ -473,7 +473,7 @@ Object.assign(LIFECYCLE, {
     }),
   },
   "lifeprice-free-last": {
-    key: "lifeprice-free-last", category: "offers", reason: "you said yes to offers from r-statistics.co",
+    key: "lifeprice-free-last", category: "offers", reason: "you have a free account at r-statistics.co",
     linkTokens: ["price_url"], required: ["change_date", "price_url"],
     fills: (d: TemplateData) => ({
       first_name: firstName(d),
@@ -483,7 +483,7 @@ Object.assign(LIFECYCLE, {
     }),
   },
   "lifeprice-member-last": {
-    key: "lifeprice-member-last", category: "offers", reason: "you have an annual plan and said yes to offers",
+    key: "lifeprice-member-last", category: "offers", reason: "you have an annual plan at r-statistics.co",
     linkTokens: ["price_url"], required: ["change_date", "price_url"],
     fills: (d: TemplateData) => ({
       first_name: firstName(d),

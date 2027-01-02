@@ -26,25 +26,38 @@ for (const [d, h, want] of [[4, 14, null], [5, 9, null], [5, 13, "notice"], [15,
 eq(P.lifepricePhase(0, t(5, 13)), null, "no date, no mail");
 
 const db = new DatabaseSync(":memory:");
-db.exec(`CREATE TABLE users(id,email,display_name,created_at,pro_until,signup_gate,signup_slug,email_status,email_progress,email_offers,deleted_at);
-CREATE TABLE subscriptions(user_id,plan,status); CREATE TABLE org_members(org_id,user_id,role,joined_at); CREATE TABLE sent_emails(user_id,email_key);`);
+db.exec(`CREATE TABLE users(id,email,display_name,created_at,pro_until,signup_gate,signup_slug,email_status,email_progress,email_offers,deleted_at,country,nurture_paused_until);
+CREATE TABLE subscriptions(user_id,plan,status); CREATE TABLE org_members(org_id,user_id,role,joined_at,status DEFAULT 'active');
+CREATE TABLE audit_log(user_id,action,meta_json); CREATE TABLE email_events(user_id,event); CREATE TABLE sent_emails(user_id,email_key);`);
 const far = t(19, 0) + 2e7;
 const add = (id, pro, offers = 1, plan, status = "active", del = null) => {
-  db.prepare("INSERT INTO users VALUES(?,?,?,1,?,null,null,'ok',1,?,?)").run(id, id + "@x.co", "Ana B", pro, offers, del);
+  db.prepare("INSERT INTO users VALUES(?,?,?,1,?,null,null,'ok',1,?,?,null,null)").run(id, id + "@x.co", "Ana B", pro, offers, del);
   if (plan) db.prepare("INSERT INTO subscriptions VALUES(?,?,?)").run(id, plan, status);
 };
 add("free", null); add("lapsed", 5, 1, "allaccess_year", "canceled"); add("noconsent", null, 0); add("gone", null, 1, null, "", 9);
 add("annual", far, 1, "allaccess_year"); add("single", far, 1, "single_year"); add("annualno", far, 0, "allaccess_year");
 add("monthly", far, 1, "allaccess_month"); add("pastdue", 5, 1, "allaccess_month", "past_due");
 add("life", -1, 1, "lifetime"); add("switched", -1, 1, "allaccess_year", "canceled");
-add("seat", null); db.exec("INSERT INTO org_members VALUES('o','seat','member',1)");
+add("seat", null); db.exec("INSERT INTO org_members VALUES('o','seat','member',1,'active')");
 const kv = { "flag:lifetime-price": "on", "lifeprice:at": String(at) };
 const env = { KV: { get: async (k) => kv[k] ?? null }, DB: { prepare: (sql) => ({ bind: (...a) => ({ all: async () => ({
-  results: db.prepare(sql).all(Object.fromEntries(a.map((v, i) => [`?${i + 1}`, v]))) }) }) }) } };
+  results: db.prepare(sql).all(Object.fromEntries(a.map((v, i) => [`?${i + 1}`, v]))) }),
+  first: async () => db.prepare(sql).get(Object.fromEntries(a.map((v, i) => [`?${i + 1}`, v]))) }) }) } };
 const who = async (now) => (await P.lifepriceSends(env, now)).map((s) => s.key + ":" + s.u.id).sort();
 
 eq(await who(t(5, 13)), ["lifeprice-free:free", "lifeprice-free:lapsed", "lifeprice-member:annual", "lifeprice-member:single"], "notice audience");
 eq(await who(t(18, 13)), [], "no reminder without a notice");
+// Never asked is not the same as said no.
+for (const id of ["refused", "left", "prefs", "paused", "german", "indian"]) add(id, null, 0);
+db.exec(`INSERT INTO audit_log VALUES('refused','email_optin','{"optin":false}'),('noconsent','email_optin','{"optin":true}');
+INSERT INTO email_events VALUES('left','unsubscribe'),('prefs','prefs_change');
+UPDATE users SET nurture_paused_until=9e9 WHERE id='paused'; UPDATE users SET country='DE' WHERE id='german'; UPDATE users SET country='IN' WHERE id='indian';`);
+const yes = ["lifeprice-free:free", "lifeprice-free:lapsed", "lifeprice-member:annual", "lifeprice-member:single"];
+eq(await who(t(5, 13)), yes, "the wider group needs its own switch");
+kv["flag:lifeprice-all"] = "on";
+eq(await who(t(5, 13)), [...yes, "lifeprice-free:indian", "lifeprice-free:noconsent", "lifeprice-member:annualno"].sort(), "never asked, and nobody who said no");
+eq({ ...(await P.lifepriceAudience(env.DB, t(5, 13))) }, { said_yes: 4, never_asked: 3 }, "dashboard count matches the send");
+delete kv["flag:lifeprice-all"];
 for (const [u, k] of [["free", "lifeprice-free"], ["lapsed", "lifeprice-free"], ["annual", "lifeprice-member"], ["single", "lifeprice-member"]])
   db.prepare("INSERT INTO sent_emails VALUES(?,?)").run(u, k);
 eq(await who(t(6, 13)), [], "never twice");

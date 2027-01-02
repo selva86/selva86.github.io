@@ -75,4 +75,6 @@ export const FLAGS = {
   FLIP_BROADCAST: "flip-broadcast",
   // Lifetime price rise emails; also needs KV lifeprice:at (see lifeprice.ts).
   LIFETIME_PRICE: "lifetime-price",
+  // Also mail people who were never asked about offers (never anyone who said no).
+  LIFEPRICE_ALL: "lifeprice-all",
 } as const;

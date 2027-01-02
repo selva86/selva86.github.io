@@ -300,6 +300,24 @@ export const onRequestPost: PagesFunction<Env & { CRON_SECRET?: string }, string
     });
   }
 
+  // ---- a dated Lifetime price change (KV lifeprice:at) ----------------------
+  // The emails promise a date, and Paddle does not change a price by itself.
+  const changeAt = parseInt((await context.env.KV.get("lifeprice:at")) || "0", 10);
+  const left = changeAt - Math.floor(Date.now() / 1000);
+  if (left > 0 && left <= 4 * 86400 && !quiet) {
+    const when = new Date(changeAt * 1000).toUTCString();
+    await alertOps(context.env, {
+      kind: "price_change_due", severity: "critical", ref: `lifeprice:${Math.ceil(left / 86400)}`,
+      summary: `The Lifetime price must go up in Paddle on ${when.slice(5, 16)}`,
+      rows: [
+        ["When", when],
+        ["In Paddle", "Lifetime price: $278 to $348, and every country price up 25%"],
+        ["On the site", "pricing.html and the roadmap pages still say $278; publish those the same day"],
+        ["Why", "Members were told the date by email"],
+      ],
+    });
+  }
+
   if (unrecorded.length && !quiet) {
     await alertOps(context.env, {
       kind: "paid_not_recorded", severity: "critical", ref: `missed:${unrecorded.join(",")}`,

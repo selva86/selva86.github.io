@@ -24,7 +24,7 @@
   .mode .flag{color:var(--mut)}
   .mode .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--bad);margin-right:4px;vertical-align:1px}
   .mode .dot.on{background:var(--good)}
-  .tabs{display:flex;gap:0;border-bottom:2px solid var(--line);margin:6px 0 16px}
+  .tabs{display:flex;gap:0;overflow-x:auto;overflow-y:hidden;border-bottom:2px solid var(--line);margin:6px 0 16px}
   .tabs button{border:0;background:none;color:var(--mut);font:inherit;font-size:14px;font-weight:600;padding:9px 16px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px}
   .tabs button.on{color:var(--ink);border-bottom-color:var(--acc)}
   .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0}
@@ -88,6 +88,8 @@
   #pv .pvhead .s{font-weight:700}
   #pv .pvhead .p{color:var(--mut);font-size:12.5px}
   #pv iframe{border:0;width:100%;flex:1;min-height:420px;background:#fff}
+  #tab-campaigns table{min-width:760px}
+  #camp{scroll-margin-top:80px}
   .foot{color:var(--mut);font-size:12px;margin-top:18px}
   .chip.edited{background:#fef3c7;color:#92400e}
   html.dark .chip.edited{background:#78350f;color:#fde68a}
@@ -171,6 +173,7 @@
       <button data-t="overview" class="on">Overview</button>
       <button data-t="workflows">Workflows &amp; triggers</button>
       <button data-t="emails">Emails</button>
+      <button data-t="campaigns">Campaigns</button>
       <button data-t="ledger">Ledger</button>
     </div>
 
@@ -238,6 +241,26 @@
           <span id="plan-msg" class="trigwhy" style="margin-left:10px"></span>
         </div>
       </div>
+    </div>
+
+    <!-- ============ TAB: CAMPAIGNS ============ -->
+    <div id="tab-campaigns" class="hidden">
+      <div class="card" style="overflow-x:auto"><h2>Campaigns <em>counted in people, all time; click one to see who</em></h2><table id="t-camps"></table></div>
+      <div id="camp" class="hidden">
+        <h2 class="sect"><span id="camp-name"></span> <em id="camp-about"></em></h2>
+        <div class="card" style="overflow-x:auto"><h2>Each email</h2><table id="t-camp-emails"></table></div>
+        <div class="card" style="overflow-x:auto;margin-top:12px"><h2>Each person <em id="camp-count"></em></h2>
+          <div class="btnrow">
+            <select class="btn" id="camp-filter" aria-label="Show">
+              <option value="all">Everyone</option><option value="opened">Opened</option><option value="clicked">Clicked</option>
+              <option value="unopened">Did not open</option><option value="bought">Bought</option><option value="unsubscribed">Unsubscribed</option>
+            </select>
+            <input class="btn" id="camp-q" type="search" placeholder="Find a name or email" aria-label="Find a name or email">
+            <button class="btn" id="camp-prev">Previous</button><button class="btn" id="camp-next">Next</button>
+          </div>
+          <table id="t-camp-people"></table></div>
+      </div>
+      <p class="foot">Opens are approximate: Apple Mail loads images by itself, and some apps block them. Clicks are reliable. "Bought" means a new purchase within 30 days of the first email, which may have happened anyway.</p>
     </div>
 
     <!-- ============ TAB: LEDGER (the new design; classic tabs untouched) ============ -->
@@ -358,9 +381,10 @@
   document.getElementById('tabs').addEventListener('click', function(e){
     var b = e.target.closest('button'); if (!b) return;
     document.querySelectorAll('#tabs button').forEach(function(x){ x.classList.toggle('on', x===b); });
-    ['overview','workflows','emails','ledger'].forEach(function(t){
+    ['overview','workflows','emails','campaigns','ledger'].forEach(function(t){
       document.getElementById('tab-'+t).classList.toggle('hidden', b.dataset.t !== t);
     });
+    if (b.dataset.t === 'campaigns') loadCampaigns();
   });
 
   // ================= the email registry: triggers, timing, conditions ======
@@ -817,6 +841,58 @@
       .then(function(d){ gate.classList.add('hidden'); dash.classList.remove('hidden'); render(d); })
       .catch(function(e){ gate.innerHTML = String(e).indexOf('403')>-1 || String(e).indexOf('401')>-1 ? 'This dashboard is restricted.' : 'Failed to load ('+esc(e.message||e)+'). <a href="">Retry</a>'; });
   }
+  // ---- campaigns: loaded when the tab opens, never on a timer (D1 read diet) ----
+  var CAMP_EMAILS = { 'lifeprice-free':'Notice, free members', 'lifeprice-member':'Notice, annual members', 'lifeprice-free-last':'Last day, free members', 'lifeprice-member-last':'Last day, annual members' };
+  var camp = { id:null, page:0, seq:0 };
+  function $id(x){ return document.getElementById(x); }
+  function day(sec){ return sec ? new Date(sec*1000).toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'}) : '-'; }
+  function of(a, b){ return b ? n(a) + ' <span class="trigwhy">' + pct(a,b) + '</span>' : '-'; }
+  function getCampaigns(q){
+    return fetch('/api/admin/campaigns' + (q||''), hdrs()).then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); });
+  }
+  function campFail(id){ return function(e){ $id(id).innerHTML = '<tr><td>Could not load this (' + esc(e.message||e) + '). Open the tab again to retry.</td></tr>'; }; }
+  function campStatus(c){
+    if (c.audience && !c.people){
+      var who = n(c.audience.said_yes) + ' said yes to offers, ' + n(c.audience.never_asked) + ' never asked (' + (c.include_all ? 'included' : 'left out') + ')';
+      return (c.on && c.change_at ? 'Scheduled, price changes ' + day(c.change_at) : 'Not started') + '<div class="trigwhy">' + who + '</div>';
+    }
+    return c.on ? 'Running' : c.people ? 'Stopped' : 'Not started';
+  }
+  function loadCampaigns(){
+    getCampaigns().then(function(d){
+      var list = d.campaigns.slice().sort(function(a,b){ return (b.last_at||9e12) - (a.last_at||9e12); });
+      fill('t-camps', list, [['Campaign'],['Status'],['People',1],['Opened',1],['Clicked',1],['Bought',1],['Unsubscribed',1],['Last sent',1]], function(c){
+        return '<tr><td><button class="btn small" data-camp="'+esc(c.id)+'">'+esc(c.name)+'</button><div class="trigwhy">'+esc(c.about)+'</div></td><td>'+campStatus(c)+'</td><td class="num">'+n(c.people)+'</td><td class="num">'+of(c.opened,c.people)+'</td><td class="num">'+of(c.clicked,c.people)+'</td><td class="num">'+of(c.bought,c.people)+'</td><td class="num">'+of(c.unsubscribed,c.people)+'</td><td class="num">'+day(c.last_at)+'</td></tr>';
+      });
+    }).catch(campFail('t-camps'));
+  }
+  function loadCamp(){
+    var mine = ++camp.seq;   // a slow answer must not overwrite a newer one
+    return getCampaigns('?c=' + encodeURIComponent(camp.id) + '&filter=' + $id('camp-filter').value + '&page=' + camp.page + '&q=' + encodeURIComponent($id('camp-q').value)).then(function(d){
+      if (mine !== camp.seq) return;
+      $id('camp').classList.remove('hidden');
+      $id('camp-name').textContent = d.name; $id('camp-about').textContent = d.about;
+      fill('t-camp-emails', d.emails, [['Email'],['People',1],['Opened',1],['Clicked',1],['Bought',1],['Unsubscribed',1],['First sent',1],['Last sent',1]], function(e){
+        return '<tr><td>'+esc(CAMP_EMAILS[e.g]||e.g)+'</td><td class="num">'+n(e.people)+'</td><td class="num">'+of(e.opened,e.people)+'</td><td class="num">'+of(e.clicked,e.people)+'</td><td class="num">'+of(e.bought,e.people)+'</td><td class="num">'+of(e.unsubscribed,e.people)+'</td><td class="num">'+day(e.first_at)+'</td><td class="num">'+day(e.last_at)+'</td></tr>';
+      }, 'Nothing sent yet');
+      fill('t-camp-people', d.people, [['Person'],['Sent',1],['Opened',1],['Clicked',1],['Bought'],['Notes']], function(p){
+        var notes = [p.unsub_at && 'Unsubscribed ' + day(p.unsub_at), p.email_status && p.email_status !== 'ok' && 'Address ' + p.email_status].filter(Boolean).join(', ');
+        return '<tr><td><a style="color:var(--acc)" href="/admin/user.html?email='+encodeURIComponent(p.email||'')+'">'+esc(p.email||'Deleted account')+'</a><div class="trigwhy">'+esc(p.display_name||'')+'</div></td><td class="num">'+day(p.last_sent_at)+(p.sends>1?' <span class="trigwhy">'+n(p.sends)+' emails</span>':'')+'</td><td class="num">'+(p.opened_at?day(p.opened_at):p.clicked_at?'Yes':'No')+'</td><td class="num">'+(p.clicked_at?day(p.clicked_at)+(p.clicks>1?' <span class="trigwhy">'+n(p.clicks)+' times</span>':''):'No')+'</td><td>'+esc((p.bought||'').replace('_',', '))+'</td><td>'+esc(notes)+'</td></tr>';
+      }, 'Nobody matches');
+      var first = d.page * d.page_size;
+      $id('camp-count').textContent = d.total ? n(first+1) + ' to ' + n(first + d.people.length) + ' of ' + n(d.total) : '';
+      $id('camp-prev').disabled = !d.page; $id('camp-next').disabled = first + d.people.length >= d.total;
+    }).catch(function(e){ if (mine === camp.seq){ $id('camp').classList.remove('hidden'); campFail('t-camp-people')(e); } });
+  }
+  $id('t-camps').addEventListener('click', function(e){
+    var b = e.target.closest('[data-camp]'); if (!b) return;
+    camp.id = b.dataset.camp; camp.page = 0; $id('camp-filter').value = 'all'; $id('camp-q').value = ''; loadCamp().then(function(){ $id('camp').scrollIntoView({ block:'start' }); });
+  });
+  $id('camp-filter').addEventListener('change', function(){ camp.page = 0; loadCamp(); });
+  var campTimer; $id('camp-q').addEventListener('input', function(){ clearTimeout(campTimer); campTimer = setTimeout(function(){ camp.page = 0; loadCamp(); }, 400); });
+  $id('camp-prev').addEventListener('click', function(){ camp.page--; loadCamp(); });
+  $id('camp-next').addEventListener('click', function(){ camp.page++; loadCamp(); });
+
   // The brain dry-run walks EVERY user (554 rows and growing) - never on a
   // timer. Once on open, then only via the Refresh-plan button.
   function loadPlan2(){

@@ -57,6 +57,7 @@ export type AlertKind =
   | "paid_not_recorded"   // money taken, missing from the ledger
   | "receipt_not_sent"    // access granted, buyer told nothing
   | "webhook_rejected"    // a call claiming to be Paddle was refused
+  | "price_change_due"    // members were emailed a date; Paddle has to match it
   | "catalog_drift"       // config and Paddle disagree about a price
   | "paddle_key_rejected" // Paddle refuses our API key, so billing is partly down
   | "double_billing_risk" // Lifetime bought, old subscription still running
