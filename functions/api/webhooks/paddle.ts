@@ -86,6 +86,8 @@ interface PaddleSubscriptionData {
   action?: string;
   transaction_id?: string;
   totals?: { total?: string; currency_code?: string } | null;
+  // payout.* fields
+  amount?: string;
 }
 
 // Transaction origins that represent a purchase worth confirming to the buyer.
@@ -603,7 +605,23 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     // An adjustment knows its own amount and which way the money went.
     const adjMoney = money(intOrNull(data.totals?.total), data.currency_code || null);
     const adjLabel = adjustmentLabel(data.action, data.status);
+    /* Auto-renew switched off. Paddle reports it as one more
+       subscription.updated, and says nothing else until the plan ends, which is
+       too late to ask why. The KV marker makes it one email per switch-off;
+       switching renewal back on clears it. */
+    let renewalOff = false;
+    if (eventType === "subscription.updated" && subId) {
+      const offKey = `renewoff:${subId}`;
+      if (data.scheduled_change?.action === "cancel") {
+        renewalOff = !(await context.env.KV.get(offKey).catch(() => null));
+        if (renewalOff) await context.env.KV.put(offKey, "1", { expirationTtl: 400 * 86400 }).catch(() => undefined);
+      } else {
+        await context.env.KV.delete(offKey).catch(() => undefined);
+      }
+    }
     const NOTIFY: Record<string, string> = {
+      ...(renewalOff ? { "subscription.updated": "Auto-renew turned OFF" } : {}),
+      "payout.paid": "Payout sent to your bank",
       "transaction.completed": isRenewal ? "Renewal charged" : "Payment received",
       "transaction.payment_failed": "Payment FAILED",
       "subscription.created": "New subscription",
@@ -666,7 +684,16 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         }
 
         let subjectTail: string;
-        if (eventType === "subscription.canceled") {
+        if (renewalOff) {
+          const ends = (data.scheduled_change?.effective_at || "").slice(0, 10);
+          subjectTail = `${buyer ? ": " + buyer : ""}${ends ? ", access ends " + ends : ""}`;
+          if (ends) extra.push(["Access ends", ends]);
+          extra.push(["Worth doing", "Reply to this email to ask them why, while they are still a member."]);
+        } else if (eventType === "payout.paid") {
+          const sum = money(intOrNull(data.amount), data.currency_code || null);
+          subjectTail = sum ? `: ${sum}` : "";
+          if (sum) extra.push(["Payout", sum]);
+        } else if (eventType === "subscription.canceled") {
           const wasPaying = extra.find((r) => r[0] === "Was paying");
           subjectTail = (plan ? `: ${plan}` : "") + (wasPaying ? `, was ${wasPaying[1]}` : "");
         } else if (eventType.startsWith("adjustment.")) {
@@ -689,7 +716,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
             ...(moneyStr ? [["Amount", moneyStr] as [string, string]] : []),
             ...(buyer ? [["Customer", buyer] as [string, string]] : []),
             ...extra,
-            ...(subId ? [["Subscription", subId] as [string, string]] : []),
+            ...(ledgerSub ? [["Subscription", ledgerSub] as [string, string]] : []),
             ["Ref", data.id || eventId],
             ["Note", processedNote],
             ["Ledger", "https://r-statistics.co/admin/contacts.html#tab=money"],

@@ -61,10 +61,20 @@ function allowlisted(env: { EMAIL_TEST_ALLOWLIST?: string }, address: string): b
     .includes((address || "").toLowerCase());
 }
 
+/* A refused send leaves a row, because the callers mostly ignore the result and
+   the console is not kept. The daily check counts these. No address is stored. */
+async function recordSendFailure(DB: D1Database | undefined, status: number, subject: string, why: string): Promise<void> {
+  if (!DB) return;
+  try {
+    await DB.prepare("INSERT INTO audit_log (user_id, actor, action, ref, meta_json, at) VALUES (NULL, 'system', 'email.send.failed', ?, ?, ?)")
+      .bind(String(status), JSON.stringify({ subject, why: why.slice(0, 300) }), Math.floor(Date.now() / 1000)).run();
+  } catch (_) { /* never affects the send path */ }
+}
+
 export async function sendMail(
   env: {
     ZOHO_ZEPTOMAIL_TOKEN: string; ZOHO_ZEPTOMAIL_SENDER: string;
-    ENVIRONMENT?: string; EMAIL_TEST_ALLOWLIST?: string;
+    ENVIRONMENT?: string; EMAIL_TEST_ALLOWLIST?: string; DB?: D1Database;
   },
   args: SendMailArgs,
 ): Promise<SendMailResult> {
@@ -117,12 +127,14 @@ export async function sendMail(
     const body = await resp.json().catch(() => ({}));
     if (!resp.ok) {
       console.warn(`[email] ZeptoMail send failed: ${resp.status}`, body);
+      await recordSendFailure(env.DB, resp.status, args.subject, JSON.stringify(body));
       return { ok: false, status: resp.status, body, error: "send_failed" };
     }
     return { ok: true, status: resp.status, body };
   } catch (e) {
     const msg = (e as Error).message;
     console.warn(`[email] ZeptoMail network error: ${msg}`);
+    await recordSendFailure(env.DB, 0, args.subject, msg);
     return { ok: false, status: 0, error: msg };
   }
 }

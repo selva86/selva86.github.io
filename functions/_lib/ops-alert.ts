@@ -60,6 +60,8 @@ export type AlertKind =
   | "catalog_drift"       // config and Paddle disagree about a price
   | "paddle_key_rejected" // Paddle refuses our API key, so billing is partly down
   | "double_billing_risk" // Lifetime bought, old subscription still running
+  | "lifetime_credit_failed" // a member tried to go Lifetime and got no credit
+  | "email_failing"       // our mail provider is refusing sends
   | "lookup_failed";      // the database could not answer, so cause is unknown
 
 export type Severity = "critical" | "warn";

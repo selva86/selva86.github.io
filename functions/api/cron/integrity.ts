@@ -22,6 +22,16 @@
 //      only from configured ids. That failure would land on the renewal date,
 //      long after the change that caused it.
 //
+//   4. Did every charge Paddle completed in the last week reach our ledger? A
+//      webhook that silently stops arriving grants nobody access.
+//
+//   5. Can the key still WRITE? Upgrades, credits and Manage billing need it,
+//      and a read-only key passes every check above.
+//
+//   6. Is our own mail being refused? Reported in `mail_failing`, because an
+//      alert about broken email cannot travel by that email. The cron Worker
+//      reads it and writes to the owner through Cloudflare instead.
+//
 // Reports through ops-alert, so a finding reaches the owner rather than the
 // console. Returns the full report either way, so it is also worth running by
 // hand after any pricing change.
@@ -197,6 +207,68 @@ export const onRequestPost: PagesFunction<Env & { CRON_SECRET?: string }, string
       detail: `Could not list subscriptions: ${(e as Error).message}` });
   }
 
+  // ---- 4. every completed charge reached the ledger -----------------------
+  const unrecorded: string[] = [];
+  let chargesSeen = 0;
+  try {
+    const iso = (ago: number) => new Date(Date.now() - ago * 1000).toISOString();
+    // The last hour is left alone: a webhook still in flight is not missing.
+    const r = await fetch(`${paddleApiBase(apiKey)}/transactions?status=completed&per_page=30` +
+      `&billed_at[GTE]=${encodeURIComponent(iso(7 * 86400))}&billed_at[LT]=${encodeURIComponent(iso(3600))}`, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+    });
+    if (r.ok) {
+      const b = (await r.json()) as { data?: Array<{ id: string; details?: { totals?: { grand_total?: string; total?: string; currency_code?: string } } }> };
+      for (const t of b.data ?? []) {
+        const T = t.details?.totals;
+        const minor = parseInt(T?.grand_total ?? T?.total ?? "0", 10);
+        if (!(minor > 0)) continue;           // card updates post zero-value charges
+        chargesSeen++;
+        const row = await context.env.DB.prepare("SELECT 1 AS ok FROM payments WHERE id = ?").bind(t.id).first();
+        if (!row) unrecorded.push(`${t.id} (${(minor / 100).toFixed(2)} ${T?.currency_code || ""})`);
+      }
+    } else {
+      const refused = await refusal(r);
+      if (refused) refusals.push({ what: "transaction list", why: refused });
+      else findings.push({ check: "transactions_unreadable", severity: "warn", detail: `Could not list transactions: HTTP ${r.status}` });
+    }
+  } catch (e) {
+    findings.push({ check: "transactions_unreadable", severity: "warn", detail: `Could not check recent charges: ${(e as Error).message}` });
+  }
+
+  // ---- 5. the key can write -------------------------------------------------
+  /* Each request is invalid on purpose: no body, or an id that cannot exist. A
+     key with the permission gets a validation or not-found error and nothing
+     is created; only a refusal counts. Statuses are returned so a reader can
+     see what Paddle actually said. */
+  const writeProbe: Record<string, string> = {};
+  const nobody = "0".repeat(26);
+  for (const [what, method, path] of [
+    ["create discounts", "POST", "/discounts"],
+    ["change subscriptions", "PATCH", `/subscriptions/sub_${nobody}`],
+    ["open the billing portal", "POST", `/customers/ctm_${nobody}/portal-sessions`],
+  ]) {
+    try {
+      const r = await fetch(`${paddleApiBase(apiKey)}${path}`, {
+        method, headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" }, body: "{}",
+      });
+      const refused = await refusal(r.clone());
+      const b = (await r.json().catch(() => null)) as { error?: { code?: string } } | null;
+      writeProbe[what] = `HTTP ${r.status} ${b?.error?.code || ""}`.trim();
+      if (refused) refusals.push({ what: `permission to ${what}`, why: refused });
+    } catch (e) { writeProbe[what] = (e as Error).message; }
+  }
+
+  // ---- 6. our own mail ------------------------------------------------------
+  let mailFailing: string | null = null;
+  try {
+    const m = await context.env.DB.prepare(
+      "SELECT COUNT(*) AS n, MAX(meta_json) AS last FROM audit_log WHERE action = 'email.send.failed' AND at > ?",
+    ).bind(Math.floor(Date.now() / 1000) - 86400).first<{ n: number; last: string | null }>();
+    // One or two is a bad address. Three in a day is the provider.
+    if ((m?.n ?? 0) >= 3) mailFailing = `${m!.n} emails were refused in the last 24 hours. Example: ${m!.last || "(none)"}`;
+  } catch { /* the other checks still report */ }
+
   if (refusals.length) {
     const permissionOnly = refusals.every((x) => x.why.endsWith("forbidden"));
     findings.unshift({ check: "paddle_key_rejected", severity: "critical",
@@ -228,11 +300,33 @@ export const onRequestPost: PagesFunction<Env & { CRON_SECRET?: string }, string
     });
   }
 
+  if (unrecorded.length && !quiet) {
+    await alertOps(context.env, {
+      kind: "paid_not_recorded", severity: "critical", ref: `missed:${unrecorded.join(",")}`,
+      summary: `${unrecorded.length} Paddle payment${unrecorded.length === 1 ? "" : "s"} never reached the site`,
+      rows: [
+        ["Payments", unrecorded.join(", ")],
+        ["What it means", "Paddle took the money but its webhook did not arrive, so the buyer may have no access."],
+        ["To fix", "In Paddle, open Events > Notifications, find the failed deliveries and replay them."],
+      ],
+    });
+  }
+  if (mailFailing && !quiet) {
+    await alertOps(context.env, {
+      kind: "email_failing", severity: "critical", ref: "daily",
+      summary: "The site's emails are being refused", rows: [["Detail", mailFailing], ["Check", "ZeptoMail credits and sending domain"]],
+    });
+  }
+
   return json({
-    ok: findings.length === 0,
+    ok: findings.length === 0 && !unrecorded.length && !mailFailing,
     checked_prices: checked,
     live_subscriptions_seen: subsSeen,
     on_retired_prices: legacy,
+    recent_charges_checked: chargesSeen,
+    unrecorded_charges: unrecorded,
+    write_probe: writeProbe,
+    mail_failing: mailFailing,
     findings,
   });
 };

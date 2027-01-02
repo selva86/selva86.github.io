@@ -140,6 +140,30 @@ export async function recordAdjustment(
   return (r?.meta?.changes ?? 0) > 0;
 }
 
+export interface PaidRow {
+  gross: number; refunded: number | null; currency: string;
+  period_start: number; period_end: number;
+}
+
+/* The unused share of what a member actually paid, in the currency they paid
+   it in. Both halves matter. The list price over-credits anyone who bought
+   with a discount, and a flat Paddle discount only works on a checkout in its
+   own currency, so a USD credit blocks a CAD buyer from paying at all.
+   Several rows can be current at once: a mid-term upgrade adds a prorated
+   charge with its own period. null = nothing paid covers today. */
+export function unusedCredit(rows: PaidRow[], now: number): { credit: number; currency: string; endsAt: number } | null {
+  const live = rows.filter((r) => r.period_start <= now && r.period_end > now && r.period_end > r.period_start);
+  if (!live.length) return null;
+  const currency = live[0].currency;
+  let credit = 0;
+  for (const r of live) {
+    if (r.currency !== currency) continue;
+    const kept = Math.max(0, r.gross - (r.refunded || 0));
+    credit += kept * ((r.period_end - now) / (r.period_end - r.period_start));
+  }
+  return { credit: Math.floor(credit), currency, endsAt: Math.max(...live.map((r) => r.period_end)) };
+}
+
 /* What an adjustment event should do to the ledger. Paddle sends .created and
    then .updated for one refund, so applying every event counts it twice, and a
    refund still pending approval has not moved any money. Warnings and reversals
