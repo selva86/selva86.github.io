@@ -28,6 +28,7 @@ import { computeDailySet, DAILY_BONUS_XP } from "../../_lib/daily";
 import { buildStats } from "./stats";
 import { buildTracks } from "./tracks";
 import { buildShelf } from "./shelf";
+import { buildInbox } from "../../_lib/inbox";
 import { buildHubs } from "./hubs";
 import { buildLearner } from "../../_lib/learner";
 import { buildActivity } from "../../_lib/activity";
@@ -61,7 +62,7 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
     buildQuests(DB, u.id, learner?.state.weekly_goal ?? 5, activity?.unfinished.length ?? 0, learner?.state.track ?? null),
   );
 
-  const [stats, tracks, certRows, reading, savedRes, daily, shelf, hubs, optinRow, savedTotal, play, minutes] =
+  const [stats, tracks, certRows, reading, savedRes, daily, shelf, hubs, optinRow, savedTotal, play, minutes, emails] =
     await Promise.all([
       soft(buildStats(DB, u.id)),
       soft(buildTracks(context.env, u, origin)),
@@ -93,6 +94,7 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
       ),
       soft(buildPlay(DB, u.id)),
       soft(buildMinutes(DB, u.id, learner?.state.daily_min)),
+      soft(buildInbox(context.env, u)),
     ]);
 
   /* The rank the public profile shows, so the two pages can never disagree
@@ -135,6 +137,7 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (cont
       : null,
     daily,
     shelf,
+    emails,
     hubs: hubs ? { hubs } : null,
     learner,
     activity,

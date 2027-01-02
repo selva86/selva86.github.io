@@ -159,17 +159,16 @@
   /* ---------- home ---------- */
   function statusBox() {
     const q = (S.quests && S.quests.items) || [], qd = q.filter((x) => x.progress >= x.target).length, n = weekLessons();
-    const mail = ((S.shelf && S.shelf.open) || []).find((o) => o.slug && !o.finished), sell = !(F && F.locked) && R.lessons.some((l) => !isDone(l) && locked(l));
+    const mail = mailNext(), sell = !(F && F.locked) && R.lessons.some((l) => !isDone(l) && locked(l));
     /* One line at the foot, so the card keeps its height: the email lesson is in the bell as well. */
     return `<section class="card status" aria-label="Today and this week"><div class="dayrow">
       ${RSDaily.dial()}
       <button type="button" class="cells" data-week aria-expanded="false" aria-label="This week: ${plural(streak(), 'day')} streak, ${n} of ${goal()} lessons, ${qd} of ${q.length} quests">
         <span>Streak<b class="${risk() ? 'risk' : ''}"><span class="fire">${I.fire}</span>${streak()}</b></span><span>Lessons<b>${n} / ${goal()}</b></span><span>Quests<b>${qd} / ${q.length || 3}</b></span></button>${weekPop(q)}</div>
       <ol id="dh-wk" aria-label="This week, day by day"></ol>
-      ${sell ? upgrade('Unlock the full track', 'status', 'gold') : mail ? `<a class="mail" href="${href(mail.slug)}" data-sig="email-lesson">${I.mail}<span>${esc(mail.subject)}</span><small>${hours(mail.closes_at)} h left</small></a>` : ''}
+      ${sell ? upgrade('Unlock the full track', 'status', 'gold') : mail ? `<a class="mail" href="${esc(mail.url)}" data-sig="email-lesson">${I.mail}<span>${esc(mail.subject)}</span><small>${mail.closes_at ? `<span data-ends="${mail.closes_at}">${leftShort(mail.closes_at)}</span> left` : since(mail.sent_at)}</small></a>` : ''}
     </section>`;
   }
-  const hours = (at) => Math.max(1, Math.round((at * 1000 - Date.now()) / 36e5));
   const QT = { lessons: (n) => `Finish ${plural(n, 'lesson')}`, first_try: (n) => `Solve ${n} on the first try, no hints`, days: (n) => `Study on ${plural(n, 'day')}`, fix: (n) => (n === 1 ? 'Solve an exercise you missed' : `Solve ${n} exercises you missed`) };
   function weekPop(q) {
     const s = S.stats || {}, fz = s.streak_freezes || 0;
@@ -308,7 +307,7 @@
   function optinCard() {
     const o = S.optin; if (!o || !o.decided || o.nurture) return '';
     try { if (Date.now() - (+localStorage.getItem('rsc-optin-dismiss') || 0) < 14 * DAY) return ''; } catch (e) { return ''; }
-    return '<div class="card optin"><div><b>A short lesson in your inbox each morning</b><span class="sub">Free. Each one stays open for three days.</span></div><div><button type="button" class="btn line" data-optin>Send me the lessons</button><button type="button" class="lnk" data-optin-no>Not now</button></div></div>';
+    return '<div class="card optin"><div><b>A short lesson in your inbox each morning</b><span class="sub">Free, and kept in your Daily emails tab.</span></div><div><button type="button" class="btn line" data-optin>Send me the lessons</button><button type="button" class="lnk" data-optin-no>Not now</button></div></div>';
   }
   const drawHome = () => { $('view-home').innerHTML = !R || picking ? picker() : `<div class="duo">${statusBox()}${nextCard()}</div>${strips()}${doors()}${optinCard()}${routeView()}`; const w = $('dh-wk'); if (w) { const d = studyDays(); RSDaily.week(w, (k) => d[k]); } RSDaily.paint(); };
 
@@ -424,6 +423,104 @@
         ${S.saved && S.saved.total ? `<div class="sec"><a class="lnk" href="/saved-posts.html">${plural(S.saved.total, 'saved post')}</a></div>` : ''}</div></div></div>`;
   }
 
+  /* ---------- daily emails ----------
+     Every email they were sent, what it opens, and for how long. The server
+     says when each one closes (functions/_lib/inbox.ts), so nothing here knows
+     how long a lesson stays open. */
+  let mailKey = null, mailShow = 'all', mailOpenN = -1; const mailText = {};
+  const paid = () => !!(S.me && S.me.pro), onPass = () => !!(S.me && S.me.pass && S.me.pass.active);
+  const inbox = () => (S.emails && S.emails.items) || [];
+  const mailOpen = (m) => m.open && (!m.closes_at || m.closes_at * 1000 > Date.now());
+  const mailTodo = (m) => mailOpen(m) && !m.finished && !m.page;
+  /* Worth a number on the tab: a clock is running, or it came within one window. */
+  const mailNew = (m) => mailTodo(m) && !!m.sent_at && (!!m.closes_at || Date.now() / 1000 - m.sent_at < S.emails.window_hours * 3600);
+  const mailNext = () => { const l = inbox().filter(mailNew), c = l.filter((m) => m.closes_at).sort((a, b) => a.closes_at - b.closes_at); return c[0] || l[0]; };
+  const span = (h) => (h % 24 || h < 72 ? plural(h, 'hour') : plural(h / 24, 'day'));
+  const leftShort = (at) => { const m = Math.max(1, Math.round((at * 1000 - Date.now()) / 6e4)); return m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
+  const leftLong = (at) => { const m = Math.max(1, Math.round((at * 1000 - Date.now()) / 6e4)), h = Math.round((m % 1440) / 60); return m < 60 ? plural(m, 'minute') : m < 2880 ? plural(Math.round(m / 60), 'hour') : plural(Math.floor(m / 1440), 'day') + (h ? ` ${plural(h, 'hour')}` : ''); };
+  const leftShare = (m) => Math.max(2, Math.min(100, (100 * (m.closes_at - Date.now() / 1000)) / (m.closes_at - m.sent_at)));
+  const dayOf = (sec) => new Date(sec * 1000).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+  /* The mini courses have no cover of their own, so each borrows the plot it teaches. */
+  const MAILART = { 'inference-from-zero': 'res-inference', 'arima-from-zero': 'ts-arima', 'reading-model-output': 'ds-regression', 'regression-health-check': 'res-linear-models', 'which-test': 'res-test-selection', 'beyond-straight-lines': 'res-glm', 'bayesian-decisions': 'res-bayes', 'hidden-structure': 'res-multivariate', 'data-that-clumps': 'res-mixed', resampling: 'res-estimation', 'time-series-toolkit': 'ts-decomposition', 'foundations-extras': 'res-probability' };
+  const mailArt = (m, o) => (m.page || !m.course ? K.pic(/interview/i.test(m.subject) ? 'talk' : 'code') : RSArt.svg(MAILART[m.course] || m.course, o));
+  const MAILSETS = [['all', 'All', () => true], ['todo', 'To do', mailTodo], ['done', 'Finished', (m) => m.finished], ['shut', 'Closed', (m) => !mailOpen(m)]];
+  const mailSet = (k) => (k === 'ahead' ? (S.emails.ahead || []) : inbox().filter(MAILSETS.find((x) => x[0] === k)[2]));
+  const mailFind = (k) => [...inbox(), ...((S.emails && S.emails.ahead) || [])].find((m) => m.key === k);
+  function mailRow(m) {
+    const open = mailOpen(m), s = m.finished ? `<span class="s ok" title="Finished">${I.ok}</span>` : !open ? `<span class="s" title="Closed">${I.lock}</span>` : m.closes_at ? `<span class="s t" title="Left to open it"><span data-ends="${m.closes_at}">${leftShort(m.closes_at)}</span><i class="bar"><i style="width:${leftShare(m).toFixed(0)}%"></i></i></span>` : '<span></span>';
+    return `<li><button type="button" class="ml${open ? '' : ' shut'}" data-mail="${m.key}"${m.key === mailKey ? ' aria-current="true"' : ''}><span class="tile">${mailArt(m, { sm: 1 })}</span><span class="w"><b>${esc(m.subject)}</b><small>${m.course_title ? esc(m.course_title) + (m.part ? `, ${m.part} of ${m.parts}` : '') : 'Free page'}</small></span>${s}</button></li>`;
+  }
+  function mailList() {
+    const l = mailSet(mailShow), out = []; let was = '';
+    const mon = MONDAY - 432e5, last = plus(MONDAY, -7) - 432e5, yr = new Date().getFullYear();
+    l.forEach((m) => {
+      const d = new Date(m.sent_at * 1000), g = !m.sent_at ? 'Not emailed yet' : d >= mon ? 'This week' : d >= last ? 'Last week' : d.toLocaleDateString('en-US', { month: 'long', ...(d.getFullYear() === yr || TODAY - d < 200 * DAY ? {} : { year: 'numeric' }) });
+      if (g !== was) { out.push(`${was ? '</ol>' : ''}<h3>${g}</h3><ol>`); was = g; } out.push(mailRow(m));
+    });
+    return out.length ? out.join('') + '</ol>' : `<p class="sub none">${mailShow === 'todo' ? 'You are all caught up.' : 'Nothing here yet.'}</p>`;
+  }
+  function mailPane(m) {
+    const open = mailOpen(m), shutN = inbox().filter((x) => !mailOpen(x)).length, kin = m.parts ? [...inbox(), ...(S.emails.ahead || [])].filter((x) => x.course === m.course) : [];
+    const segs = m.parts ? `<span class="segs" aria-hidden="true">${Array.from({ length: m.parts }, (_, i) => { const x = kin.find((y) => y.part === i + 1); return `<i class="${x && x.finished ? 'd' : i + 1 === m.part ? 'n' : ''}"></i>`; }).join('')}</span>` : '';
+    const say = !open ? `<b>${m.finished ? 'Finished, and' : 'It'} closed on ${short(new Date(m.closes_at * 1000))}</b>`
+      : m.finished && !m.closes_at ? `<b class="ok">${I.ok} Finished</b>`
+      : m.closes_at ? `<b class="${m.closes_at * 1000 - Date.now() < 432e5 ? 'late' : ''}">Closes in <span data-ends="${m.closes_at}" data-long>${leftLong(m.closes_at)}</span></b><span class="bar"><i style="width:${leftShare(m).toFixed(0)}%"></i></span>`
+      : `<b>${m.page ? 'Free to read at any time' : paid() ? 'Open on your plan' : onPass() ? 'Open during your free pass' : 'This one stays open'}</b>`;
+    const act = open ? go6(m.url, m.page ? 'Read it' : m.finished ? 'Open it again' : 'Open the lesson', 'email-lesson') : upgrade(shutN > 1 ? `Unlock all ${shutN} closed lessons` : 'Unlock this lesson', 'emails', 'gold');
+    return `<div class="mhd"><div><h2>${esc(m.subject)}</h2><p class="sub">${m.sent_at ? dayOf(m.sent_at) : 'Yours before the email goes out'}${m.minutes ? `, ${m.minutes} minutes` : ''}</p>${m.course_title ? `<div class="kin"><span>${esc(m.course_title)}</span>${segs}</div>` : ''}</div><span class="cov">${mailArt(m)}</span></div><div class="txt" data-txt="${m.key}">${mailWords(m.key)}</div><div class="mfoot">${act}<span class="say">${say}</span></div>`;
+  }
+  const mailWords = (k) => { const t = mailText[k]; return !t ? '<i class="sk"></i><i class="sk"></i><i class="sk w"></i><i class="sk"></i><i class="sk w"></i>' : t.length ? t.map((p) => `<p>${esc(p).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\n/g, '<br>')}</p>`).join('') : '<p class="sub">The text of this email did not load. The lesson itself is not affected.</p>'; };
+  function mailLoad(k) {
+    if (mailText[k]) return;
+    (demo ? Promise.resolve({ text: (S.emails.words || {})[k] || [] }) : api('/api/me/emails?key=' + encodeURIComponent(k))).catch(() => null).then((r) => {
+      const t = (r && r.text) || []; if (t.length) mailText[k] = t;
+      document.querySelectorAll(`[data-txt="${k}"]`).forEach((e) => { mailText[k] = t; e.innerHTML = mailWords(k); if (!t.length) delete mailText[k]; });
+    });
+  }
+  const mailSmall = () => window.matchMedia('(max-width:900px)').matches;
+  function mailPick(k, el) {
+    const m = mailFind(k); if (!m) return; mailKey = k;
+    if (mailSmall()) { sheet(`<button type="button" class="x" data-close aria-label="Close">${I.x}</button><div class="msg">${mailPane(m)}</div>`, 'msheet'); return mailLoad(k); }
+    document.querySelectorAll('#view-emails [data-mail]').forEach((b) => (b === el || b.dataset.mail === k ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
+    const p = $('dh-msg'); p.innerHTML = mailPane(m); p.querySelector('.txt').scrollTop = 0; mailLoad(k);
+  }
+  function mailRule() {
+    const E = S.emails, noClock = inbox().every((m) => mailOpen(m) && !m.closes_at);
+    return noClock && paid() ? 'Every lesson stays open on your plan' : noClock && onPass() ? 'Every lesson is open during your free pass'
+      : `Each lesson stays open for ${span(E.window_hours)}${E.finished_stay ? ', or for good once you finish it' : ''}`;
+  }
+  function mailFoot() {
+    const E = S.emails, on = !!E.on;
+    const say = !on ? ['Daily emails are off', 'Everything above stays here'] : E.paused_until ? ['Paused', `Back on ${short(new Date(E.paused_until * 1000))}`] : E.next ? ['Next email', E.next] : ['Daily emails are on', ''];
+    return `<span><small>${say[0]}</small>${say[1] ? `<b>${esc(say[1])}</b>` : ''}</span><button type="button" class="sw" role="switch" aria-checked="${on}" aria-label="Send me the daily email" data-mailon><i></i></button>`;
+  }
+  function drawMail() {
+    const v = $('view-emails'), E = S.emails, n = inbox().filter(mailNew).length, tab = $('dh-mailn');
+    tab.hidden = !n; tab.textContent = n; mailOpenN = inbox().filter(mailOpen).length;
+    if (!E) { v.innerHTML = '<div class="card pad"><h2>Daily emails</h2><p class="sub">Your emails did not load. Refresh the page to try again.</p></div>'; return; }
+    if (!inbox().length && !(E.ahead || []).length) {
+      v.innerHTML = `<div class="card mail0"><div class="arts" aria-hidden="true">${['res-inference', 'ts-arima', 'res-test-selection', 'res-bayes'].map((a) => `<span class="cov">${RSArt.svg(a)}</span>`).join('')}</div>
+        ${E.on ? `<div><h2>Your first lesson is on its way</h2><p>It will show up here and in your inbox. ${mailRule()}.</p></div>` : `<div class="optin"><div><h2>A short lesson in your inbox each morning</h2><p>Free, and every one you get is kept here. ${mailRule()}.</p><button type="button" class="btn" data-optin>Send me the lessons</button></div></div>`}</div>`; return;
+    }
+    const at = ['.mrows', '.txt'].map((s) => (v.querySelector(s) || {}).scrollTop || 0);
+    const sets = [...MAILSETS.map(([k, name]) => [k, name, mailSet(k).length]), ['ahead', 'Read ahead', (E.ahead || []).length]].filter(([k, , c]) => k === 'all' || c);
+    if (!sets.some((s) => s[0] === mailShow && s[2])) mailShow = inbox().length ? 'all' : 'ahead';
+    if (!mailFind(mailKey)) mailKey = (mailNext() || inbox()[0] || E.ahead[0]).key;
+    v.innerHTML = `<div class="card mailbox"><div class="mlist"><div class="mtop"><h2>Daily emails</h2><p class="sub">${mailRule()}</p><div class="msets" role="group" aria-label="Show">${sets.map(([k, name, c]) => `<button type="button" data-mailset="${k}" aria-pressed="${k === mailShow}">${name}<small>${c}</small></button>`).join('')}</div></div><div class="mrows" id="dh-mrows">${mailList()}</div><div class="mft">${mailFoot()}</div></div><section class="msg" id="dh-msg" aria-label="The email">${mailPane(mailFind(mailKey))}</section></div>`;
+    ['.mrows', '.txt'].forEach((s, i) => { v.querySelector(s).scrollTop = at[i]; });
+    if (view === 'emails' && !mailSmall()) mailLoad(mailKey);
+  }
+  window.matchMedia('(max-width:900px)').addEventListener('change', () => { if (drawn && view === 'emails' && mailFind(mailKey) && !mailSmall()) mailLoad(mailKey); });
+  setInterval(() => {
+    if (document.hidden || !drawn || !S.emails) return;
+    if (inbox().filter(mailOpen).length !== mailOpenN) {        // one has just closed
+      drawMail(); drawBell(); if (!picking) { drawHome(); grow(); }
+      const d = $('dh-sheet'); if (d.open && d.querySelector('.msg')) mailPick(mailKey);
+      return;
+    }
+    document.querySelectorAll('[data-ends]').forEach((e) => { e.textContent = ('long' in e.dataset ? leftLong : leftShort)(+e.dataset.ends); });
+  }, 3e4);
+
   /* ---------- the bell ---------- */
   function notes() {
     const o = [], t0 = Math.floor(TODAY / 1000) - 43200, add = (icon, text, at, url) => o.push({ icon, text, at, url }), pass = S.me && S.me.pass;
@@ -431,7 +528,7 @@
     if (risk() && streak() > 1) add(I.fire, `Solve one exercise today to keep your ${streak()} day streak`, t0, '#practice');
     if (R && st.plan) { const g = schedule(st.plan).gap; if (g < 0) add(I.cal, `You are ${plural(-g, 'lesson')} behind your plan`, t0, '#plan'); }
     ((S.tracks && S.tracks.tracks) || []).filter((t) => t.claimable).forEach((t) => add(I.seal, `You can claim ${t.name}`, t0, '/account-certificates.html'));
-    ((S.shelf && S.shelf.open) || []).filter((x) => x.slug && !x.finished).slice(0, 3).forEach((x) => add(I.mail, `${x.subject}: open for ${hours(x.closes_at)} more hours`, x.sent_at || t0, href(x.slug)));
+    inbox().filter(mailNew).slice(0, 3).forEach((x) => add(I.mail, x.closes_at ? `${x.subject}: closes in ${leftLong(x.closes_at)}` : x.subject, x.sent_at, x.url));
     ((S.certs && S.certs.items) || []).forEach((c) => add(I.seal, `Your ${c.track_name} certificate is ready to share`, c.issued_at, c.verify_url || '#record'));
     ((S.shelf && S.shelf.milestones && S.shelf.milestones.earned) || []).slice(0, 3).forEach((b) => add(I.target, `You earned ${b.name}: ${b.blurb}`, b.at, '#record'));
     return o.sort((a, b) => b.at - a.at).slice(0, 7);
@@ -478,17 +575,17 @@
   const grow = () => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('i[data-w]').forEach((i) => { i.style.width = i.dataset.w + '%'; })));
   function draw() {
     const k = trackKey(); R = k ? buildRoute(k) : null; F = R ? focus(R) : null;
-    drawTop(); drawXp(); drawHome(); drawPlan(); drawPractice(); drawRecord(); drawBell(); drawBar(); grow(); heatEnd();
+    drawTop(); drawXp(); drawHome(); drawPlan(); drawMail(); drawPractice(); drawRecord(); drawBell(); drawBar(); grow(); heatEnd();
     if (R && !picking) fillSlide();
     drawn = true;
   }
   const heatEnd = () => document.querySelectorAll('.heat').forEach((h) => { h.scrollLeft = h.scrollWidth; });
-  const VIEWS = ['home', 'plan', 'practice', 'record'];
+  const VIEWS = ['home', 'plan', 'emails', 'practice', 'record'];
   function show(v, focusTab) {
     if (!VIEWS.includes(v)) v = 'home';
     VIEWS.forEach((x) => { const t = $('tab-' + x), s = $('view-' + x), on = x === v; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; s.hidden = !on; s.classList.toggle('go', on && drawn && view !== v); if (on && focusTab) t.focus({ preventScroll: true }); });
     if (view !== v) sig('dash_click', 'tab:' + v); view = v;
-    heatEnd();
+    heatEnd(); if (v === 'emails' && drawn && mailFind(mailKey) && !mailSmall()) mailLoad(mailKey);
     $('dh-bar').hidden = v !== 'home' || !R || !F || F.locked || picking;
   }
   const go = (v, f) => { show(v, f); history.replaceState(null, '', v === 'home' ? location.pathname + location.search : '#' + v); };
@@ -537,16 +634,25 @@
     if ((x = on('.opt'))) return answer(x);
     if ((x = on('[data-recall]'))) return askRecall(x.closest('.recall'));
     if ((x = on('[data-review]'))) { sheet(`<button type="button" class="x" data-close aria-label="Close">${I.x}</button><section class="recall"><div><h2>One from memory</h2><p class="sub">Finding your question...</p></div></section>`); RSDaily.run(true); return askRecall($('dh-sheet').querySelector('.recall'), bySlug(x.dataset.review)); }
+    if ((x = on('[data-mail]'))) return mailPick(x.dataset.mail, x);
+    if ((x = on('[data-mailset]'))) { mailShow = x.dataset.mailset; document.querySelectorAll('[data-mailset]').forEach((b) => b.setAttribute('aria-pressed', b === x)); const l = $('dh-mrows'); l.innerHTML = mailList(); l.scrollTop = 0; return; }
+    if ((x = on('[data-mailon]'))) {
+      const to = x.getAttribute('aria-checked') !== 'true', foot = x.closest('.mft'); x.disabled = true;
+      (demo ? Promise.resolve() : post('/api/me/email-prefs', { nurture: to })).then(() => { S.optin = { ...S.optin, nurture: to }; S.emails.on = to; foot.innerHTML = mailFoot(); foot.querySelector('.sw').focus({ preventScroll: true }); sig('dash_click', 'daily-email:' + (to ? 'on' : 'off')); }).catch(() => { x.disabled = false; foot.querySelector('small').textContent = 'That did not save. Try again.'; });
+      return;
+    }
     if ((x = on('[data-optin]'))) {
       x.disabled = true;
-      post('/api/me/email-optin', { optin: true, surface: 'dashboard-card', default_state: 'off' }).then(() => { S.optin.nurture = true; x.closest('.optin').innerHTML = '<div><b>You’re in.</b><span class="sub">The first lesson is on its way.</span></div>'; try { gtag('event', 'nurture_optin', { placement: 'dashboard-card' }); } catch (err) { /* blocked */ } }).catch(() => { x.disabled = false; });
+      post('/api/me/email-optin', { optin: true, surface: 'dashboard-card', default_state: 'off' }).then(() => { S.optin = { ...S.optin, nurture: true }; if (S.emails) S.emails.on = true; x.closest('.optin').innerHTML = '<div><b>You’re in.</b><span class="sub">The first lesson is on its way.</span></div>'; try { gtag('event', 'nurture_optin', { placement: 'dashboard-card' }); } catch (err) { /* blocked */ } }).catch(() => { x.disabled = false; });
       return;
     }
     if ((x = on('[data-optin-no]'))) { try { localStorage.setItem('rsc-optin-dismiss', String(Date.now())); } catch (err) { /* blocked */ } x.closest('.optin').remove(); }
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closePops();
-    if (e.target.closest && e.target.closest('[role=tab]') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) go(VIEWS[(VIEWS.indexOf(view) + (e.key === 'ArrowRight' ? 1 : 3)) % 4], true);
+    const row = e.target.closest && e.target.closest('[data-mail]'), by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (row && by) { const l = [...document.querySelectorAll('[data-mail]')], to = l[l.indexOf(row) + by]; e.preventDefault(); if (to) { to.focus(); if (!mailSmall()) mailPick(to.dataset.mail, to); } }
+    if (e.target.closest && e.target.closest('[role=tab]') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) go(VIEWS[(VIEWS.indexOf(view) + (e.key === 'ArrowRight' ? 1 : VIEWS.length - 1)) % VIEWS.length], true);
   });
   document.addEventListener('change', (e) => { const x = e.target.closest('[data-own]'); if (x) setPlan({ ...st.plan, own: st.plan.own.map((m) => (m.id === x.dataset.own ? { ...m, done: x.checked } : m)) }); });
   document.addEventListener('submit', (e) => {
@@ -576,9 +682,9 @@
   }
   function sample(f, cs) {
     loadCatalogue(cs);
-    const now = Math.floor(Date.now() / 1000), d = demo === 'new' ? { stats: {}, learner: { state: {}, done: [] }, activity: { days: {}, spree: { current: 0, best: 0 }, unfinished: [] }, rank: { ...f.dash.rank, name: 'Newcomer', index: 0, next: null } } : f.dash;
+    const now = Math.floor(Date.now() / 1000), d = demo === 'new' ? { stats: {}, emails: { items: [], ahead: [], window_hours: f.dash.emails.free.window_hours }, optin: { decided: true, nurture: false }, learner: { state: {}, done: [] }, activity: { days: {}, spree: { current: 0, best: 0 }, unfinished: [] }, rank: { ...f.dash.rank, name: 'Newcomer', index: 0, next: null } } : f.dash;
     if (demo === 'new') return d;
-    (d.shelf.open || []).forEach((o, i) => { o.closes_at = now + (12 + 27 * i) * 3600; o.sent_at = o.closes_at - 72 * 3600; });
+    d.emails = { ...d.emails[demo === 'pro' ? 'pro' : 'free'], words: { ...d.emails.free.words, ...d.emails.pro.words } }; [...d.emails.items, ...d.emails.ahead].forEach((m) => { if (m.sent_at) m.sent_at += now; if (m.closes_at) m.closes_at += now; });
     d.minutes = K.sampleDays(); d.play = { track_xp: { ts: 1180 }, games: [], solved: {} };
     d.stats.last_active_date = new Date().toISOString().slice(0, 10); d.quests.ends = MONDAY / 1000 + 6.5 * 86400;
     for (let i = 0; i < 360; i++) { const r = (i * 37 + 11) % 17; if (i < 12 || (i < 220 && r > 6) || r > 13) d.activity.days[iso(plus(TODAY, -i))] = 1 + (r % 8) + (i < 30 ? 2 : 0); }
@@ -591,7 +697,7 @@
   function boot() {
     const shared = [soft('/courses.json', { cache: 'no-cache' }, 25000), soft('/www/sidebar.json'), soft('/api/nurture/catalog')];
     const fail = (e) => { $('dh-sub').textContent = 'Your dashboard did not load. Refresh the page to try again.'; console.error('[dashboard]', e); };
-    if (demo) return Promise.all([soft('/www/dashboard-demo.json?v=2'), ...shared]).then((r) => start({ user: { display_name: 'Selva Prabhakaran', created_at: 1789000000 }, pro: demo === 'pro' }, sample(r[0], r[1]), r[1], r[2], r[3])).catch(fail);
+    if (demo) return Promise.all([soft('/www/dashboard-demo.json?v=3'), ...shared]).then((r) => start({ user: { display_name: 'Selva Prabhakaran', created_at: 1789000000 }, pro: demo === 'pro' }, sample(r[0], r[1]), r[1], r[2], r[3])).catch(fail);
     fresh().then((t) => {
       if (!t) return toSignin();
       return Promise.all([api('/api/me'), api('/api/me/dash'), ...shared]).then((r) => {
