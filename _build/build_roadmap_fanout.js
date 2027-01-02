@@ -686,6 +686,8 @@ function rail(trackKey, onOverview) {
     '<div class="rmx-key">' +
       '<a class="rmx-back" href="/roadmap/">' + ICON_BACK + 'All tracks</a>' +
       '<h1>' + esc(role) + '</h1>' +
+      // Renamed 2026-11-26; people who started it as Researcher still look for that name.
+      (trackKey === 'researcher' ? '<span class="rmx-cert" style="font-weight:500;color:#8ab4a3">(formerly Researcher)</span>' : '') +
       (L.cert ? '<span class="rmx-cert">' + esc(L.cert) + '</span>' : '') +
       (totalLessons
         ? '<div class="rmx-rail-meta"><span>' + builtSecs.length + ' courses &middot; ' + totalLessons + ' lessons</span><span data-rmx-done>0 done</span></div>' +

@@ -6,7 +6,7 @@
    tier/lifetime/final blocks already on the page. */
 (function () {
   'use strict';
-  var TRACK = { ds: 'Data Scientist', ts: 'Forecaster', researcher: 'Researcher', developer: 'R Developer' };
+  var TRACK = { ds: 'Data Scientist', ts: 'Forecaster', researcher: 'Applied Statistician', developer: 'R Developer' };
   /* A member's billing cycle, in the two word-forms this page's copy needs.
      Quarterly members exist, because the plan is sold from the roadmap Pro
      panel, and a two-way month-or-year test would tell every one of them that
@@ -170,7 +170,7 @@
     var teamName = plan.team && plan.team.name;
 
     if (kind === 'single') {
-      banner('You are on Single Track Pro, ' + (TRACK[plan.track] || 'one track') + '.', 'Renews ' + renews + '.', [
+      banner('You are on Single Track Pro, ' + (TRACK[plan.track] || 'one track') + (plan.track === 'researcher' ? ' (formerly Researcher)' : '') + '.', 'Renews ' + renews + '.', [
         btn('Manage billing', function (e) { manageBilling(e.target, token); }), dash]);
       if (single) {
         ribbon(single, 'Your plan'); single.classList.add('held');

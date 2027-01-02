@@ -2,8 +2,8 @@
   function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');}
   function freeHref(t){return (RM2.links&&RM2.links[t])||RM.STOP_LINKS[t]||'/tutorials/';}
   var CV={foundations:'--core',analyst:'--core',ds:'--ds',ts:'--ts',researcher:'--res',developer:'--dev',mleng:'--mle','product-ds':'--pds'};
-  var ROLE={foundations:'New to R',analyst:'Data Analyst',ds:'Data Scientist',ts:'Forecaster',researcher:'Researcher',developer:'R Developer',mleng:'ML Engineer','product-ds':'Product Data Scientist'};
-  var CHIP={foundations:'Foundations',analyst:'Data Analyst track',ds:'Data Scientist track',ts:'Forecaster track',researcher:'Researcher track',developer:'R Developer track',mleng:'ML Engineer track','product-ds':'Product Data Scientist track'};
+  var ROLE={foundations:'New to R',analyst:'Data Analyst',ds:'Data Scientist',ts:'Forecaster',researcher:'Applied Statistician',developer:'R Developer',mleng:'ML Engineer','product-ds':'Product Data Scientist'};
+  var CHIP={foundations:'Foundations',analyst:'Data Analyst track',ds:'Data Scientist track',ts:'Forecaster track',researcher:'Applied Statistician track (formerly Researcher)',developer:'R Developer track',mleng:'ML Engineer track','product-ds':'Product Data Scientist track'};
   var ALLOWED=Object.keys(ROLE); // derived, so a new role can never be half-registered
   var UNLOCK='<a class="tag pro" href="/pricing.html" title="Unlock with Pro" onclick="event.stopPropagation()">Pro</a>';
   var ROWLOCK='<svg class="lk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg>';
@@ -267,7 +267,7 @@
   if(projs.length){
     document.getElementById('pgrid').innerHTML=projs.map(function(p){var cv=DCV[p.domain]||'--ds';
       return '<span class="prow soon" style="--c:var('+cv+')">'+
-        '<span class="pmid"><b>'+esc(p.name)+'</b><span class="pd"><span class="dom">'+esc(p.domain)+'.</span> '+esc(p.blurb)+'</span></span>'+
+        '<span class="pmid"><b>'+esc(p.name)+'</b><span class="pd"><span class="dom">'+esc(p.domain==='Researcher'?'Applied Statistician':p.domain)+'.</span> '+esc(p.blurb)+'</span></span>'+
         '<span class="ptag soon">Planned</span></span>';}).join('');
   } else {
     document.getElementById('projects-sec').style.display='none';
