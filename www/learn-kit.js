@@ -57,7 +57,8 @@
     try { fetch('/api/signal', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + K.token() }, body: JSON.stringify({ s, p: location.pathname, m: String(m || '').slice(0, 190), a: localStorage.getItem('rsc-aid') || '' }) }).catch(() => {}); } catch (e) { /* never in the way */ }
   };
 
-  /* For the ?demo= pages: this week so far, and nine minutes today. */
+  /* For the ?demo= pages: the sets played, this week so far, and nine minutes today. */
+  K.sampleSets = { 'l1-1': 3, 'l1-2': 2, 'l1-3': 3, 'l1-4': 3, 'l1-5': 2, 'l1-7': 1, 'l1-8': 2, 'l1-check': 2, 'l2-1': 2, 'l2-2': 3, 'g-draw-0': 3, 'g-draw-1': 2, 'g-match-0': 3, 'g-parts-0': 3, 'g-parts-1': 1, 'g-speed-0': 2, 'mock-1': 2 };
   K.sampleDays = () => {
     const days = [], now = new Date(), k = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     [552, 1020, 900, 984, 610, 930, 960].forEach((secs, i) => { const d = new Date(now); d.setDate(now.getDate() - i); days.push({ day: k(d), secs, target: 900, met: secs >= 900 }); });
@@ -111,7 +112,8 @@
     return { q: text || head, opts, ok: q.dataset.correct, yes: tidy('.lesson-qfb-ok'), no: tidy('.lesson-qfb-no') };
   }).filter((x) => x && x.q.length > 24);
 
-  /* ---------- a picture for each game: the same hand as course-art.js ---------- */
+  /* ---------- the games' names, and a picture for each: the same hand as course-art.js ---------- */
+  K.NAMES = { parts: 'Pull It Apart', odd: 'Odd Point Out', steady: 'Hold Steady', updown: 'Next Move', match: 'Echo Match', shift: 'Break Point', draw: 'Beat Last Year', gap: 'Missing Months', judge: 'Closest Call', band: 'Safe Range', shop: 'Stock the Shelves', tune: 'Trend Tuner', alpha: 'Find the Alpha', boxcox: 'Even the Swings', name: 'Name That Model', residuals: 'Leftover Clues', lag: 'Follow the Leader', leak: 'No Peeking', order: 'Step by Step', finish: 'Finish the Line', talk: 'Interview Room', speed: 'Sixty Seconds', memory: 'Flashback' };
   const P = { a: '#146b48', b: '#dc9115', c: '#b7dac7', h: '#a6cbb8', bg: '#e6f2eb', w: '#fff', p: '#f7dd9f' };
   const wave = (n, f) => Array.from({ length: n }, (_, i) => [14 + (132 * i) / (n - 1), f(i, i / (n - 1))]);
   const ln = (pts, col, w, x) => `<path d="M${pts.map((p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L')}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${x || ''}/>`;
@@ -149,7 +151,26 @@
     order: () => [0, 1, 2, 3].map((k) => box(30, 8 + k * 22, 112, 17, k === 1) + `<circle cx="17" cy="${16.5 + k * 22}" r="7.500" fill="${k === 1 ? P.b : P.a}"/><text x="17" y="${20 + k * 22}" text-anchor="middle" font-family="Inter Tight,sans-serif" font-weight="800" font-size="10" fill="#fff">${k + 1}</text><rect x="38" y="${14 + k * 22}" width="${[70, 88, 56, 78][k]}" height="5" rx="2" fill="${k === 1 ? P.b : P.c}"/>`).join(''),
     talk: () => `<path d="M18 14h84a6 6 0 0 1 6 6v30a6 6 0 0 1-6 6H44L30 68V56H18a6 6 0 0 1-6-6V20a6 6 0 0 1 6-6z" fill="#fff" stroke="${P.a}" stroke-width="2.600"/><rect x="24" y="26" width="70" height="5" rx="2" fill="${P.c}"/><rect x="24" y="38" width="46" height="5" rx="2" fill="${P.c}"/><path d="M142 46H78a6 6 0 0 0-6 6v20a6 6 0 0 0 6 6h42l12 11V78h10a6 6 0 0 0 6-6V52a6 6 0 0 0-6-6z" fill="${P.p}" stroke="${P.b}" stroke-width="2.600"/><path d="M100 62l7 7 14-14" fill="none" stroke="${P.b}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
     memory: () => `<g fill="#fff" stroke-width="2"><rect x="50" y="14" width="76" height="54" rx="6" stroke="${P.h}" transform="rotate(9 88 41)"/><rect x="42" y="20" width="76" height="54" rx="6" stroke="${P.a}" transform="rotate(3 80 47)"/><rect x="34" y="28" width="78" height="56" rx="6" stroke="${P.b}" stroke-width="2.800"/></g><rect x="45" y="41" width="54" height="5.500" rx="2" fill="${P.c}"/><rect x="45" y="53" width="38" height="5.500" rx="2" fill="${P.c}"/><circle cx="96" cy="69" r="7" fill="${P.b}"/>`,
+    mail: () => `<path d="M22 46 80 8l58 38v44a5 5 0 0 1-5 5H27a5 5 0 0 1-5-5z" fill="${P.a}"/><rect x="34" y="18" width="92" height="62" rx="5" fill="#fff" stroke="${P.h}" stroke-width="1.400"/>` + ln(Array.from({ length: 22 }, (_, i) => [43 + i * 3.5, 48 - i * 0.55 - 9 * Math.sin(i * 0.72)]), P.b, 3) + `<path d="M22 47l58 31 58-31v43a5 5 0 0 1-5 5H27a5 5 0 0 1-5-5z" fill="${P.c}"/><path d="M24 93l44-21M136 93 92 72" stroke="#fff" stroke-width="2.400" stroke-linecap="round"/>`,
     code: () => `<rect x="20" y="12" width="120" height="76" rx="6" fill="#0f2b20"/><circle cx="30" cy="21" r="2.500" fill="${P.b}"/><circle cx="38" cy="21" r="2.500" fill="${P.c}"/>` + [[30, 34, 34, P.p], [68, 34, 40, P.c], [38, 46, 52, '#57b98a'], [38, 58, 30, '#57b98a'], [72, 58, 44, P.c], [30, 70, 22, P.p]].map(([x, y, w, c]) => `<rect x="${x}" y="${y}" width="${w}" height="5.500" rx="2" fill="${c}"/>`).join('')
   };
   K.pic = (id) => `<svg class="art" viewBox="0 0 160 100" aria-hidden="true">${PIC[id]()}</svg>`;
+
+  /* A picture of what one lesson is about, read off its title. The first match
+     wins: a name from PIC above, else a course cover. No match: its own course. */
+  const ABOUT = [[/forecast distribution|prediction interval/i, 'band'], [/residual|ljung/i, 'residuals'], [/leak/i, 'leak'], [/rolling.origin/i, 'ts-toolbox'], [/accuracy|\bMASE\b|LOO and WAIC|compare bayesian/i, 'judge'], [/box.cox/i, 'boxcox'], [/stationar|unit root/i, 'steady'], [/outlier|anomal|cook.s distance|one point/i, 'odd'], [/changepoint|segmented|breakpoint/i, 'res-model-strategy'],
+    [/missing values/i, 'gap'], [/smoothing|holt/i, 'alpha'], [/lagged|transfer function|arimax|external predictor/i, 'lag'], [/benchmark|naive/i, 'draw'], [/whole distribution|expected value/i, 'shop'], [/auto.?arima/i, 'tune'], [/\bACF\b/, 'ts-arima'], [/cointegration/i, 'ts-multivariate'], [/interview/i, 'talk'],
+    [/p-value|test statistic/i, 't-test'], [/credible|confidence interval|coverage|actually cover/i, 'res-inference'], [/collinear/i, 'da-joins'], [/interaction/i, 'ds-reg-glm-expert'], [/assumption/i, 'res-linear-models'], [/autocorrelated errors|durbin/i, 'ts-regression'], [/heterosced|heterosked|robust/i, 'ds-regression'], [/logistic|odds ratio/i, 'res-glm'],
+    [/poisson|binomial|count data/i, 'pds-trust'], [/prior|bayes. theorem|conditional prob/i, 'res-bayes'], [/posterior predictive/i, 'ds-uncertainty'], [/hierarchical|pooling|random (intercept|slope)/i, 'res-mixed'], [/central limit|law of large|averages go normal/i, 'res-probability'], [/which distribution|permutation|bayesian t-test/i, 'ds-robustness-drift'], [/bootstrap|likelihood/i, 'res-estimation'], [/power analysis|sample size/i, 'pds-design'],
+    [/practical significance|effect size|equivalence/i, 'pds-heterogeneity'], [/which (statistical )?test|nonparametric|chi.square/i, 'res-test-selection'], [/anova|tukey|post.hoc|kruskal|mann.whitney|welch/i, 'res-anova'], [/fisher/i, 'res-design'], [/\bPCA\b|factor analysis/i, 'res-multivariate'], [/cluster/i, 'ds-unsupervised']];
+  K.art = (title, course, o) => { const hit = ABOUT.find((x) => x[0].test(title)), id = hit ? hit[1] : course; return PIC[id] ? K.pic(id) : RSArt.svg(id, o); };
+
+  /* ---------- what every page here opens with: one thing to do, and today ---------- */
+  K.feature = (o) => `<section class="card feat${o.rail ? ' has' : ''}" aria-label="${esc(o.label)}">${o.rail || ''}<div class="pane"><div class="ft"><h2>${o.title}</h2>${o.line == null ? '' : `<p id="ft-line">${o.line}</p>`}<div class="act" id="dh-act">${o.act}</div></div><span class="fa" id="ft-art">${o.art}</span>${o.foot ? `<div class="ff">${o.foot}</div>` : ''}</div></section>`;
+  K.segs = (n, cls) => `<span class="segs" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${cls(i)}"></i>`).join('')}</span>`;
+  K.today = (a, b, foot) => `<section class="card status" aria-label="Today and this week"><div class="dayrow">${a}${RSDaily.dial()}${b}</div><ol id="dh-wk" aria-label="This week, day by day"></ol>${foot || ''}</section>`;
+
+  /* ---------- the sets of a practice hub, in order, and the one to play next ---------- */
+  K.sets = (levels) => levels.flatMap((L, i) => [...L.sets.filter((s) => s[2] !== 'r').map((s) => ({ id: s[0], game: s[2], name: K.NAMES[s[2]], level: i })), { id: L.check[0], game: 'check', name: `Level ${i + 1} checkpoint`, level: i }]);
+  K.nextSet = (levels, got, after) => { const all = K.sets(levels), from = after ? all.findIndex((x) => x.id === after) + 1 : 0, l = all.slice(from).concat(all.slice(0, from)); return l.find((x) => !got[x.id]) || l.find((x) => got[x.id] < 3) || null; };
 })();

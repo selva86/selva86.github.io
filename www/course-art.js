@@ -7,6 +7,7 @@
      window.RSArt.svg(courseId)               the cover
      window.RSArt.svg(courseId, { sm: 1 })    a thumbnail under 90px
      window.RSArt.svg(courseId, { lg: 1 })    a large panel: a white sheet on graph paper
+     window.RSArt.svg(courseId, { bare: 1 })  no ground, to sit on a page's own
 
    The plot sits in the middle 160 x 100 and the ground runs far past it, so
    give the svg a box with overflow hidden and any shape works: a wide card
@@ -205,7 +206,7 @@
         for (i = -25; i <= 35; i++) paper += 'M-300 ' + i * 10 + 'H460';
         paper = '<path d="' + paper + '" stroke="' + HAIR + '" stroke-width=".5" opacity=".6"/><rect x="0" y="-10" width="160" height="120" rx="6" fill="' + WHITE + '" stroke="' + HAIR + '" stroke-width=".6"/>';
       }
-      return '<svg class="art" viewBox="0 0 160 100" aria-hidden="true" focusable="false"><rect x="-300" y="-250" width="760" height="600" fill="' + GROUND + '"/>' + paper + '<g' + (SM ? ' transform="translate(80 50) scale(1.02) translate(-80 -50)"' : '') + '>' + (M[MAP[id]] || M.scatter)(rng(id)) + '</g></svg>';
+      return '<svg class="art" viewBox="0 0 160 100" aria-hidden="true" focusable="false">' + (o && o.bare ? '' : '<rect x="-300" y="-250" width="760" height="600" fill="' + GROUND + '"/>') + paper + '<g' + (SM ? ' transform="translate(80 50) scale(1.02) translate(-80 -50)"' : '') + '>' + (M[MAP[id]] || M.scatter)(rng(id)) + '</g></svg>';
     }
   };
 })();

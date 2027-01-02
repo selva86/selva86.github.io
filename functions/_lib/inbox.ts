@@ -1,6 +1,6 @@
-// Every daily email a reader has been sent, and what each one opens today.
-// Behind the dashboard's Daily emails tab (GET /api/me/emails and the `emails`
-// block of /api/me/dash).
+// Every daily lesson a reader has been emailed, whether it is open today, and
+// the mini courses those lessons make up. This is the `emails` block of
+// /api/me/dash, drawn by the dashboard's Daily lessons tab.
 //
 // NO WINDOW LENGTH IS WRITTEN HERE, AND NONE MAY BE. Two series send daily
 // emails, `seq:<n>` and `dseq:<n>`, and each registry carries its own
@@ -18,24 +18,36 @@ import proLessons from "../_data/pro-lessons.json";
 import type { User } from "./db";
 import { ALWAYS_OPEN_SEND, DAILY_WINDOW_SEC, checksNeeded } from "./dailyflagship";
 import { LAST_SEND, SENDS, nextSendFrom } from "./dailycadence";
-import { dailyUrl, getDailyCopy } from "./dailyemails";
+import { dailyUrl } from "./dailyemails";
 import { resolveScope, scopeCovers } from "./entitlement";
-import { SEQ_ITEMS, getSeqCopy, getSeqPlan, seqSendable, seqUrl } from "./nurture";
+import { SEQ_ITEMS, getSeqPlan, seqSendable, seqUrl } from "./nurture";
 import { hmacSha256Hex } from "./paddle";
 
 type InboxEnv = { DB: D1Database; KV: KVNamespace; EMAIL_UNSUB_SECRET?: string };
 
 const MINI = mini as unknown as {
   window_hours: number;
-  courses: Record<string, { title: string; parts: Array<{ part: number; slug?: string | null }> }>;
+  courses: Record<string, { title: string; parts: Array<{ seq: number; subject: string; slug?: string | null }> }>;
 };
 const SEQ_WINDOW_SEC = MINI.window_hours * 3600;
 const HUBS = (manifest as unknown as { hubs: Record<string, Record<string, string>> }).hubs;
 const PRO = proLessons as unknown as Record<string, string>;
 
-const PLACE: Record<string, { part: number; parts: number }> = {};
-for (const c of Object.values(MINI.courses)) {
-  for (const p of c.parts) if (p.slug) PLACE[p.slug] = { part: p.part, parts: c.parts.length };
+/** A mini course and its parts in order, named, including the ones that have
+ *  not been emailed yet. A part nobody has written yet is not promised here. */
+export interface InboxCourse { id: string; title: string; parts: Array<{ key: string; subject: string }> }
+
+const SEQ_COURSES: InboxCourse[] = Object.entries(MINI.courses).map(([id, c]) => ({
+  id, title: c.title,
+  parts: c.parts.filter((p) => p.slug && seqSendable(p.seq)).map((p) => ({ key: `seq:${p.seq}`, subject: p.subject })),
+})).filter((c) => c.parts.length);
+
+const DAILY_COURSES: InboxCourse[] = [];
+for (const s of SENDS as Array<(typeof SENDS)[number] & { subject: string }>) {
+  if (s.kind === "public" || !s.course) continue;
+  let c = DAILY_COURSES.find((x) => x.id === s.course);
+  if (!c) DAILY_COURSES.push((c = { id: s.course, title: s.course_title || "", parts: [] }));
+  c.parts.push({ key: `dseq:${s.send}`, subject: s.subject });
 }
 
 export interface InboxItem {
@@ -52,10 +64,8 @@ export interface InboxItem {
   finished: boolean;
   /** A free page rather than a lesson. */
   page: boolean;
+  /** The id of its mini course, one of `courses`. */
   course: string | null;
-  course_title: string | null;
-  part: number | null;
-  parts: number | null;
   minutes: number | null;
 }
 
@@ -90,15 +100,13 @@ function item(key: string, sentAt: number, f: Facts, uid: string, sig: string): 
     const s = SENDS[n - 1] as (typeof SENDS)[number] & { subject: string };
     return {
       key, subject: s.subject, sent_at: sentAt, url: path(dailyUrl(n, uid, signed)), ...a, page: s.kind === "public",
-      course: s.course ?? null, course_title: s.course_title ?? null,
-      part: s.course_pos ?? null, parts: s.course_total ?? null, minutes: s.target_minutes ?? null,
+      course: s.course ?? null, minutes: s.target_minutes ?? null,
     };
   }
-  const s = SEQ_ITEMS[n], at = PLACE[s.slug || ""];
+  const s = SEQ_ITEMS[n];
   return {
     key, subject: s.subject, sent_at: sentAt, url: path(seqUrl(n, uid, signed)), ...a, page: s.kind === "public",
-    course: s.course ?? null, course_title: (s.course && MINI.courses[s.course]?.title) || null,
-    part: at?.part ?? null, parts: at?.parts ?? null, minutes: null,
+    course: s.course ?? null, minutes: null,
   };
 }
 
@@ -151,30 +159,11 @@ export async function buildInbox(env: InboxEnv, user: User) {
     window_hours: (flagship ? DAILY_WINDOW_SEC : SEQ_WINDOW_SEC) / 3600,
     finished_stay: flagship,
     items,
+    /* The series they are on, and any course an earlier series sent them. */
+    courses: [...DAILY_COURSES, ...SEQ_COURSES].filter((c) => (flagship ? DAILY_COURSES : SEQ_COURSES).includes(c)
+      || c.parts.some((p) => f.sent.has(p.key))),
     next: ahead[0]?.subject ?? null,
     /* Lessons a paying reader can open before the email arrives. */
     ahead: f.scope === "0" ? [] : ahead.filter((x) => x.open && !x.page),
   };
-}
-
-/* The emails say how long a lesson stays open and how long it takes. Both were
-   true on the day; beside a live clock they are a second, older answer. */
-const STALE = /\bopen (for|forever|to read anytime)\b|\bstays? open\b|\bunlocked\b|\b\d+-hour clock\b|^About \d+ minutes/i;
-
-/** One email as it was written, minus its button and its clock. Only an email
- *  this reader was sent, or one whose lesson they can open anyway. */
-export async function readEmail(env: InboxEnv, user: User, key: string) {
-  const m = /^(d?seq):(\d{1,3})$/.exec(key);
-  if (!m) return null;
-  const f = await facts(env, user), at = f.sent.get(key) ?? 0, a = access(key, at, f);
-  if (!a || (!at && (f.scope === "0" || !a.open))) return null;
-  const n = Number(m[2]), copy = m[1] === "dseq" ? await getDailyCopy(env.KV, n) : await getSeqCopy(env.KV, n);
-  if (!copy) return null;
-  const first = (user.display_name || "").trim().split(/\s+/)[0] || "there";
-  const text = copy.body.split(/\n{2,}/)
-    .filter((p) => !p.includes("{url}"))
-    .map((p) => p.replace(/\{minutes_line\}/g, "").split(/(?<=[.?!])\s+/).filter((s) => !STALE.test(s)).join(" ").trim())
-    .filter(Boolean)
-    .map((p) => p.replace(/\{first_name\}/g, () => first));
-  return { key, text };
 }

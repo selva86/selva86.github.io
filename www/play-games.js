@@ -173,7 +173,7 @@
   const TF = '<div class="tf"><button type="button" class="op" data-t="1">@1</button><button type="button" class="op" data-t="0">@0</button></div>';
 
   const GAMES = {
-    parts: { name: 'Trend and season', kind: 'see', line: 'Take a series apart by eye', learn: 'Moving-Averages-and-Classical-Decomposition', how: ['Look at the whole series', 'Find its long-run direction and its yearly shape', 'Pick the pair that makes it'], make(box, d, api) {
+    parts: { kind: 'see', line: 'Name the trend and the season', learn: 'Moving-Averages-and-Classical-Decomposition', how: ['Look at the whole series', 'Find its long-run direction and its yearly shape', 'Pick the pair that makes it'], make(box, d, api) {
       const combos = MADE.flatMap((_, t) => SHAPE.map((__, s) => [t, s])), ok = pick(combos), near = (c) => (c[0] === ok[0] ? 1 : 0) + (c[1] === ok[1] ? 1 : 0), n = 60, size = [0.35, 0.35, 0.3, 0.25][d];
       const others = shuffle(combos.filter((c) => near(c) < 2)), want = [0, 0, 1, 1][d], wrong = []; others.sort((a, b) => Math.abs(near(a) - want) - Math.abs(near(b) - want));
       for (const c of others) { if (wrong.length === (d ? 3 : 2)) break; if (d || !wrong.some((w) => w[0] === c[0] || w[1] === c[1])) wrong.push(c); }
@@ -183,7 +183,7 @@
       const done = options(box, list.map(part), list.indexOf(ok), 'pics', api);
       return { h: 'Which trend and season make this series?', sub: 'Green is the trend, gold is two years of the season.', hint: `Compare the start of the series with its end. Then look at one year: ${ok[1] === 2 ? 'count the peaks' : 'is the peak smooth or sharp'}?`, check: () => ({ ok: done(), say: `It is ${MADE[ok[0]][0]}, with ${SHAPE[ok[1]][0]}.` }) };
     } },
-    odd: { name: 'Spot the odd one', kind: 'see', line: 'One value does not belong', learn: 'Anomaly-and-Outlier-Detection', how: ['Get a feel for the yearly pattern', 'Find the value that breaks it', 'Tap that point'], make(box, d, api) {
+    odd: { kind: 'see', line: 'Tap the value that breaks the pattern', learn: 'Anomaly-and-Outlier-Detection', how: ['Get a feel for the yearly pattern', 'Find the value that breaks it', 'Tap that point'], make(box, d, api) {
       const n = 48, s = [0.8, 1.15, 1.5, 1.9][d] * 1.6, off = [0.95, 0.75, 0.62, 0.5][d]; let k;
       const y = until(() => { const z = range(n, (i) => 100 + i * 0.25 + 14 * Math.sin((i * 6.283) / 12) + gauss() * s); k = int(8, n - 6); const far = 14 * Math.sin((k * 6.283) / 12); z[k] = 100 + k * 0.25 - far * off + gauss(); return z; }, () => Math.abs(14 * Math.sin((k * 6.283) / 12)) > [9, 8, 9, 10][d]);
       const c = chart(box, y, { dots: 1, lab: (i) => 'Year ' + (i + 1), act: 'Pick the value that does not belong. Use left and right.' }); let x = -1;
@@ -195,14 +195,14 @@
         return { ok: x === k, say: `${M} of year ${yr}. ${fmt(y[k])} is an ordinary value here, but not for ${M}.` };
       } };
     } },
-    steady: { name: 'Find the stationary one', kind: 'see', line: 'The others keep changing', learn: 'Stationarity-and-Unit-Root-Tests-KPSS', how: ['Compare the start and the end of each series', 'Look for a moving average or changing swings', 'Pick the one that behaves the same throughout'], make(box, d, api) {
+    steady: { kind: 'see', line: 'Pick the stationary series', learn: 'Stationarity-and-Unit-Root-Tests-KPSS', how: ['Compare the start and the end of each series', 'Look for a moving average or changing swings', 'Pick the one that behaves the same throughout'], make(box, d, api) {
       const n = 90, k = [1.5, 1, 0.8, 0.62][d], all = Object.keys(MOVING), bad = shuffle(d ? all : all.slice(0, 3)).slice(0, d ? 3 : 2), ok = int(0, bad.length);
       const list = bad.map((m) => [m, until(() => MOVING[m](n, k), (y) => (m === 'Growing swings' ? sd(y.slice(60)) / sd(y.slice(0, 30)) > 1.7 : m === 'A season' ? acf(y, 12)[11] > 0.35 : third(y) > 0.9))]);
       list.splice(ok, 0, ['Stationary', until(() => (rnd() < 0.5 ? ar(n, 0.45, 1) : range(n, gauss)), (y) => third(y) < 0.4 && acf(y, 12)[11] < 0.2 && Math.abs(sd(y.slice(0, 30)) / sd(y.slice(60)) - 1) < 0.25)]);
       const done = options(box, list.map((x) => spark(x[1], box.clientWidth < 560 ? 200 : 380, box.clientWidth < 560 ? 110 : clamp(room(520) / 2 + 40, 118, 170)) + '<b class="nm"></b>'), ok, 'four', api);
       return { h: 'Which series is stationary?', sub: '', hint: 'Cover the right half of each one. Could you still tell where the average and the swings will be?', check() { const r = done(); named(box, list.map((x) => x[0])); return { ok: r, say: 'Same average, same swings, all the way along. The others change as time passes.' }; } };
     } },
-    updown: { name: 'Up or down?', kind: 'see', line: 'Ten quick calls on the next value', learn: 'EDA-for-Time-Series', self: 1, pays: 'up to 3 XP', how: ['You see 26 values', 'Call the next one: up or down', 'Ten calls, no time limit'], make(box, d, api) {
+    updown: { kind: 'see', line: 'Ten quick calls, up or down', learn: 'EDA-for-Time-Series', self: 1, pays: 'up to 3 XP', how: ['You see 26 values', 'Call the next one: up or down', 'Ten calls, no time limit'], make(box, d, api) {
       const kinds = [['trend', 'season'], ['season', 'both', 'week'], ['week', 'flip', 'revert', 'both'], ['week', 'flip', 'revert', 'both']][d], noise = [0.3, 0.6, 0.9, 1.2][d], n = 26, N = 10; let i = 0, right = 0, run = 0, best = 0, wait = false, over = false, cur;
       box.innerHTML = '<div class="udc"></div>' + TF.replace('@1', 'Up').replace('@0', 'Down') + '<p class="ct" aria-live="polite"></p>';
       const pad = box.firstElementChild, ct = box.querySelector('.ct'), bt = [...box.querySelectorAll('.op')];
@@ -221,7 +221,7 @@
       bt.forEach((b) => b.addEventListener('click', () => say(b.dataset.t === '1'))); show();
       return { h: 'Is the next value higher or lower?', sub: '', keys: 'Arrow up or arrow down', hint: 'Look one season back: what happened after the same point then?', stop: () => { over = true; }, key: (e) => { if (e.key === 'ArrowUp') { e.preventDefault(); say(true); } if (e.key === 'ArrowDown') { e.preventDefault(); say(false); } } };
     } },
-    match: { name: 'Match the ACF', kind: 'see', line: 'Which one belongs to this series?', learn: 'Autocorrelation-and-the-ACF', how: ['Look at how the series moves', 'Ask how much each value is like the ones before it', 'Pick the ACF that says the same'], make(box, d, api) {
+    match: { kind: 'see', line: 'Match a series to its ACF', learn: 'Autocorrelation-and-the-ACF', how: ['Look at how the series moves', 'Ask how much each value is like the ones before it', 'Pick the ACF that says the same'], make(box, d, api) {
       const sets = [[['noise', 'season', 'trend']], [['noise', 'slow', 'flip', 'season'], ['flip', 'season', 'trend', 'slow']], [['noise', 'slow', 'season', 'quarter'], ['once', 'flip', 'trend', 'season'], ['quarter', 'flip', 'slow', 'both']], [['once', 'noise', 'slow', 'flip'], ['season', 'both', 'trend', 'quarter'], ['slow', 'trend', 'both', 'once']]][d];
       const ks = shuffle(pick(sets)), right = pick(ks), ys = {}; ks.forEach((k) => { ys[k] = until(() => ACF_KIND[k][0](120), (y) => ACF_KIND[k][2](acf(y, 18))); });
       chart(box, ys[right], { h: box.clientWidth < 560 ? 180 : room(500), step: 20, noy: 1, alt: 'A series of 120 values' });
@@ -229,7 +229,7 @@
       const done = options(box, as.map((a) => bars(a, 120, lo, hi)), ks.indexOf(right), 'pics', api);
       return { h: 'Which ACF belongs to this series?', sub: 'Each bar is one lag, from 1 to 18.', hint: 'Follow the line for a few steps. Does a high value usually come after a high one, a low one, or neither?', check: () => ({ ok: done(), say: ACF_KIND[right][1] }) };
     } },
-    shift: { name: 'Find the shift', kind: 'see', line: 'Tap where the level changed', learn: 'Changepoint-Detection', how: ['The series moves to a new level once', 'Look past the noise for the day it happened', 'Tap that day'], make(box, d, api) {
+    shift: { kind: 'see', line: 'Tap the day the level changed', learn: 'Changepoint-Detection', how: ['The series moves to a new level once', 'Look past the noise for the day it happened', 'Tap that day'], make(box, d, api) {
       const n = 80, size = [3.2, 2.4, 1.9, 1.55][d], tol = [4, 4, 3, 3][d], best = (y) => { let b = 1e9, at = 0; for (let k = 6; k < n - 6; k++) { const p = y.slice(0, k), q = y.slice(k), s = p.length * sd(p) ** 2 + q.length * sd(q) ** 2; if (s < b) { b = s; at = k; } } return at; };
       let k; const y = until(() => { k = int(16, 64); const s = pick([-1, 1]) * size; return range(n, (i) => 50 + 6 * ((i < k ? 0 : s) + gauss())); }, (z) => Math.abs(best(z) - k) <= 1);
       const c = chart(box, y, { step: 10, act: 'Pick the day the level changed. Use left and right.' }); let x = -1;
@@ -241,7 +241,7 @@
         return { ok: Math.abs(x - k) <= tol, say: `It changed on day ${k + 1}, from about ${fmt(a)} to ${fmt(b)}. You said day ${x + 1}.` };
       } };
     } },
-    draw: { name: 'Draw the forecast', kind: 'make', line: 'Beat last year’s copy by hand', learn: 'Benchmark-Forecasts-Naive-Seasonal-Naive-and-Drift', best: (b) => `${b}% better than last year’s copy`, how: ['You see four years of monthly data', 'Drag across the gold area to draw the next one', 'Land closer than a copy of last year'], make(box, d, api) {
+    draw: { kind: 'make', line: 'Draw next year by hand', learn: 'Benchmark-Forecasts-Naive-Seasonal-Naive-and-Drift', best: (b) => `${b}% better than last year’s copy`, how: ['You see four years of monthly data', 'Drag across the gold area to draw the next one', 'Land closer than a copy of last year'], make(box, d, api) {
       const m = until(() => monthly(60, d), (z) => { const [last, next] = [z.y.slice(36, 48), z.y.slice(48)], b = mae(last, next); return mae(z.mid.slice(48), next) < 0.62 * b && [z.y[47], mean(last), mean(last) + z.up].every((c) => mae(next.map(() => c), next) > 1.08 * b); }), y = m.y.slice(0, 48), real = m.y.slice(48), naive = y.slice(36), r = Math.max(...y) - Math.min(...y);
       const c = chart(box, y, { n: 60, lo: Math.min(Math.min(...y) - r * 0.18, ...real), hi: Math.max(Math.max(...y) + r * 0.22, ...real), lab: (i) => (i < 4 ? 'Year ' + (i + 1) : 'Next year'), act: 'Draw the next 12 months. Left and right pick a month, up and down move it.' }), g = sketch(c, 48, 12, y[47], null, r * 0.025, api);
       return { h: `${m.what}: draw the next 12 months`, sub: 'Drag across the gold area.', keys: 'Drag to draw, or use the arrow keys', hint: `Take the shape of last year and move it ${m.up > 0 ? 'up' : 'down'} by about ${fmt(Math.abs(m.up))}${d > 1 ? '. Its swings grow with the level' : ''}.`, check() {
@@ -250,7 +250,7 @@
         return { ok, best, key: [['ln', 'What happened'], ['me', 'You'], ['nv', 'Last year again']], say: `You missed by ${fmt(a)} on average, last year’s copy by ${fmt(b)}.${ok ? ` That is ${best}% better.` : ` Last year’s shape, moved ${m.up > 0 ? 'up' : 'down'} by ${fmt(Math.abs(m.up))}, would have won.`}` };
       } };
     } },
-    gap: { name: 'Fill the gap', kind: 'make', line: 'Draw the months that went missing', learn: 'Handling-Outliers-in-Time-Series', how: ['Some months were never recorded', 'Use the other years to guess them', 'Draw them in'], make(box, d, api) {
+    gap: { kind: 'make', line: 'Draw what was never recorded', learn: 'Handling-Outliers-in-Time-Series', how: ['Some months were never recorded', 'Use the other years to guess them', 'Draw them in'], make(box, d, api) {
       const len = [5, 6, 9, 12][d], need = [0.8, 0.7, 0.62, 0.55][d]; let at;
       const straight = (y) => range(len, (i) => y[at - 1] + ((y[at + len] - y[at - 1]) * (i + 1)) / (len + 1));
       const m = until(() => { at = int(13, 46 - len); return monthly(48, d); }, (z) => mae(straight(z.y), z.y.slice(at, at + len)) > 0.28 * sd(z.y) && mae(range(len, () => mean(z.y)), z.y.slice(at, at + len)) > need * mae(straight(z.y), z.y.slice(at, at + len)) && mae(z.mid.slice(at, at + len), z.y.slice(at, at + len)) < 0.3 * mae(straight(z.y), z.y.slice(at, at + len)));
@@ -262,7 +262,7 @@
         return { ok: a < b * need, best: Math.max(0, Math.round((1 - a / b) * 100)), key: [['ln', 'What happened'], ['me', 'You'], ['nv', 'A straight line']], say: `You missed by ${fmt(a)} on average, a straight line by ${fmt(b)}.` };
       } };
     } },
-    judge: { name: 'Whose forecast won?', kind: 'make', line: 'Judge three or four by eye', learn: 'Accuracy-Metrics-MASE-RMSSE-and-Pinball-Loss', how: ['Green is what happened, gold is the forecast', 'Compare the gaps between the two lines', 'Pick the forecast with the smallest miss'], make(box, d, api) {
+    judge: { kind: 'make', line: 'Pick the most accurate forecast', learn: 'Accuracy-Metrics-MASE-RMSSE-and-Pinball-Loss', how: ['Green is what happened, gold is the forecast', 'Compare the gaps between the two lines', 'Pick the forecast with the smallest miss'], make(box, d, api) {
       const n = 18, k = d > 1 ? 4 : 3, ratio = [0.5, 0.66, 0.78, 0.8][d], sq = d === 3 || (d === 2 && rnd() < 0.5), y = until(() => range(n, (i) => 50 + 9 * wave(i, 4) + gauss() * 2.5), (z) => sd(z) > 5), wide = box.clientWidth > 560;
       const KIND = { 'Too high': () => range(n, () => 1), 'Too low': () => range(n, () => -1), 'A step late': () => y.map((v, i) => ((i ? y[i - 1] : v) - v)), 'Too jumpy': () => range(n, (i) => (i % 2 ? 1 : -1) * between(0.5, 1.5)), 'Too flat': () => y.map((v) => mean(y) - v), 'One huge miss': () => { const at = int(4, 13); return range(n, (i) => (i === at ? 11 : between(-1, 1) * 0.9)); } };
       const score = sq ? rmse : mae, names = shuffle(Object.keys(KIND).filter((x) => x !== 'One huge miss')).slice(0, k - (sq ? 1 : 0)); if (sq) names.push('One huge miss');
@@ -273,7 +273,7 @@
       const done = options(box, order.map((i) => pic(list[i][1])), order.indexOf(win), k > 3 && wide ? 'four' : 'three', api);
       return { h: sq ? 'Which forecast has the lowest RMSE?' : 'Which forecast missed by the least on average?', sub: 'Green is what happened, gold is the forecast.', hint: sq ? 'RMSE squares every miss, so one huge miss costs more than many small ones.' : 'The thin lines are the misses. Picture their average length.', check() { const r = done(); named(box, order.map((i) => `${list[i][0]}: ${score(list[i][1], y).toFixed(1)}`)); return { ok: r, say: sq ? 'RMSE punishes one big miss harder than a steady run of small ones.' : 'The number is the average distance between the two lines.' }; } };
     } },
-    band: { name: 'Set the band', kind: 'make', line: 'Hold just enough of the future', learn: 'Forecast-Distributions-and-Prediction-Intervals', how: ['You see past values around a steady average', 'Widen or narrow the gold band', 'Make it hold the share you are asked for'], make(box, d, api) {
+    band: { kind: 'make', line: 'Set an interval that holds', learn: 'Forecast-Distributions-and-Prediction-Intervals', how: ['You see past values around a steady average', 'Widen or narrow the gold band', 'Make it hold the share you are asked for'], make(box, d, api) {
       const want = pick([[80], [80, 50], [80, 50, 95], [50, 90, 95, 70]][d]), tol = [13, 9, 6, 4.5][d], lo = want - tol, hi = Math.min(99, want + tol), s = between(6, 12), m = 60 + int(0, 60), n = [60, 60, 45, 30][d], y = until(() => range(n, () => m + gauss() * s), (z) => Math.abs(sd(z) / s - 1) < 0.07 && Math.abs(mean(z) - m) < s * 0.15), next = range(20, () => m + gauss() * s);
       const c = chart(box, y, { n: n + 20, lo: m - 4 * s, hi: m + 4 * s, h: box.clientWidth < 560 ? 230 : room(440), step: 10, dots: 1, alt: `${n} past values around a steady average` }); let w;
       const sl = sliders(box, [{ t: 'Width', lo: 'Narrow', hi: 'Wide', min: 2, max: 38, step: 0.5, v: pick([3.5, 34]) }], api, ([v]) => { w = (v / 10) * s; c.un.innerHTML = `<rect class="bnd" x="${round(c.X(n - 0.5))}" y="${round(c.Y(m + w))}" width="${round(c.right - c.X(n - 0.5))}" height="${round(c.Y(m - w) - c.Y(m + w))}"/>`; });
@@ -283,7 +283,7 @@
         return { ok, say: `Your band holds ${Math.round(p)}% in the long run${ok ? '' : p < want ? ', so it is too narrow' : ', so it is too wide'}. This time ${inn} of 20 landed inside.` };
       } };
     } },
-    shop: { name: 'Run the shop', kind: 'make', line: 'Order too many or run out', learn: 'Point-Forecasts-vs-the-Whole-Distribution', how: ['You see what sold on the last 60 days', 'Check what each item costs and earns', 'Choose how many to stock for tomorrow'], make(box, d, api) {
+    shop: { kind: 'make', line: 'Order enough, but not too much', learn: 'Point-Forecasts-vs-the-Whole-Distribution', how: ['You see what sold on the last 60 days', 'Check what each item costs and earns', 'Choose how many to stock for tomorrow'], make(box, d, api) {
       const [item, verb, who] = pick(SHOPS), [p, c0, v] = pick([[[4, 2, 0], [6, 3, 0]], [[5, 1, 0], [5, 4, 0], [10, 2, 0]], [[10, 1, 0], [8, 7, 0], [6, 1, 0], [7, 6, 0]], [[9, 5, 4], [8, 6, 1], [10, 4, 3], [12, 9, 6], [10, 8, 5]]][d]), r = (p - c0) / (p - v), tol = [0.2, 0.15, 0.11, 0.085][d];
       const mu = int(34, 70), one = d > 1 ? () => Math.max(1, mu * Math.exp(gauss() * 0.34 - 0.06)) : () => Math.max(1, mu + gauss() * mu * 0.24), all = range(5000, () => Math.round(one())).sort((a, b) => a - b), past = until(() => range(60, () => Math.round(one())), (z) => Math.abs(mean(z) - mean(all)) < mu * 0.03), F = (q) => all.filter((x) => x <= q).length / all.length, best = all[Math.floor(r * all.length)];
       const earn = (q) => 30 * mean(all.map((x) => p * Math.min(x, q) + v * Math.max(0, q - x) - c0 * q)), lo = Math.max(0, Math.floor(all[25] / 5) * 5), hi = Math.ceil(all[4985] / 5) * 5, nb = Math.ceil((hi - lo) / 5), count = range(nb, (i) => past.filter((x) => x >= lo + i * 5 && x < lo + i * 5 + 5).length);
@@ -296,7 +296,7 @@
         return { ok, key: [['me', `You: ${q}`], ['ln', `Best: ${best}`]], say: `One more sale earns $${p - c0}, one leftover loses $${c0 - v}, so cover ${Math.round(r * 100)}% of days. You covered ${Math.round(f * 100)}%. In an average month that ${earn(q) < 0 ? 'loses' : 'earns'} $${fmt(Math.abs(earn(q)))}, and the best choice earns $${fmt(earn(best))}.` };
       } };
     } },
-    tune: { name: 'Tune the fit', kind: 'model', line: 'Fit a trend and a season by hand', learn: 'Time-Series-Linear-Models-TSLM', how: ['The gold line is your model', 'Move the sliders until it follows the data', 'Get close to the best possible fit'], make(box, d, api) {
+    tune: { kind: 'model', line: 'Fit a trend and a season by hand', learn: 'Time-Series-Linear-Models-TSLM', how: ['The gold line is your model', 'Move the sliders until it follows the data', 'Get close to the best possible fit'], make(box, d, api) {
       const n = 48, L = int(40, 60) * 10, s = pick([-1, 1]) * int(4, 11) * 10, A = int(7, 15) * 10, P = int(0, 11), noise = [14, 19, 26, 34][d], tol = [1.6, 1.42, 1.32, 1.26][d], f = (v) => range(n, (i) => v.L + (v.s * (i - 23.5)) / 12 + v.A * wave(i, v.P)), y = f({ L, s, A, P }).map((v) => v + gauss() * noise), floor = mae(f({ L, s, A, P }), y);
       const pad = 1.1 * (Math.abs(s) * 2 + 190), c = chart(box, y, { h: box.clientWidth < 560 ? 210 : room(440 + [40, 80, 120, 120][d]), lo: L - pad, hi: L + pad, dots: 1, lab: (i) => 'Year ' + (i + 1), alt: 'Four years of monthly data' }); let fit;
       const defs = [['s', { t: 'Trend', min: -140, max: 140, step: 5, v: 0, out: (v) => `${v > 0 ? '+' : ''}${v} a year` }], ['A', { t: 'Swing', min: 0, max: 200, step: 5, v: 20, out: (v) => '±' + v }], ['P', { t: 'Peak', min: 0, max: 11, step: 1, v: (P + 5) % 12, out: (v) => MONTH[v].slice(0, 3) }], ['L', { t: 'Level', min: 300, max: 700, step: 10, v: L > 500 ? 380 : 620, out: (v) => v }]].slice(0, [2, 3, 4, 4][d]);
@@ -304,7 +304,7 @@
       const sl = sliders(box, defs.map((x) => x[1]), api, (v) => { const at = { L, s, A, P }; defs.forEach((x, i) => { at[x[0]] = v[i]; }); fit = f(at); c.ov.innerHTML = `<path class="me" d="${c.line(fit)}"/>`; if (live) live.innerHTML = `Average miss <b>${fmt(mae(fit, y))}</b>`; });
       return { h: 'Move your line onto the data', sub: '', keys: 'Tab to a slider, then use the arrow keys', hint: `Set the trend first. Then the swing: the data peaks in ${MONTH[P]}.`, check() { sl.off(); const m = mae(fit, y), ok = m <= floor * tol; c.un.innerHTML = `<path class="nv" d="${c.line(f({ L, s, A, P }))}"/>`; return { ok, best: Math.max(0, Math.min(100, Math.round((100 * floor) / m))), key: [['me', 'You'], ['nv', 'The best fit']], say: `You miss by ${fmt(m)} on average. The best fit misses by ${fmt(floor)}: ${s > 0 ? '+' : ''}${s} a year, a swing of ${A}, and a peak in ${MONTH[P]}.` }; } };
     } },
-    alpha: { name: 'Set the smoothing', kind: 'model', line: 'Calm or quick? Choose alpha', learn: 'Simple-Exponential-Smoothing', how: ['Gold is the forecast for each next value', 'Low alpha is calm, high alpha is quick', 'Find the alpha that forecasts best'], make(box, d, api) {
+    alpha: { kind: 'model', line: 'Set how fast a forecast reacts', learn: 'Simple-Exponential-Smoothing', how: ['Gold is the forecast for each next value', 'Low alpha is calm, high alpha is quick', 'Find the alpha that forecasts best'], make(box, d, api) {
       const n = 60, grid = range(49, (i) => 0.02 + i * 0.02), tol = [0.05, 0.035, 0.025, 0.018][d]; let loss, ok;
       const y = until(() => {
         const q = pick([[0, 2.5], [0, 2.5], [0, 0.45, 1, 2.5], [0.35, 0.6, 1, 1.6]][d]); let l = 50, z = range(n, () => { l += gauss() * q * 2; return l + gauss() * (q === 2.5 ? 0.5 : 2.2); }); if (q === 0 && d < 2) z = z.map((v, i) => v + (i > 30 ? 2 : 0));
@@ -317,7 +317,7 @@
         return { ok: r, key: r ? null : [['me', 'You'], ['nv', `Alpha ${b.toFixed(2)}`]], say: `The best alpha is about ${b.toFixed(2)}. ${r ? 'Yours forecasts nearly as well.' : a > b ? 'Yours is higher, so it chases the noise.' : 'Yours is lower, so it lags behind.'}` };
       } };
     } },
-    boxcox: { name: 'Even out the swings', kind: 'model', line: 'Find the transformation', learn: 'Box-Cox-and-Variance-Stabilizing-Transforms', how: ['The swings change size as the level grows', 'Lambda bends the scale: 1 leaves it alone, 0 is a log', 'Make the swings the same size all the way'], make(box, d, api) {
+    boxcox: { kind: 'model', line: 'Choose the right transform', learn: 'Box-Cox-and-Variance-Stabilizing-Transforms', how: ['The swings change size as the level grows', 'Lambda bends the scale: 1 leaves it alone, 0 is a log', 'Make the swings the same size all the way'], make(box, d, api) {
       const l0 = pick([[0], [0, 0.5], [0, 0.3, 0.5, -0.4], [-0.5, 0, 0.3, 0.6, 1]][d]), tol = [0.4, 0.3, 0.25, 0.2][d], n = 72, w0 = bc(120, l0), w1 = bc(900, l0), p = rnd() * 12, A = between(0.075, 0.1), y = range(n, (i) => unbc(w0 + (w1 - w0) * ((i / (n - 1)) * 0.9 + 0.06 + A * wave(i, p) + gauss() * A * 0.12), l0));
       const c = chart(box, scale01(y), { h: box.clientWidth < 560 ? 220 : room(440), noy: 1, lab: (i) => 'Year ' + (i + 1), alt: 'Six years of monthly data' }); let l;
       const sl = sliders(box, [{ t: 'Lambda', min: -1, max: 2, step: 0.1, v: l0 === 1 ? 0 : d > 2 ? 2 : 1, out: (v) => v.toFixed(1) }], api, ([v]) => { l = v; c.ln.setAttribute('d', c.line(scale01(y.map((x) => bc(x, l))))); });
@@ -326,7 +326,7 @@
         return { ok, key: ok ? null : [['ln', 'You'], ['me', `Lambda ${l0}`]], say: `Lambda is ${l0}${l0 === 0 ? ', which is a log' : l0 === 0.5 ? ', which is a square root' : l0 === 1 ? ': this series needed no change' : ''}. ${ok ? 'A model can now treat every year alike.' : l > l0 ? 'At yours the later swings are still larger.' : 'At yours the early swings are now the larger ones.'}` };
       } };
     } },
-    name: { name: 'Name the model', kind: 'model', line: 'Read the ACF and the PACF', learn: 'Reading-the-ACF-and-PACF', how: ['You get both plots of one series', 'See which one fades and which one stops', 'Name the model that leaves those marks'], make(box, d, api) {
+    name: { kind: 'model', line: 'Read the ACF and the PACF', learn: 'Reading-the-ACF-and-PACF', how: ['You get both plots of one series', 'See which one fades and which one stops', 'Name the model that leaves those marks'], make(box, d, api) {
       const n = [1500, 600, 260, 140][d], all = Object.keys(MODEL), pool = [all.slice(0, 3), all.slice(0, 5), all, all][d], ok = pick(pool), list = shuffle([ok, ...shuffle(pool.filter((k) => k !== ok)).slice(0, d ? 3 : 2)]), lim = Math.max(1.96 / Math.sqrt(n), 0.06) * 1.15; let a, p;
       until(() => { const y = MODEL[ok][0](n, pick([1, 1, -1])); a = acf(y, 16); p = pacf(a); return 1; }, () => MODEL[ok][2](a, p, lim));
       const lo = Math.min(...a, ...p), hi = Math.max(...a, ...p);
@@ -334,7 +334,7 @@
       const done = options(box, list.map((k) => `<span>${k}</span>`), list.indexOf(ok), 'text two', api);
       return { h: 'Which model made this series?', sub: 'Bars outside the gold lines are larger than chance would give.', hint: 'AR: the PACF stops and the ACF fades. MA: the other way round. The last bar outside the lines gives the order.', check: () => ({ ok: done(), say: `${ok}. ${MODEL[ok][1]}` }) };
     } },
-    residuals: { name: 'Read the leftovers', kind: 'model', line: 'What did the model miss?', learn: 'Residual-Diagnostics-and-the-Ljung-Box-Test', how: ['A model was fitted, and this is what it left behind', 'Look for a pattern in time and in the ACF', 'Say what the model missed, if anything'], make(box, d, api) {
+    residuals: { kind: 'model', line: 'Say what the model missed', learn: 'Residual-Diagnostics-and-the-Ljung-Box-Test', how: ['A model was fitted, and this is what it left behind', 'Look for a pattern in time and in the ACF', 'Say what the model missed, if anything'], make(box, d, api) {
       const n = 96, s = [1.35, 1, 0.85, 0.72][d], all = Object.keys(LEFT), pool = d ? (d === 1 ? ['clean', 'season', 'trend', 'growing', 'bias'] : all) : ['clean', 'season', 'trend'], ok = pick(pool), list = shuffle([ok, ...shuffle(pool.filter((k) => k !== ok)).slice(0, [2, 3, 3, 4][d])]), y = until(() => LEFT[ok][1](n, s), (z) => LEFT[ok][3](z, acf(z, 18))), m = Math.max(...y.map(Math.abs));
       box.innerHTML = '<div class="twin wide"><div></div><figure><figcaption>Their ACF</figcaption></figure></div>'; const two = box.firstElementChild;
       const c = chart(two.firstElementChild, y, { h: box.clientWidth < 560 ? 180 : room(500), lo: -m, hi: m, lab: (i) => 'Year ' + (i + 1), dots: 1, noy: 1, alt: 'Residuals over eight years' }); c.un.innerHTML = `<line class="zer" x1="14" x2="${c.right}" y1="${round(c.Y(0))}" y2="${round(c.Y(0))}"/>`;
@@ -342,7 +342,7 @@
       const done = options(box, list.map((k) => `<span>${LEFT[k][0]}</span>`), list.indexOf(ok), 'text two', api);
       return { h: 'What did this model miss?', sub: 'Each point is the actual value minus the fitted one.', hint: 'Check four things: the average, the direction, the spread, and the bars at lags 1 and 12.', check: () => ({ ok: done(), say: LEFT[ok][2] }) };
     } },
-    lag: { name: 'Line them up', kind: 'model', line: 'How many weeks does one lead the other?', learn: 'Lagged-Predictors-and-Transfer-Functions', how: ['The gold series moves first', 'Slide it to the right until the bends line up', 'That shift is the lag'], make(box, d, api) {
+    lag: { kind: 'model', line: 'Find how far one series leads', learn: 'Lagged-Predictors-and-Transfer-Functions', how: ['The gold series moves first', 'Slide it to the right until the bends line up', 'That shift is the lag'], make(box, d, api) {
       const top = [8, 10, 13, 16][d], flip = d === 3 ? -1 : 1, n = 70, noise = [0.18, 0.3, 0.42, 0.45][d], [A, Bn] = pick(PAIRS); let L;
       const [x, y] = until(() => { L = int(2, top); let v = 0; const raw = ar(n + 24, 0.72, 1), sm = raw.map((_, i) => mean(raw.slice(Math.max(0, i - 1), i + 2))), z = sd(sm), a = sm.map((w) => w / z), b = range(n, (i) => flip * a[i + 20 - L] + gauss() * noise); v = b; return [a.slice(20, 20 + n), v]; }, ([a, b]) => { const cc = range(top + 3, (k) => { const u = a.slice(0, n - k), w = b.slice(k), mu = mean(u), mw = mean(w); return (flip * mean(u.map((q, i) => (q - mu) * (w[i] - mw)))) / (sd(u) * sd(w)); }); return cc.indexOf(Math.max(...cc)) === L && cc[L] > 0.7; });
       const all = [...x, ...y], c = chart(box, y, { h: box.clientWidth < 560 ? 220 : room(450), lo: Math.min(...all), hi: Math.max(...all), step: 10, noy: 1, alt: `${Bn} by week, with ${A.toLowerCase()} drawn over it` }); let k;
@@ -351,7 +351,7 @@
       box.insertAdjacentHTML('beforeend', `<p class="lgd in"><span><i class="me"></i>${A}</span><span><i></i>${Bn}</span></p>`);
       return { h: `How many weeks does ${A.toLowerCase()} lead ${Bn.toLowerCase()}?`, sub: flip < 0 ? 'When one goes up, the other goes down.' : 'Slide the gold line until the bends match.', keys: 'Move the slider, or use the arrow keys', hint: flip < 0 ? 'Match each gold peak with a green dip.' : 'Pick one sharp peak in gold and find it again in green.', check() { sl.off(); const ok = Math.abs(k - L) <= (d < 2 ? 1 : 0); if (!ok) draw(L); return { ok, say: `${K.plural(L, 'week')}.${k === L ? '' : ` You said ${k}.`} That makes ${A.toLowerCase()} a useful predictor up to ${K.plural(L, 'week')} ahead.` }; } };
     } },
-    leak: { name: 'Spot the leak', kind: 'know', line: 'Find where the future slips in', learn: 'Rolling-Origin-CV-and-the-Leakage-That-Fakes-Great-Backtests', how: ['A test is only honest if it hides the future', 'Ask what was known on the day of the forecast', 'Pick the honest test, or the one that leaks'], make(box, d, api) {
+    leak: { kind: 'know', line: 'Spot where the future slips in', learn: 'Rolling-Origin-CV-and-the-Leakage-That-Fakes-Great-Backtests', how: ['A test is only honest if it hides the future', 'Ask what was known on the day of the forecast', 'Pick the honest test, or the one that leaks'], make(box, d, api) {
       if (d === 3 || (d > 0 && rnd() < 0.55)) {
         const q = api.q('leak', d), o = shuffle([0, 1, 2]), done = options(box, o.map((i) => `<span>${esc(q.o[i])}</span>`), o.indexOf(0), 'text', api);
         return { h: q.q, sub: '', learn: q.learn, hint: 'Put yourself on the day the forecast is made. What could you not have known yet?', check: () => ({ ok: done(), say: esc(q.why) }) };
@@ -360,7 +360,7 @@
       const done = options(box, list.map((k) => split(k) + '<b class="nm two"></b>'), list.indexOf(ok), d ? 'four' : 'three', api); box.insertAdjacentHTML('beforeend', SPLITKEY);
       return { h: bad ? 'Which of these tests leaks?' : 'Which of these tests is honest?', sub: 'Each row is one test. Time runs from left to right.', hint: bad ? 'In one of them, a month is used for both jobs.' : 'In every row, the gold has to come after all of the green.', check() { const r = done(); named(box, list.map((k) => SPLIT[k][0])); return { ok: r, say: bad ? 'One shared month is enough to flatter the model.' : 'The model may only learn from months that come before the test.' }; } };
     } },
-    order: { name: 'Put it in order', kind: 'know', line: 'Steps and code, out of order', how: ['The steps are shuffled', 'Tap them in the order they happen', 'Tap one again to take it back'], make(box, d, api) {
+    order: { kind: 'know', line: 'Put the steps in order', how: ['The steps are shuffled', 'Tap them in the order they happen', 'Tap one again to take it back'], make(box, d, api) {
       const q = api.q('order', d), n = q.s.length, mix = until(() => shuffle(range(n, (i) => i)), (a) => a.some((v, i) => v !== i)), seq = [];
       box.innerHTML = `<div class="ord${q.code ? ' code' : ''}">${mix.map((v) => `<button type="button" class="op" data-v="${v}"><i></i><span>${esc(q.s[v].trim())}</span></button>`).join('')}</div>`;
       const el = [...box.querySelectorAll('.op')], paint = () => { el.forEach((b) => { const k = seq.indexOf(+b.dataset.v); b.querySelector('i').textContent = k < 0 ? '' : k + 1; b.setAttribute('aria-pressed', k >= 0); }); api.ready(seq.length === n); };
@@ -371,16 +371,16 @@
         return { ok, say: esc(q.why) };
       } };
     } },
-    finish: { name: 'Finish the code', kind: 'know', line: 'One word is missing', learn: 'Forecasting-with-ETS-in-fable', how: ['Read what the code should do', 'Find the missing word', 'Pick it to fill the blank'], make(box, d, api) {
+    finish: { kind: 'know', line: 'Fill in the missing R code', learn: 'Forecasting-with-ETS-in-fable', how: ['Read what the code should do', 'Find the missing word', 'Pick it to fill the blank'], make(box, d, api) {
       const q = api.q('finish', d), o = shuffle([0, 1, 2]), [a, b] = q.c.split('___');
       box.innerHTML = `<pre class="cod"><code>${esc(a)}<em id="st-gap">&nbsp;</em>${esc(b)}</code></pre>`; const gap = box.querySelector('em'), done = options(box, o.map((i) => `<code>${esc(q.o[i])}</code>`), o.indexOf(0), 'text three', api, (i) => { gap.textContent = q.o[o[i]]; gap.className = 'on'; });
       return { h: q.t, sub: '', learn: q.learn, hint: `It is not ${q.o[pick([1, 2])]}.`, check() { const ok = done(); gap.textContent = q.o[0]; gap.className = ok ? 'ok' : 'no'; return { ok, say: esc(q.why) }; } };
     } },
-    talk: { name: 'Interview room', kind: 'know', line: 'Pick the answer that gets you hired', how: ['Read the question and answer it out loud', 'Pick the strongest of three answers', 'See why, and what they may ask next'], make(box, d, api) {
+    talk: { kind: 'know', line: 'Pick the strongest of three answers', how: ['Read the question and answer it out loud', 'Pick the strongest of three answers', 'See why, and what they may ask next'], make(box, d, api) {
       const q = api.q('talk', d), o = shuffle([0, 1, 2]), done = options(box, o.map((i) => `<span>${esc(q.o[i])}</span>`), o.indexOf(0), 'text', api);
       return { h: `“${q.q}”`, sub: 'Say your own answer out loud first, then pick the strongest one.', learn: q.learn, hint: 'Strong answers name a trade-off or a check. Weak ones are absolute.', check: () => ({ ok: done(), say: `${esc(q.why)}<br><b>They may ask next:</b> ${esc(q.next)}` }) };
     } },
-    speed: { name: 'One minute', kind: 'know', line: 'True or false, as many as you can', learn: 'Benchmark-Forecasts-Naive-Seasonal-Naive-and-Drift', self: 1, pays: 'up to 6 XP', best: (b) => `${b} right in a minute`, how: ['True or false?', 'You have 60 seconds', 'The clock stops while you read a correction'], make(box, d, api) {
+    speed: { kind: 'know', line: 'True or false, against the clock', learn: 'Benchmark-Forecasts-Naive-Seasonal-Naive-and-Drift', self: 1, pays: 'up to 6 XP', best: (b) => `${b} right in a minute`, how: ['True or false?', 'You have 60 seconds', 'The clock stops while you read a correction'], make(box, d, api) {
       const q = api.all('speed').filter((x) => x[3] === d || x[3] === d - 1), list = shuffle(q), miss = []; let i = 0, right = 0, run = 0, t = 60, wait = false, tm = null, over = false;
       box.innerHTML = `<div class="spd"><div class="tb"><i></i></div><p class="st" aria-live="polite"></p><p class="wy"></p>${TF.replace('@1', 'True').replace('@0', 'False')}</div>`;
       const st = box.querySelector('.st'), wy = box.querySelector('.wy'), tb = box.querySelector('.tb i'), bt = [...box.querySelectorAll('.op')];
@@ -391,10 +391,11 @@
       show(); tm = setInterval(() => { if (!document.body.contains(tb)) return clearInterval(tm); if (wait && wy.textContent) return; t -= 0.1; tb.style.width = Math.max(0, (t / 60) * 100) + '%'; if (t <= 0) end(); }, 100);
       return { h: 'True or false?', sub: '', keys: 'Press T or F', stop: () => { over = true; clearInterval(tm); }, key: (e) => { if (e.key === 't' || e.key === 'ArrowLeft') say(true); if (e.key === 'f' || e.key === 'ArrowRight') say(false); } };
     } },
-    memory: { name: 'From your lessons', kind: 'know', line: 'Questions you have seen before', flat: 2, pays: '2 XP each', how: ['A question from a lesson you finished', 'Right answers come back later and later', 'Wrong ones come back tomorrow'], make(box, d, api) { return api.recall(box, (list, ok) => options(box, list, ok, 'text', api)); } }
+    memory: { kind: 'know', line: 'Questions from lessons you finished', flat: 2, pays: '2 XP each', how: ['A question from a lesson you finished', 'Right answers come back later and later', 'Wrong ones come back tomorrow'], make(box, d, api) { return api.recall(box, (list, ok) => options(box, list, ok, 'text', api)); } }
   };
   const IDS = ['parts', 'odd', 'steady', 'updown', 'match', 'shift', 'draw', 'gap', 'judge', 'band', 'shop', 'tune', 'alpha', 'boxcox', 'name', 'residuals', 'lag', 'leak', 'order', 'finish', 'talk', 'speed', 'memory'];
   /* What a round pays. functions/_lib/play.ts has the last word. */
   const pay = (id, d, n) => (id === 'speed' ? Math.floor(n / 4) : id === 'updown' ? Math.floor(n / 3) : id === 'memory' ? n * 2 : n * (d + 1));
+  IDS.forEach((id) => { GAMES[id].name = K.NAMES[id]; });
   window.RSGames = { GAMES, IDS, pay, shuffle, pick, until, tools: { acf, pacf, third, ACF_KIND, MODEL, LEFT, MOVING, monthly, cdf, mae, sd, ses } };
 })();

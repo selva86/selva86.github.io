@@ -1,7 +1,7 @@
 /* play.js: a track's practice hub (/time-series-practice.html for Forecaster).
 
-   The page: today's goal and the next set, five levels of sets from easy to
-   expert, then everything that can be played any time. The levels, the mock
+   The page: the next set and today's goal, five levels from easy to expert
+   with the one they are on open, then everything that can be played any time. The levels, the mock
    interviews and the question bank are www/play/<track>.json; the games
    themselves are www/play-games.js.
 
@@ -15,11 +15,11 @@
   'use strict';
   const K = window.RSKit, G = window.RSGames, { esc, fmt, plural, href } = K, { GAMES, IDS, pay, shuffle, pick } = G, $ = (id) => document.getElementById(id);
   const HUB = document.body.dataset.track, demo = new URLSearchParams(location.search).get('demo');
-  const TIER = ['Easy', 'Medium', 'Hard', 'Expert'], KIND = [['see', 'Read a series'], ['make', 'Make a forecast'], ['model', 'Build a model'], ['know', 'Know your stuff']];
-  let B = null, S = null, me = null, courses = [], sizes = [], lessons = {}, run = null, cur = null, state = 'off', menu = null, show = '';
+  const TIER = ['Easy', 'Medium', 'Hard', 'Expert'], KIND = [['see', 'Patterns'], ['make', 'Forecasts'], ['model', 'Models'], ['know', 'Know-how']];
+  let B = null, S = null, me = null, courses = [], sizes = [], lessons = {}, run = null, cur = null, state = 'off', menu = null, show = '', opened = null, lastLevel = -1;
   const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
   const svg = (d, c) => `<svg class="i ${c || ''}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-  const I = { play: svg('<path d="M7 4l13 8-13 8z"/>', 'f'), x: svg('<path d="M18 6 6 18M6 6l12 12"/>'), star: svg('<path d="M12 2.600l2.900 6 6.600.900-4.800 4.600 1.200 6.500L12 17.500l-5.900 3.100 1.200-6.500L2.500 9.500l6.600-.900z"/>', 'f'), on: svg('<path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>'), off: svg('<path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/>'), tip: svg('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.800 10.700c.7.600 1.100 1.400 1.200 2.300h5.200c.1-.9.500-1.700 1.200-2.300A6 6 0 0 0 12 3z"/>'), clock: svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.500 2M9 2h6"/>') };
+  const I = { ok: svg('<path d="M5 12.500l4.500 4.500L19 7.500"/>'), down: svg('<path d="M6 9l6 6 6-6"/>'), right: svg('<path d="M9 6l6 6-6 6"/>'), fire: svg('<path d="M12.600 2c.6 3.700 5.900 6.200 5.900 11.800A6.500 6.500 0 0 1 5.500 14c0-2.600 1.300-4.300 2.700-5.800.3 1.600 1 2.600 2 3.100C9.900 8 10.500 4.400 12.600 2z"/>', 'f'), play: svg('<path d="M7 4l13 8-13 8z"/>', 'f'), x: svg('<path d="M18 6 6 18M6 6l12 12"/>'), star: svg('<path d="M12 2.600l2.900 6 6.600.900-4.800 4.600 1.200 6.500L12 17.500l-5.900 3.100 1.200-6.500L2.500 9.500l6.600-.900z"/>', 'f'), on: svg('<path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>'), off: svg('<path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/>'), tip: svg('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.800 10.700c.7.600 1.100 1.400 1.200 2.300h5.200c.1-.9.500-1.700 1.200-2.300A6 6 0 0 0 12 3z"/>'), clock: svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.500 2M9 2h6"/>') };
 
   /* ---------- what is done ---------- */
   const rec = (id) => { let g = S.play.games.find((x) => x.track === HUB && x.game === id); if (!g) S.play.games.push((g = { track: HUB, game: id, rounds: 0, right: 0, asked: 0, best: 0 })); return g; };
@@ -37,17 +37,16 @@
   function find(id) {
     for (let i = 0; i < B.levels.length; i++) {
       const L = B.levels[i], s = L.sets.find((x) => x[0] === id);
-      if (s) return s[2] === 'r' ? null : { id, name: s[1], where: `Level ${i + 1}`, d: s[3], list: range(s[4], () => [s[2], s[3]]) };
-      if (L.check[0] === id) return { id, name: `Level ${i + 1} checkpoint`, where: L.n, d: L.check[2], list: L.check[1].map((g) => [g, L.check[2]]), mins: L.check[3], bonus: CHECK_XP(i), level: i };
+      if (s) return s[2] === 'r' ? null : { id, name: GAMES[s[2]].name, where: `Level ${i + 1}: ${s[1]}`, line: s[1], d: s[3], list: range(s[4], () => [s[2], s[3]]) };
+      if (L.check[0] === id) return { id, name: `Level ${i + 1} checkpoint`, where: L.n, line: `${L.check[1].length} rounds in ${L.check[3]} minutes`, d: L.check[2], list: L.check[1].map((g) => [g, L.check[2]]), mins: L.check[3], bonus: CHECK_XP(i), level: i };
     }
     const m = B.mocks.find((x) => x[0] === id); if (m) return { id, name: m[1], where: 'Mock interview', d: Math.max(...m[4].map((x) => x[1])), list: m[4] };
     const g = /^g-([a-z]+)-([0-3])$/.exec(id); if (g && GAMES[g[1]]) return one(g[1], +g[2]);
     return null;
   }
   const one = (id, d) => ({ id: id === 'memory' ? null : solo(id, d), name: GAMES[id].name, where: id === 'memory' ? '' : TIER[d], solo: id, d, list: range(GAMES[id].self ? 1 : id === 'memory' ? Math.min(6, due().length) : 6, () => [id, d]) });
-  const mix = () => { const ids = shuffle(IDS.filter((i) => i !== 'memory' && !GAMES[i].self)).sort((a, b) => rec(a).rounds - rec(b).rounds).slice(0, 6); return { id: null, mix: 1, name: 'Mixed set', where: 'A bit of everything', list: shuffle([...ids, 'talk', due().length ? 'memory' : 'finish']).map((i) => [i, i === 'memory' ? 0 : fit(i)]) }; };
-  const all = () => B.levels.flatMap((L) => [...L.sets.filter((s) => s[2] !== 'r').map((s) => s[0]), L.check[0]]);
-  function next(after) { const ids = all(), from = after ? ids.indexOf(after) + 1 : 0; return ids.slice(from).concat(ids.slice(0, from)).find((i) => !got(i)) || ids.find((i) => got(i) < 3) || null; }
+  const mix = () => { const ids = shuffle(IDS.filter((i) => i !== 'memory' && !GAMES[i].self)).sort((a, b) => rec(a).rounds - rec(b).rounds).slice(0, 6); return { id: null, mix: 1, name: 'Surprise Mix', where: 'A bit of everything', line: 'You have three stars on every set. Keep them sharp.', list: shuffle([...ids, 'talk', due().length ? 'memory' : 'finish']).map((i) => [i, i === 'memory' ? 0 : fit(i)]) }; };
+  const next = (after) => { const x = K.nextSet(B.levels, S.sets, after); return x && x.id; };
 
   /* ---------- sound: off until they ask for it ---------- */
   let snd = false, ac = null; try { snd = localStorage.getItem('rs-play-sound') === '1'; } catch (e) { /* off */ }
@@ -171,31 +170,44 @@
   }
 
   /* ---------- the page ---------- */
+  const go_ = (t, top_) => `<span class="ga">${top_ || ''}<i class="go">${t}</i></span>`;
   function row(s, nx) {
-    if (s[2] === 'r') { const k = Math.min(s[5], solvedIn(s[3], s[4])); return `<a class="srow r${k >= s[5] ? ' dn' : ''}" href="${href(s[3])}?studio=1#${s[3]}-ex-${s[4]}-1"><span class="p">${K.pic('code')}</span><span class="b"><b>${esc(s[1])}</b><small>${s[5]} exercises in R</small></span><span class="k">${k ? `${k} of ${s[5]}` : ''}</span><i class="go">${k >= s[5] ? 'Again' : k ? 'Go on' : 'Start'}</i></a>`; }
-    const k = got(s[0]), g = GAMES[s[2]]; return `<button type="button" class="srow${s[0] === nx ? ' nx' : ''}${k ? ' dn' : ''}" data-set="${s[0]}"><span class="p">${K.pic(s[2])}</span><span class="b"><b>${esc(s[1])}</b><small>${s[2] === 'speed' ? 'One minute' : g.self ? 'Ten quick calls' : plural(s[4], s[2] === 'talk' ? 'question' : 'round')}</small></span>${stars(k)}<i class="go">${k ? 'Again' : 'Start'}</i></button>`;
+    if (s[2] === 'r') { const k = Math.min(s[5], solvedIn(s[3], s[4])); return `<a class="srow r${k >= s[5] ? ' dn' : ''}" href="${href(s[3])}?studio=1#${s[3]}-ex-${s[4]}-1"><span class="p">${K.pic('code')}</span><span class="b"><b>${esc(s[1])}</b><small>${k ? `${k} of ${s[5]} solved` : `${s[5]} exercises in R`}</small></span>${go_(k >= s[5] ? 'Review' : k ? 'Continue' : 'Start')}</a>`; }
+    const k = got(s[0]); return `<button type="button" class="srow${s[0] === nx ? ' nx' : ''}${k ? ' dn' : ''}" data-set="${s[0]}"><span class="p">${K.pic(s[2])}</span><span class="b"><b>${GAMES[s[2]].name}</b><small>${esc(s[1])}</small></span>${go_(k ? 'Replay' : 'Play', k && stars(k))}</button>`;
   }
-  const doneIn = (L) => L.sets.filter((s) => (s[2] === 'r' ? solvedIn(s[3], s[4]) >= s[5] : got(s[0]))).length + (got(L.check[0]) ? 1 : 0);
+  const setDone = (s) => (s[2] === 'r' ? solvedIn(s[3], s[4]) >= s[5] : !!got(s[0])), doneIn = (L) => L.sets.filter(setDone).length + (got(L.check[0]) ? 1 : 0), sizeOf = (L) => L.sets.length + 1;
+  /* The level of the set to play next is open, and any other they open. */
+  const at = (nx) => { const i = B.levels.findIndex((L) => L.check[0] === nx || L.sets.some((x) => x[0] === nx)); return i < 0 ? B.levels.length - 1 : i; };
+  function levelBox(L, i, nx) {
+    const c = L.check, k = got(c[0]), d = doneIn(L), t = sizeOf(L), on = opened.has(i), g = [...new Set(L.sets.map((x) => (x[2] === 'r' ? 'code' : x[2])))].slice(0, 5);
+    return `<section class="lev v${i + 1}${on ? ' on' : ''}" id="level-${i + 1}"><h3><button type="button" data-lev="${i}" aria-expanded="${on}"><span class="lvn">${d === t ? I.ok : i + 1}</span><span class="lt"><b>${esc(L.n)}</b><small>${esc(L.line)}</small></span><span class="lp" aria-hidden="true">${g.map((x) => `<span>${K.pic(x)}</span>`).join('')}</span><span class="pr"><small>${d} of ${t} done</small><span class="bar"><i style="width:${K.pct(d, t)}%"></i></span></span>${I.down}</button></h3>${on ? `<div class="rows">${L.sets.map((x) => row(x, nx)).join('')}<button type="button" class="srow chk${c[0] === nx ? ' nx' : ''}${k ? ' dn' : ''}" data-set="${c[0]}"><span class="p">${K.pic('check')}</span><span class="b"><b>Checkpoint</b><small>${c[1].length} rounds in ${c[3]} minutes</small></span>${go_(k ? 'Replay' : 'Start', k ? stars(k) : `<span class="xpn">+${CHECK_XP(i)} XP</span>`)}</button></div>` : ''}</section>`;
+  }
   function draw() {
-    const n = due().length, left = RSDaily.left(), nx = next(), nr = nx ? find(nx) : mix(), gid = nr.list[0][0], tot = B.levels.reduce((a, L) => a + L.sets.length + 1, 0), dn = B.levels.reduce((a, L) => a + doneIn(L), 0);
-    $('hub-day').innerHTML = `${RSDaily.dial()}<div class="dt"><h2>${!left ? 'Today is done. Keep going?' : secs() ? `${plural(left, 'minute')} to go today` : `Practice ${RSDaily.goal} minutes a day`}</h2><p>${esc(nr.where)}: ${esc(nr.name)}</p><div class="act">${goBtn(nx ? `data-set="${nx}"` : 'data-mix', dn ? 'Play the next set' : 'Play the first set', I.play)}<button type="button" class="btn line" data-mix>Mix it up</button></div></div><span class="pv">${K.pic(gid)}</span>`;
-    const SOLVED = B.sets.reduce((a, s) => a + ((S.play.solved || {})[s[0]] || 0), 0), EX = B.sets.reduce((a, s) => a + s[2], 0);
-    $('hub-rail').innerHTML = `<h2>Levels</h2><ol>${B.levels.map((L, i) => `<li><a href="#level-${i + 1}"><span class="lvn">${i + 1}</span><span><b>${esc(L.n)}</b><small>${doneIn(L)} of ${L.sets.length + 1}</small></span></a></li>`).join('')}</ol><h2>Any time</h2><ul><li><a href="#games"><b>Games</b><small>${IDS.length}</small></a></li><li><a href="#mock"><b>Mock interviews</b><small>${B.mocks.length}</small></a></li><li><a href="#in-r"><b>R exercises</b><small>${SOLVED} of ${EX}</small></a></li>${n ? `<li><button type="button" data-game="memory"><b>From your lessons</b><small>${n}</small></button></li>` : ''}</ul>`;
-    $('hub-levels').innerHTML = B.levels.map((L, i) => { const c = L.check, k = got(c[0]), d = doneIn(L), t = L.sets.length + 1, need = needs(2, c[1].length); return `<section class="lev v${i + 1}" id="level-${i + 1}" aria-labelledby="lh-${i + 1}"><header><span class="lvn">${i + 1}</span><div><h2 id="lh-${i + 1}">${esc(L.n)}</h2><p>${esc(L.line)}</p></div><div class="pr"><small>${d} of ${t} done</small><span class="bar"><i style="width:${K.pct(d, t)}%"></i></span></div></header><div class="rows">${L.sets.map((s) => row(s, nx)).join('')}<button type="button" class="srow chk${c[0] === nx ? ' nx' : ''}${k ? ' dn' : ''}" data-set="${c[0]}"><span class="p">${K.pic('check')}</span><span class="b"><b>Checkpoint</b><small>${c[1].length} rounds in ${c[3]} minutes. Get ${need} right to pass.</small></span>${k >= 2 ? '' : `<span class="xpn">+${CHECK_XP(i)} XP</span>`}${stars(k)}<i class="go">${k ? 'Again' : 'Start'}</i></button></div></section>`; }).join('');
+    const n = due().length, nx = next(), nr = nx ? find(nx) : mix(), gid = !nx ? 'draw' : /check$/.test(nx) ? 'check' : nr.list[0][0], li = at(nx), L = B.levels[li], tot = B.levels.reduce((a, x) => a + sizeOf(x), 0), dn = B.levels.reduce((a, x) => a + doneIn(x), 0);
+    if (!opened || li !== lastLevel) { opened = new Set([li]); lastLevel = li; }
+    const rail = `<div class="rail"><div class="crs"><b>Easy to expert</b></div><div class="rp"><span class="bar"><i style="width:${K.pct(dn, tot)}%"></i></span><small>${dn} of ${tot}</small></div><ol class="tl" aria-label="Levels">${B.levels.map((x, i) => `<li class="${doneIn(x) === sizeOf(x) ? 'd' : i === li ? 'n' : ''}"><a href="#level-${i + 1}" data-golev="${i}"><span class="k">${doneIn(x) === sizeOf(x) ? I.ok : i + 1}</span><span class="t">${esc(x.n)}</span><small>${doneIn(x)}/${sizeOf(x)}</small></a></li>`).join('')}</ol></div>`;
+    const marks = [...L.sets.map((x) => (x[0] === nx ? 'n' : setDone(x) ? 'd' : '')), L.check[0] === nx ? 'n' : got(L.check[0]) ? 'd' : ''];
+    const first = B.mocks.find((m) => !got(m[0])) || B.mocks[0], star = Object.values(S.sets).reduce((a, b) => a + b, 0), flank = (icon, v, t, cls) => `<span class="flk ${cls || ''}">${icon}<b>${fmt(v)}</b><small>${t}</small></span>`;
+    const side_ = n ? `<button type="button" class="plan" data-game="memory"><span class="due">${n}</span><span><b>${K.NAMES.memory}</b><small>Questions from your lessons</small></span>${I.right}</button>` : `<button type="button" class="plan" data-set="${first[0]}"><span class="due">${first[3]}<small>min</small></span><span><b>${esc(first[1])}</b><small>A mock interview</small></span>${I.right}</button>`;
+    $('hub-day').innerHTML = K.feature({ rail, label: 'Your next game', title: esc(nr.name), line: esc(nr.line), act: `${goBtn(nx ? `data-set="${nx}"` : 'data-mix', dn ? 'Play' : 'Play the first one', I.play)}${nx ? '<button type="button" class="lnk" data-mix>Surprise me</button>' : ''}`, art: K.pic(gid), foot: nx ? `${K.segs(marks.length, (i) => marks[i])}<p><b>Level ${li + 1}: ${esc(L.n)}</b><span>${doneIn(L)} of ${sizeOf(L)} done</span></p>` : '' })
+      + K.today(flank(I.fire, S.streak || 0, 'day streak', S.streak ? 'hot' : ''), flank(I.star, star, star === 1 ? 'star' : 'stars', star ? 'hot' : ''), side_);
+    RSDaily.week($('dh-wk'));
+    const SOLVED = B.sets.reduce((a, x) => a + ((S.play.solved || {})[x[0]] || 0), 0), EX = B.sets.reduce((a, x) => a + x[2], 0);
+    $('hub-levels').innerHTML = `<div class="sechead"><h2>Levels</h2><span>Nothing is locked. Start where you like.</span></div>${B.levels.map((x, i) => levelBox(x, i, nx)).join('')}`;
     const ids = IDS.filter((i) => (i !== 'memory' || n) && (!show || GAMES[i].kind === show));
     $('hub-games').innerHTML = `<div class="sechead"><h2>Games</h2><div class="seg" role="group" aria-label="Show">${[['', 'All'], ...KIND].map(([k, t]) => `<button type="button" data-show="${k}" aria-pressed="${k === show}">${t}</button>`).join('')}</div></div><div class="games">${ids.map((id) => `<button type="button" class="card game" data-game="${id}"><span class="p">${K.pic(id)}</span><span class="b"><b>${GAMES[id].name}</b><small>${id === 'memory' ? plural(n, 'question') + ' waiting' : GAMES[id].line}</small>${id === 'memory' ? '' : `<span class="tr" role="img" aria-label="${TIER.filter((_, d) => got(solo(id, d))).length} of 4 levels done">${TIER.map((_, d) => `<i class="s${got(solo(id, d))}"></i>`).join('')}</span>`}</span></button>`).join('')}</div>`;
     const T = {}; B.talk.forEach((q, i) => { (T[q.t] = T[q.t] || []).push([q, i]); }); const was = $('hub-mock').querySelector('details');
-    $('hub-mock').innerHTML = `<div class="sechead"><h2>Mock interviews</h2></div><div class="mocks">${B.mocks.map((m) => `<button type="button" class="card mock" data-set="${m[0]}"><span class="p">${K.pic(m[0])}</span><span class="b"><b>${esc(m[1])}</b><small>${esc(m[2])}</small><span class="f"><span>${plural(m[4].length, 'question')}, ${m[3]} min</span>${stars(got(m[0]))}</span></span></button>`).join('')}</div><details class="allq"${was && was.open ? ' open' : ''}><summary>Pick one of ${B.talk.length} questions yourself</summary><div class="talk">${Object.entries(T).map(([t, a]) => `<div><h3>${esc(t)}</h3><ul>${a.map(([q, i]) => `<li><button type="button" data-talk="${i}">${esc(q.q)}</button></li>`).join('')}</ul></div>`).join('')}</div></details>`;
-    $('hub-sets').innerHTML = `<div class="sechead"><h2>R exercises</h2></div><div class="rows">${B.sets.map(([s, t, k, p]) => { const d = (S.play.solved || {})[s] || 0; return `<a class="srow r" href="${href(s)}"><span class="p">${K.pic(p)}</span><span class="b"><b>${esc(t)}</b><span class="bar"><i style="width:${K.pct(d, k)}%"></i></span></span><span class="k">${d} of ${k}</span><i class="go">${d ? 'Go on' : 'Start'}</i></a>`; }).join('')}<a class="srow r" href="/exercises/"><span class="p">${K.pic('code')}</span><span class="b"><b>Every other topic</b><small>All the R exercises on the site</small></span><i class="go">See all</i></a></div>`;
+    $('hub-mock').innerHTML = `<div class="sechead"><h2>Mock interviews</h2></div><div class="mocks">${B.mocks.map((m) => `<button type="button" class="card mock" data-set="${m[0]}"><span class="p">${K.pic(m[0])}</span><span class="b"><b>${esc(m[1])}</b><small>${esc(m[2])}</small><span class="f"><span>${plural(m[4].length, 'question')}, ${m[3]} min</span>${stars(got(m[0]))}</span></span></button>`).join('')}</div><details class="allq"${was && was.open ? ' open' : ''}><summary>Or choose from all ${B.talk.length} questions</summary><div class="talk">${Object.entries(T).map(([t, a]) => `<div><h3>${esc(t)}</h3><ul>${a.map(([q, i]) => `<li><button type="button" data-talk="${i}">${esc(q.q)}</button></li>`).join('')}</ul></div>`).join('')}</div></details>`;
+    $('hub-sets').innerHTML = `<div class="sechead"><h2>R exercises</h2><span>${SOLVED} of ${EX} solved</span></div><div class="rows">${B.sets.map(([s, t, k, p]) => { const d = (S.play.solved || {})[s] || 0; return `<a class="srow r" href="${href(s)}"><span class="p">${K.pic(p)}</span><span class="b"><b>${esc(t)}</b><small>${d ? `${d} of ${k} solved` : `${k} exercises`}</small></span>${go_(d ? 'Continue' : 'Start')}</a>`; }).join('')}<a class="srow r" href="/exercises/"><span class="p">${K.pic('code')}</span><span class="b"><b>Every other topic</b><small>All the R exercises on the site</small></span>${go_('Browse')}</a></div>`;
     const lv = level(), c = courses[Math.min(lv.n, courses.length) - 1], rest = c.lessons.filter((l) => !(l.slug in S.done)).reduce((a, l) => a + (l.xp || 0), 0);
     K.navBar($('dh-xp'), { name: B.name, lv, ways: [rest ? { url: '/' + c.landing, pic: `<span class="tile">${RSArt.svg(c.course_id, { sm: 1 })}</span>`, name: c.title, line: 'Lessons', xp: `${fmt(rest)} XP` } : null, { url: href(B.sets[0][0]), pic: `<span class="tile">${K.pic('code')}</span>`, name: 'R exercises', line: `${EX} to solve`, xp: '10 to 50 XP each' }].filter(Boolean) });
     RSDaily.paint(); spy();
   }
   let io = null;
   function spy() {
-    const links = [...document.querySelectorAll('#hub-rail a')]; if (io) io.disconnect(); if (!window.IntersectionObserver) return;
+    const links = [...document.querySelectorAll('.band nav a[href^="#"]')]; if (io) io.disconnect(); if (!window.IntersectionObserver) return;
     io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) links.forEach((a) => a.toggleAttribute('aria-current', a.hash === '#' + e.target.id)); }), { rootMargin: '-30% 0px -65% 0px' });
-    links.forEach((a) => { const t = document.querySelector(a.hash); if (t) io.observe(t); });
+    links.forEach((a) => io.observe(document.querySelector(a.hash)));
   }
   document.addEventListener('click', (e) => {
     const on = (s) => e.target.closest && e.target.closest(s); let x;
@@ -203,6 +215,8 @@
     if (!on('.pop') && $('kit-xp')) $('kit-xp').hidden = true;
     if ((x = on('[data-set]'))) { const r = find(x.dataset.set); return r && begin(r); }
     if (on('[data-mix]')) return begin(mix());
+    if ((x = on('[data-lev]'))) { const i = +x.dataset.lev; if (!opened.delete(i)) opened.add(i); draw(); return document.querySelector(`[data-lev="${i}"]`).focus({ preventScroll: true }); }
+    if ((x = on('[data-golev]'))) { e.preventDefault(); return showLevel(+x.dataset.golev); }
     if ((x = on('[data-game]'))) return ask(x.dataset.game);
     if ((x = on('[data-show]'))) { show = x.dataset.show; draw(); return document.querySelector(`[data-show="${show}"]`).focus({ preventScroll: true }); }
     if ((x = on('[data-talk]'))) { const q = B.talk[+x.dataset.talk], k = `rs-play-${HUB}-talk-${q.d}`; keep(k, (w) => [...(w || []).filter((i) => i !== +x.dataset.talk), +x.dataset.talk]); return begin({ id: null, name: 'Interview question', where: q.t, solo: 'talk', d: q.d, list: [['talk', q.d]] }); }
@@ -227,6 +241,8 @@
   /* A checkpoint's clock stops while they read an answer. */
   setInterval(() => { if (state !== 'off') clock(); if (!run || !run.left || state !== 'ask' || document.hidden) return; run.left = Math.max(0, run.left - 1); top(); if (!run.left) finish(true); }, 1000);
 
+  function showLevel(i) { opened.add(i); draw(); document.getElementById('level-' + (i + 1)).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+
   /* ---------- boot ---------- */
   function claim() {      // what was played before signing in, kept once
     let w = [], s = {}; try { w = JSON.parse(localStorage.getItem('rs-play-wait') || '[]'); s = JSON.parse(localStorage.getItem('rs-play-sets') || '{}'); } catch (e) { /* none */ }
@@ -236,12 +252,13 @@
   const EMPTY = () => { const s = { play: { track_xp: {}, games: [], sets: {} }, minutes: {}, state: {}, done: [], streak: 0 }; if (!demo) { try { s.play.sets[HUB] = JSON.parse(localStorage.getItem('rs-play-sets') || '{}'); } catch (e) { /* none */ } } return s; };
   function sample() {
     const s = EMPTY(), now = Date.now() / 1000; if (demo === 'new') return s; let k = 0;
-    s.minutes = K.sampleDays(); s.play = { track_xp: { [HUB]: 1180 }, solved: { [B.sets[0][0]]: 32, [B.sets[1][0]]: 11 }, parts: { [B.sets[0][0]]: { 1: 8, 2: 8 } }, games: [['draw', 9, 7, 9, 41], ['match', 6, 5, 6, 0], ['speed', 4, 41, 49, 13], ['talk', 8, 6, 8, 0], ['shift', 3, 2, 3, 0], ['parts', 10, 9, 10, 0]].map(([game, rounds, right_, asked, best]) => ({ track: HUB, game, rounds, right: right_, asked, best })), sets: { [HUB]: { 'l1-1': 3, 'l1-2': 2, 'l1-3': 3, 'l1-4': 3, 'l1-5': 2, 'l1-7': 1, 'l1-8': 2, 'l1-check': 2, 'l2-1': 2, 'l2-2': 3, 'g-draw-0': 3, 'g-draw-1': 2, 'g-match-0': 3, 'g-parts-0': 3, 'g-parts-1': 1, 'g-speed-0': 2, 'mock-1': 2 } } };
+    s.minutes = K.sampleDays(); s.play = { track_xp: { [HUB]: 1180 }, solved: { [B.sets[0][0]]: 32, [B.sets[1][0]]: 11 }, parts: { [B.sets[0][0]]: { 1: 8, 2: 8 } }, games: [['draw', 9, 7, 9, 41], ['match', 6, 5, 6, 0], ['speed', 4, 41, 49, 13], ['talk', 8, 6, 8, 0], ['shift', 3, 2, 3, 0], ['parts', 10, 9, 10, 0]].map(([game, rounds, right_, asked, best]) => ({ track: HUB, game, rounds, right: right_, asked, best })), sets: { [HUB]: { ...K.sampleSets } } };
     courses.slice(0, 2).forEach((c) => c.lessons.forEach((l) => { s.done.push({ slug: l.slug, at: now - (24 - 1.5 * k++) * 86400 }); })); s.streak = 12; return s;
   }
   const signed = demo ? Promise.resolve(null) : K.fresh().then((t) => (t ? K.api('/api/me/play') : null)).catch((e) => { if (!e || !e.signedOut) console.error('[play]', e); return null; });
   function link() {      // #play the next set, #talk the next interview, #draw a game, #l2-3 a set
-    const h = location.hash.slice(1), nx = next(); if (!h || /^(level-\d|games|mock|in-r)$/.test(h)) { if (h) document.getElementById(h).scrollIntoView(); return; }
+    const h = location.hash.slice(1), nx = next(); if (!h || /^(levels|games|mock|in-r)$/.test(h)) { if (h) document.getElementById(h).scrollIntoView(); return; }
+    if (/^level-[1-9]$/.test(h)) return B.levels[+h.slice(6) - 1] && showLevel(+h.slice(6) - 1);
     if (h === 'play') return begin(nx ? find(nx) : mix());
     if (h === 'talk') return begin(find((B.mocks.find((m) => !got(m[0])) || B.mocks[0])[0]));
     if (GAMES[h] && (h !== 'memory' || due().length)) return ask(h);
