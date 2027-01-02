@@ -812,20 +812,32 @@ function setMode(m){
 /* Track cards: a silent lesson clip plays in the card, one card at a time.
    - a mouse over the card plays it until the mouse leaves
    - the Preview button plays and stops it, for touch, keyboard and everyone else
-   - once per visit the first card plays by itself for under 5 seconds when it scrolls
-     into view, to show that the cards play. Any use of a card cancels that.
+   - on every page load the first two cards play by themselves, one after the other and
+     under 5 seconds each, once they are in view. Using any card cancels the rest.
+   Hover needs the mouse to really move: a card that scrolls under a resting mouse does
+   not count, or scrolling down the page would cut the two automatic previews short.
    Reduced motion and data saving switch off the first and the last, not the button.
    Clips: www/track-preview/<card>.mp4, and <card>-m.mp4 recorded at phone size. To
    replace one, raise CLIP_V: files under /www/ are cached for a year. */
 (function(){
-  var CLIP_V = 2, AUTO_MS = 4500;
+  var CLIP_V = 2, AUTO_CARDS = 2, AUTO_MS = 4500;
   var cards = [].slice.call(document.querySelectorAll('.trk[data-clip]'));
   if (!cards.length || !window.matchMedia) return;
   var phone = matchMedia('(max-width:520px)'), net = navigator.connection;
   var calm = matchMedia('(prefers-reduced-motion:reduce)').matches || !!(net && net.saveData);
-  var live = null, by = '', run = 0, autoEnd, shown = false;
-  try { shown = !!sessionStorage.getItem('rs-trk-auto'); } catch (e) {}
-  function used(){ shown = true; try { sessionStorage.setItem('rs-trk-auto', '1'); } catch (e) {} }
+  var live = null, by = '', run = 0, autoEnd, due, mx, my;
+  var queue = calm || !window.IntersectionObserver ? [] : cards.slice(0, AUTO_CARDS);
+  function used(){ queue = []; clearTimeout(due); }
+  // Play the next automatic preview that is in view, after a pause; skip any scrolled past.
+  function next(wait){
+    clearTimeout(due);
+    if (queue.length) due = setTimeout(function(){
+      if (live || document.hidden) return;
+      for (var i = 0; i < queue.length; i++) if (queue[i]._in) {
+        var card = queue[i]; queue = queue.slice(i + 1); play(card, 'auto'); return;
+      }
+    }, wait);
+  }
   function video(card){ return card.querySelector('.trk-screen video'); }
   function load(card){
     var v = video(card), src = '/www/track-preview/' + card.dataset.clip + (phone.matches ? '-m' : '') + '.mp4?v=' + CLIP_V;
@@ -834,10 +846,11 @@ function setMode(m){
   }
   function press(card, on){ card.querySelector('.trk-play').setAttribute('aria-pressed', on ? 'true' : 'false'); }
   function stop(){
-    var card = live; if (!card) return;
+    var card = live, auto = by === 'auto'; if (!card) return;
     live = null; by = ''; run++; clearTimeout(autoEnd);
     card.classList.remove('trk-on'); press(card, false);
     card._rest = setTimeout(function(){ var v = video(card); v.pause(); v.currentTime = 0; }, 320);
+    if (auto) next(450);
   }
   function play(card, how){
     if (live === card) { by = how; return; }
@@ -854,37 +867,33 @@ function setMode(m){
     }).catch(function(){ if (mine === run) stop(); });
   }
   cards.forEach(function(card){
-    var over = false, wait;
-    card.addEventListener('pointerenter', function(e){
-      if (e.pointerType !== 'mouse') return;
-      over = true;
-      if (calm) return;
-      used(); clearTimeout(wait);
-      wait = setTimeout(function(){ play(card, 'hover'); }, live === card ? 0 : 120);
+    var over = false, hot = false, wait;
+    card.addEventListener('pointerenter', function(e){ if (e.pointerType === 'mouse') over = true; });
+    card.addEventListener('pointermove', function(e){
+      if (e.pointerType !== 'mouse' || hot || calm || (e.clientX === mx && e.clientY === my)) return;
+      hot = true; clearTimeout(wait);
+      wait = setTimeout(function(){ used(); play(card, 'hover'); }, live === card ? 0 : 120);
     });
     card.addEventListener('pointerleave', function(e){
       if (e.pointerType !== 'mouse') return;
-      over = false; clearTimeout(wait);
+      over = hot = false; clearTimeout(wait);
       if (live === card && by === 'hover') stop();
     });
     card.querySelector('.trk-play').addEventListener('click', function(){
-      used(); clearTimeout(wait);
+      used(); clearTimeout(wait); hot = over;
       if (live === card) stop(); else play(card, over ? 'hover' : 'click');
     });
   });
+  document.addEventListener('pointermove', function(e){ mx = e.clientX; my = e.clientY; });
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) next(900); });
   if (!window.IntersectionObserver) return;
-  var due;
   var io = new IntersectionObserver(function(list){
     list.forEach(function(en){
       var card = en.target.parentNode;
+      card._in = en.intersectionRatio >= .75;
       if (!en.isIntersecting && live === card) stop();
-      if (card !== cards[0] || calm) return;
-      clearTimeout(due);
-      if (en.intersectionRatio >= .75 && !shown) due = setTimeout(function(){
-        if (shown || live || document.hidden) return;
-        used(); play(card, 'auto');
-      }, 900);
     });
+    if (!live) next(900);
   }, { threshold: [0, .75] });
   cards.forEach(function(card){ io.observe(card.querySelector('.trk-top')); });
 })();
