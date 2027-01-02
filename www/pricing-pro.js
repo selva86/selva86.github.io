@@ -31,6 +31,7 @@
     '.tier .cta.quiet{background:#fff;color:var(--green);border-color:var(--green)}.tier .cta.quiet:hover{background:var(--tint);color:var(--green)}' +
     '.tier .cta.flat,.tier .cta.flat:hover{background:transparent;border-color:var(--line);color:var(--mut);cursor:default}' +
     '.tier .ctanote{font-size:12.5px;color:var(--mut);text-align:center;margin-top:8px;line-height:1.4}.tier .ctanote b{color:var(--ink);font-weight:600}' +
+    '.tier.feat:not(.held):not(.incl) .ctanote{color:#BFE3CF}.tier.feat:not(.held):not(.incl) .ctanote b{color:#fff}' +
     '.tier .chip.lock{background:var(--green-deep);border-color:var(--green-deep);color:#fff;cursor:default}' +
     '.pban{background:var(--tint);border-bottom:1px solid var(--green);color:var(--ink)}' +
     '.pban .in{max-width:1120px;margin:0 auto;padding:13px 24px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;font-size:14px}' +
